@@ -9,7 +9,7 @@ import { UI } from './ui/UI';
 async function waitFonts(): Promise<void> {
   try {
     await Promise.race([
-      Promise.all([document.fonts.load('600 16px Kanit'), document.fonts.load('400 16px Kanit')]),
+      Promise.all(['400', '500', '600', '800'].map((w) => document.fonts.load(`${w} 16px Kanit`))),
       new Promise((r) => setTimeout(r, 2000)),
     ]);
   } catch {

@@ -37,6 +37,9 @@ import { RunState, type Offer } from '../systems/RunState';
 import { SkillSystem } from '../systems/SkillSystem';
 import type { World } from '../systems/World';
 
+/** ผู้เล่นที่ตั้งค่าลดการเคลื่อนไหว: ไม่กะพริบแถบ HP */
+const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export interface GameInit {
   heroId: HeroId;
   tier: number;
@@ -280,8 +283,11 @@ export class GameScene extends Phaser.Scene implements World {
     g.clear();
     const w = 30;
     const ratio = Math.max(0, run.hp / st.maxHp);
-    g.fillStyle(0x000000, 0.6).fillRect(p.x - w / 2 - 1, p.y + 18, w + 2, 5);
-    g.fillStyle(ratio > 0.35 ? 0x4ade80 : 0xef4444).fillRect(p.x - w / 2, p.y + 19, w * ratio, 3);
+    // ขอบสีเดียวกับเส้นขอบสไปรต์ + HP แดงแบบเดียวกับ HUD (กะพริบเมื่อเหลือน้อย)
+    const low = !CALM && ratio <= 0.35 && Math.floor(this.time.now / 160) % 2 === 0;
+    g.fillStyle(0x3f2631).fillRect(p.x - w / 2 - 2, p.y + 17, w + 4, 7);
+    g.fillStyle(0x181425).fillRect(p.x - w / 2, p.y + 19, w, 3);
+    g.fillStyle(low ? 0xff706d : 0xe84537).fillRect(p.x - w / 2, p.y + 19, Math.ceil(w * ratio), 3);
   }
 
   private hurtPlayer(amount: number): void {

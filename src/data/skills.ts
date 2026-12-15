@@ -38,7 +38,6 @@ export interface SkillDef {
   desc: L;
   evoName: L;
   evoDesc: L;
-  emoji: string;
   color: number;
   dmgType: DamageType;
   kind: 'projectile' | 'other';
@@ -73,7 +72,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'ยิงลูกพลังเวทใส่ศัตรูที่ใกล้ที่สุด', en: 'Fires a magic bolt at the nearest enemy' },
     evoName: { th: 'ห่าฝนดาวตก', en: 'Starfall Barrage' },
     evoDesc: { th: 'ยิงรัวลูกดาวจำนวนมาก ทะลุศัตรู', en: 'A barrage of piercing star bolts' },
-    emoji: '✦',
     color: 0x7fd8ff,
     dmgType: 'magic',
     kind: 'projectile',
@@ -92,7 +90,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'ขว้างมีดกระจายไปทางที่หัน', en: 'Throws a fan of knives where you face' },
     evoName: { th: 'พันคมมีด', en: 'Thousand Cuts' },
     evoDesc: { th: 'มีดพุ่งทั้งด้านหน้าและหลัง ทะลุศัตรู', en: 'Knives fly both ways and pierce' },
-    emoji: '🗡',
     color: 0xd9dde3,
     dmgType: 'phys',
     kind: 'projectile',
@@ -111,7 +108,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'พุ่งหอกเวททะลุศัตรูเป็นแนวยาว', en: 'Hurls a piercing lance of spirit energy' },
     evoName: { th: 'หอกปีศาจไร้ขอบเขต', en: 'Wraith Spear' },
     evoDesc: { th: 'ทะลุไม่จำกัด หอกใหญ่ขึ้นมาก', en: 'Unlimited pierce, huge lances' },
-    emoji: '➶',
     color: 0xc38bff,
     dmgType: 'magic',
     kind: 'projectile',
@@ -129,7 +125,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'เหวี่ยงเคียวออกไปแล้วหมุนกลับมา', en: 'A scythe that flies out and returns' },
     evoName: { th: 'เก็บเกี่ยววิญญาณ', en: 'Grim Harvest' },
     evoDesc: { th: 'เคียวยักษ์หลายเล่มกวาดรอบทิศ', en: 'Many giant scythes sweep all around' },
-    emoji: '☾',
     color: 0xe8e0c8,
     dmgType: 'phys',
     kind: 'projectile',
@@ -147,7 +142,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'ปล่อยดวงไฟที่ไล่ตามศัตรูเอง', en: 'Releases wisps that seek enemies' },
     evoName: { th: 'กองทัพดวงไฟ', en: 'Wisp Legion' },
     evoDesc: { th: 'ดวงไฟจำนวนมาก ทะลุได้ 1 ครั้ง', en: 'A swarm of wisps that pierce once' },
-    emoji: '🔥',
     color: 0x8dff9a,
     dmgType: 'magic',
     kind: 'projectile',
@@ -165,7 +159,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'สายฟ้ากระโดดไปหาศัตรูหลายตัว', en: 'Lightning that jumps between enemies' },
     evoName: { th: 'ใยพายุ', en: 'Tempest Web' },
     evoDesc: { th: 'สายฟ้าหลายสายกระโดดไม่หยุด', en: 'Many bolts that keep jumping' },
-    emoji: 'ϟ',
     color: 0xfff27a,
     dmgType: 'magic',
     kind: 'projectile',
@@ -184,7 +177,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'หัวกะโหลกหมุนรอบตัวชนศัตรู', en: 'Skulls circle you and strike foes' },
     evoName: { th: 'วงแหวนกระดูก', en: 'Ossuary Halo' },
     evoDesc: { th: 'กะโหลก 6 ลูก วงกว้างและแรงขึ้น', en: 'Six skulls in a wide, deadly ring' },
-    emoji: '💀',
     color: 0xf2ead2,
     dmgType: 'phys',
     kind: 'other',
@@ -201,7 +193,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'ไอพิษรอบตัวทำดาเมจต่อเนื่อง', en: 'A toxic aura that damages nearby foes' },
     evoName: { th: 'ทุ่งโรคระบาด', en: 'Plague Field' },
     evoDesc: { th: 'วงพิษกว้างมาก และทำให้ศัตรูช้าลง', en: 'A vast aura that also slows' },
-    emoji: '☣',
     color: 0x9be36b,
     dmgType: 'magic',
     kind: 'other',
@@ -218,7 +209,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'ปล่อยคลื่นระเบิดรอบตัวเป็นระยะ', en: 'Periodically releases a ring blast' },
     evoName: { th: 'บทเพลงส่งวิญญาณ', en: 'Requiem Pulse' },
     evoDesc: { th: 'ระเบิดซ้อน 2 ชั้น กว้างและแรงมาก', en: 'Double blast with huge radius' },
-    emoji: '◎',
     color: 0x6fb6ff,
     dmgType: 'magic',
     kind: 'other',
@@ -236,7 +226,6 @@ export const SKILLS: SkillDef[] = [
     desc: { th: 'ฟ้าผ่าลงใส่ศัตรูแบบสุ่มบนจอ', en: 'Lightning strikes random enemies' },
     evoName: { th: 'วันพิพากษา', en: 'Judgement' },
     evoDesc: { th: 'ฟ้าผ่าพร้อมกัน 6 จุด', en: 'Six strikes at once' },
-    emoji: '⚡',
     color: 0xfff6c0,
     dmgType: 'magic',
     kind: 'other',

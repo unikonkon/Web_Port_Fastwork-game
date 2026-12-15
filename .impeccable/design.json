@@ -1,0 +1,754 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T00:00:00Z",
+  "title": "Design System: คืนสุสาน (Grave Night)",
+  "extensions": {
+    "colorMeta": {
+      "out": {
+        "role": "neutral",
+        "displayName": "Plum Outline",
+        "canonical": "oklch(30.4% 0.041 352)",
+        "tonalRamp": [
+          "oklch(15% 0.019 352)",
+          "oklch(27% 0.026 352)",
+          "oklch(39% 0.032 352)",
+          "oklch(51% 0.039 352)",
+          "oklch(63% 0.037 352)",
+          "oklch(75% 0.030 352)",
+          "oklch(86% 0.024 352)",
+          "oklch(95% 0.019 352)"
+        ]
+      },
+      "deep": {
+        "role": "neutral",
+        "displayName": "Night",
+        "canonical": "oklch(20.5% 0.034 294)",
+        "tonalRamp": [
+          "oklch(15% 0.015 294)",
+          "oklch(27% 0.021 294)",
+          "oklch(39% 0.026 294)",
+          "oklch(51% 0.032 294)",
+          "oklch(63% 0.030 294)",
+          "oklch(75% 0.024 294)",
+          "oklch(86% 0.019 294)",
+          "oklch(95% 0.015 294)"
+        ]
+      },
+      "navy": {
+        "role": "neutral",
+        "displayName": "Navy",
+        "canonical": "oklch(29.7% 0.046 275)",
+        "tonalRamp": [
+          "oklch(15% 0.021 275)",
+          "oklch(27% 0.028 275)",
+          "oklch(39% 0.036 275)",
+          "oklch(51% 0.044 275)",
+          "oklch(63% 0.041 275)",
+          "oklch(75% 0.033 275)",
+          "oklch(86% 0.027 275)",
+          "oklch(95% 0.021 275)"
+        ]
+      },
+      "win": {
+        "role": "neutral",
+        "displayName": "Slate Window",
+        "canonical": "oklch(39.3% 0.059 271)",
+        "tonalRamp": [
+          "oklch(15% 0.027 271)",
+          "oklch(27% 0.037 271)",
+          "oklch(39% 0.046 271)",
+          "oklch(51% 0.056 271)",
+          "oklch(63% 0.053 271)",
+          "oklch(75% 0.043 271)",
+          "oklch(86% 0.034 271)",
+          "oklch(95% 0.027 271)"
+        ]
+      },
+      "slate": {
+        "role": "neutral",
+        "displayName": "Slate",
+        "canonical": "oklch(52.1% 0.053 265)",
+        "tonalRamp": [
+          "oklch(15% 0.024 265)",
+          "oklch(27% 0.032 265)",
+          "oklch(39% 0.041 265)",
+          "oklch(51% 0.050 265)",
+          "oklch(63% 0.047 265)",
+          "oklch(75% 0.038 265)",
+          "oklch(86% 0.030 265)",
+          "oklch(95% 0.024 265)"
+        ]
+      },
+      "win-hi": {
+        "role": "neutral",
+        "displayName": "Window Highlight",
+        "canonical": "oklch(68.5% 0.041 259)",
+        "tonalRamp": [
+          "oklch(15% 0.019 259)",
+          "oklch(27% 0.025 259)",
+          "oklch(39% 0.032 259)",
+          "oklch(51% 0.039 259)",
+          "oklch(63% 0.037 259)",
+          "oklch(75% 0.030 259)",
+          "oklch(86% 0.024 259)",
+          "oklch(95% 0.019 259)"
+        ]
+      },
+      "pale": {
+        "role": "neutral",
+        "displayName": "Pale",
+        "canonical": "oklch(83.9% 0.027 259)",
+        "tonalRamp": [
+          "oklch(15% 0.012 259)",
+          "oklch(27% 0.016 259)",
+          "oklch(39% 0.021 259)",
+          "oklch(51% 0.025 259)",
+          "oklch(63% 0.024 259)",
+          "oklch(75% 0.019 259)",
+          "oklch(86% 0.015 259)",
+          "oklch(95% 0.012 259)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Bone Ink",
+        "canonical": "oklch(95.4% 0.013 82)",
+        "tonalRamp": [
+          "oklch(15% 0.006 82)",
+          "oklch(27% 0.008 82)",
+          "oklch(39% 0.010 82)",
+          "oklch(51% 0.012 82)",
+          "oklch(63% 0.012 82)",
+          "oklch(75% 0.010 82)",
+          "oklch(86% 0.008 82)",
+          "oklch(95% 0.006 82)"
+        ]
+      },
+      "teal": {
+        "role": "primary",
+        "displayName": "Ghost Teal",
+        "canonical": "oklch(81.7% 0.146 169)",
+        "tonalRamp": [
+          "oklch(15% 0.066 169)",
+          "oklch(27% 0.090 169)",
+          "oklch(39% 0.114 169)",
+          "oklch(51% 0.138 169)",
+          "oklch(63% 0.130 169)",
+          "oklch(75% 0.106 169)",
+          "oklch(86% 0.084 169)",
+          "oklch(95% 0.066 169)"
+        ]
+      },
+      "teal-hi": {
+        "role": "primary",
+        "displayName": "Teal Highlight",
+        "canonical": "oklch(90.8% 0.143 171)",
+        "tonalRamp": [
+          "oklch(15% 0.065 171)",
+          "oklch(27% 0.088 171)",
+          "oklch(39% 0.111 171)",
+          "oklch(51% 0.135 171)",
+          "oklch(63% 0.127 171)",
+          "oklch(75% 0.104 171)",
+          "oklch(86% 0.082 171)",
+          "oklch(95% 0.065 171)"
+        ]
+      },
+      "green": {
+        "role": "primary",
+        "displayName": "Teal Shadow",
+        "canonical": "oklch(59.8% 0.118 162)",
+        "tonalRamp": [
+          "oklch(15% 0.054 162)",
+          "oklch(27% 0.073 162)",
+          "oklch(39% 0.093 162)",
+          "oklch(51% 0.112 162)",
+          "oklch(63% 0.105 162)",
+          "oklch(75% 0.086 162)",
+          "oklch(86% 0.068 162)",
+          "oklch(95% 0.054 162)"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "Potion Red",
+        "canonical": "oklch(62.5% 0.202 29)",
+        "tonalRamp": [
+          "oklch(15% 0.092 29)",
+          "oklch(27% 0.125 29)",
+          "oklch(39% 0.158 29)",
+          "oklch(51% 0.191 29)",
+          "oklch(63% 0.180 29)",
+          "oklch(75% 0.147 29)",
+          "oklch(86% 0.117 29)",
+          "oklch(95% 0.092 29)"
+        ]
+      },
+      "red-hi": {
+        "role": "secondary",
+        "displayName": "Red Highlight",
+        "canonical": "oklch(71.8% 0.175 24)",
+        "tonalRamp": [
+          "oklch(15% 0.080 24)",
+          "oklch(27% 0.108 24)",
+          "oklch(39% 0.137 24)",
+          "oklch(51% 0.166 24)",
+          "oklch(63% 0.156 24)",
+          "oklch(75% 0.128 24)",
+          "oklch(86% 0.101 24)",
+          "oklch(95% 0.080 24)"
+        ]
+      },
+      "red-text": {
+        "role": "secondary",
+        "displayName": "Red Text",
+        "canonical": "oklch(79.3% 0.119 22)",
+        "tonalRamp": [
+          "oklch(15% 0.054 22)",
+          "oklch(27% 0.074 22)",
+          "oklch(39% 0.093 22)",
+          "oklch(51% 0.113 22)",
+          "oklch(63% 0.106 22)",
+          "oklch(75% 0.087 22)",
+          "oklch(86% 0.069 22)",
+          "oklch(95% 0.054 22)"
+        ]
+      },
+      "maroon": {
+        "role": "secondary",
+        "displayName": "Dried Blood",
+        "canonical": "oklch(42.7% 0.084 26)",
+        "tonalRamp": [
+          "oklch(15% 0.038 26)",
+          "oklch(27% 0.052 26)",
+          "oklch(39% 0.065 26)",
+          "oklch(51% 0.079 26)",
+          "oklch(63% 0.074 26)",
+          "oklch(75% 0.061 26)",
+          "oklch(86% 0.048 26)",
+          "oklch(95% 0.038 26)"
+        ]
+      },
+      "sand": {
+        "role": "tertiary",
+        "displayName": "Clay",
+        "canonical": "oklch(77.6% 0.110 60)",
+        "tonalRamp": [
+          "oklch(15% 0.050 60)",
+          "oklch(27% 0.068 60)",
+          "oklch(39% 0.086 60)",
+          "oklch(51% 0.104 60)",
+          "oklch(63% 0.098 60)",
+          "oklch(75% 0.080 60)",
+          "oklch(86% 0.063 60)",
+          "oklch(95% 0.050 60)"
+        ]
+      },
+      "gold": {
+        "role": "tertiary",
+        "displayName": "Core Gold",
+        "canonical": "oklch(80.9% 0.157 72)",
+        "tonalRamp": [
+          "oklch(15% 0.072 72)",
+          "oklch(27% 0.097 72)",
+          "oklch(39% 0.123 72)",
+          "oklch(51% 0.149 72)",
+          "oklch(63% 0.140 72)",
+          "oklch(75% 0.114 72)",
+          "oklch(86% 0.091 72)",
+          "oklch(95% 0.072 72)"
+        ]
+      },
+      "clay-hi": {
+        "role": "tertiary",
+        "displayName": "Clay Shadow",
+        "canonical": "oklch(61.5% 0.114 43)",
+        "tonalRamp": [
+          "oklch(15% 0.052 43)",
+          "oklch(27% 0.070 43)",
+          "oklch(39% 0.089 43)",
+          "oklch(51% 0.108 43)",
+          "oklch(63% 0.102 43)",
+          "oklch(75% 0.083 43)",
+          "oklch(86% 0.066 43)",
+          "oklch(95% 0.052 43)"
+        ]
+      },
+      "purple": {
+        "role": "tertiary",
+        "displayName": "Boss Purple",
+        "canonical": "oklch(54.8% 0.154 324)",
+        "tonalRamp": [
+          "oklch(15% 0.070 324)",
+          "oklch(27% 0.095 324)",
+          "oklch(39% 0.121 324)",
+          "oklch(51% 0.146 324)",
+          "oklch(63% 0.137 324)",
+          "oklch(75% 0.112 324)",
+          "oklch(86% 0.089 324)",
+          "oklch(95% 0.070 324)"
+        ]
+      },
+      "purple-hi": {
+        "role": "tertiary",
+        "displayName": "Boss Purple Highlight",
+        "canonical": "oklch(69.7% 0.160 328)",
+        "tonalRamp": [
+          "oklch(15% 0.073 328)",
+          "oklch(27% 0.099 328)",
+          "oklch(39% 0.125 328)",
+          "oklch(51% 0.152 328)",
+          "oklch(63% 0.143 328)",
+          "oklch(75% 0.117 328)",
+          "oklch(86% 0.093 328)",
+          "oklch(95% 0.073 328)"
+        ]
+      },
+      "moss-a": {
+        "role": "neutral",
+        "displayName": "Moss (dark square)",
+        "canonical": "oklch(29.3% 0.033 138)",
+        "tonalRamp": [
+          "oklch(15% 0.015 138)",
+          "oklch(27% 0.020 138)",
+          "oklch(39% 0.026 138)",
+          "oklch(51% 0.031 138)",
+          "oklch(63% 0.029 138)",
+          "oklch(75% 0.024 138)",
+          "oklch(86% 0.019 138)",
+          "oklch(95% 0.015 138)"
+        ]
+      },
+      "moss-b": {
+        "role": "neutral",
+        "displayName": "Moss (light square)",
+        "canonical": "oklch(31.9% 0.036 137)",
+        "tonalRamp": [
+          "oklch(15% 0.016 137)",
+          "oklch(27% 0.022 137)",
+          "oklch(39% 0.028 137)",
+          "oklch(51% 0.034 137)",
+          "oklch(63% 0.032 137)",
+          "oklch(75% 0.026 137)",
+          "oklch(86% 0.021 137)",
+          "oklch(95% 0.016 137)"
+        ]
+      },
+      "icon-white": {
+        "role": "neutral",
+        "displayName": "Icon White",
+        "canonical": "oklch(100.0% 0.000 90)",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(39% 0.000 90)",
+          "oklch(51% 0.000 90)",
+          "oklch(63% 0.000 90)",
+          "oklch(75% 0.000 90)",
+          "oklch(86% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "icon-blue": {
+        "role": "tertiary",
+        "displayName": "Icon Blue",
+        "canonical": "oklch(64.8% 0.144 238)",
+        "tonalRamp": [
+          "oklch(15% 0.065 238)",
+          "oklch(27% 0.089 238)",
+          "oklch(39% 0.112 238)",
+          "oklch(51% 0.136 238)",
+          "oklch(63% 0.128 238)",
+          "oklch(75% 0.104 238)",
+          "oklch(86% 0.083 238)",
+          "oklch(95% 0.065 238)"
+        ]
+      },
+      "icon-cyan": {
+        "role": "tertiary",
+        "displayName": "Icon Cyan",
+        "canonical": "oklch(86.1% 0.108 217)",
+        "tonalRamp": [
+          "oklch(15% 0.049 217)",
+          "oklch(27% 0.067 217)",
+          "oklch(39% 0.084 217)",
+          "oklch(51% 0.102 217)",
+          "oklch(63% 0.096 217)",
+          "oklch(75% 0.078 217)",
+          "oklch(86% 0.062 217)",
+          "oklch(95% 0.049 217)"
+        ]
+      },
+      "icon-yellow": {
+        "role": "tertiary",
+        "displayName": "Icon Yellow",
+        "canonical": "oklch(92.2% 0.153 100)",
+        "tonalRamp": [
+          "oklch(15% 0.070 100)",
+          "oklch(27% 0.095 100)",
+          "oklch(39% 0.120 100)",
+          "oklch(51% 0.145 100)",
+          "oklch(63% 0.137 100)",
+          "oklch(75% 0.111 100)",
+          "oklch(86% 0.088 100)",
+          "oklch(95% 0.070 100)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The main-menu logo only: bone ink, 9px plum stroke, hard 6px plum drop."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "One per screen. 6px plum stroke on the field or scrim; unstroked and centred inside a window."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings inside a window; 18px on cards and the skill preview header."
+      },
+      "menu-row": {
+        "displayName": "Menu Row",
+        "purpose": "Rows in a list window (main menu, tier select)."
+      },
+      "command": {
+        "displayName": "Command",
+        "purpose": "Entries in a command strip; 18px in the hero confirm bar."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text; card effect lines are 15px at 1.6."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Hero detail descriptions (max 70ch), compact stat tables, small buttons."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Hints, tags, recipes, level table; weight 600 for keycap and table headers."
+      },
+      "badge": {
+        "displayName": "Badge",
+        "purpose": "'New' flag and 'starting skill' badge, plum on clay."
+      },
+      "hud-timer": {
+        "displayName": "HUD Timer",
+        "purpose": "Run timer drawn in the Phaser canvas; canvas pixels multiplied by the HUD scale u, 5px plum stroke."
+      },
+      "hud-label": {
+        "displayName": "HUD Label",
+        "purpose": "Kills, HP, boss name in the canvas HUD (level is 20px, Soul Core 17px)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "raised-window",
+        "value": "inset 3px 3px 0 #8b9bb4, inset -3px -3px 0 #262b44",
+        "purpose": "Windows, cards, hero tabs, default buttons, pause button; always with a 3px #3f2631 border."
+      },
+      {
+        "name": "raised-small",
+        "value": "inset 2px 2px 0 #8b9bb4, inset -2px -2px 0 #262b44",
+        "purpose": "Level tabs (2px border) and toasts (3px border)."
+      },
+      {
+        "name": "recessed",
+        "value": "inset 2px 2px 0 #3f2631, inset -2px -2px 0 #5a6988",
+        "purpose": "Navy icon cells, inset tables, command strip, selected level tab."
+      },
+      {
+        "name": "pressed",
+        "value": "inset 3px 3px 0 #262b44, inset -3px -3px 0 #8b9bb4",
+        "purpose": "A bevelled button while held, with translateY(1px)."
+      },
+      {
+        "name": "teal-raised",
+        "value": "inset 3px 3px 0 #69ffd4, inset -3px -3px 0 #25956a",
+        "purpose": "Toggle that is on; primary button."
+      },
+      {
+        "name": "danger-raised",
+        "value": "inset 3px 3px 0 #bd6c4a, inset -3px -3px 0 #3f2631",
+        "purpose": "Danger button; 2px version on the danger toast."
+      },
+      {
+        "name": "sticky-bar-edge",
+        "value": "inset 0 3px 0 #8b9bb4",
+        "purpose": "Top edge of the sticky hero confirm bar, under a 3px plum top border."
+      },
+      {
+        "name": "logo-drop",
+        "value": "text-shadow: 0 6px 0 #3f2631",
+        "purpose": "The logo only (4px on short screens). The system's one outward shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "pointer-nudge",
+        "value": "0.7s steps(1) infinite; translateX(3px) at 50%",
+        "purpose": "The pointer on the hovered, focused or resting-default choice; also the loading indicator."
+      },
+      {
+        "name": "window-open",
+        "value": "0.16s steps(4, end) both; clip-path inset(46% 0) to inset(-30px)",
+        "purpose": "Modal windows and cards unfold from their centre line when the screen changes."
+      },
+      {
+        "name": "sprite-bob",
+        "value": "0.9s steps(1) infinite; translateY(-1 sprite pixel) at 50%, staggered by 0.37s",
+        "purpose": "Heroes and enemies in the menu background scene."
+      },
+      {
+        "name": "banish-shake",
+        "value": "0.4s steps(4); translateX(-3px / 3px)",
+        "purpose": "Cards that can be banished when banish mode is armed."
+      },
+      {
+        "name": "toast-in",
+        "value": "0.2s steps(3) both; from opacity 0, translateY(8px)",
+        "purpose": "Toast entrance."
+      },
+      {
+        "name": "toast-out",
+        "value": "opacity and transform 0.3s steps(3); to opacity 0, translateY(-8px)",
+        "purpose": "Toast exit after about 2.4s."
+      },
+      {
+        "name": "hud-low-hp-blink",
+        "value": "160ms on / 160ms off at HP <= 35%",
+        "purpose": "HUD and under-player HP bars swap red for red-highlight; off under reduced motion."
+      },
+      {
+        "name": "modal-input-guard",
+        "value": "350ms",
+        "purpose": "Card picks and arrow moves ignored after a level-up or Soul Core modal appears."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation: none; transition: none on everything",
+        "purpose": "prefers-reduced-motion: reduce removes all CSS motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "short-landscape",
+        "value": "(max-height: 520px)"
+      },
+      {
+        "name": "touch",
+        "value": "(hover: none)"
+      },
+      {
+        "name": "cards-one-row",
+        "value": "(min-width: 600px)"
+      },
+      {
+        "name": "tier-rows-stacked",
+        "value": "(max-width: 640px)"
+      },
+      {
+        "name": "hero-one-column",
+        "value": "(max-width: 760px)"
+      },
+      {
+        "name": "side-scene",
+        "value": "(min-width: 1100px) and (min-height: 560px)"
+      },
+      {
+        "name": "scene-6x",
+        "value": "(min-width: 1100px) and (min-height: 620px)"
+      },
+      {
+        "name": "canvas",
+        "value": "1280x720 fixed, scaled to fit"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "List Window (menu)",
+      "kind": "nav",
+      "refersTo": "menu-row",
+      "description": "A raised window whose rows are the choices. The teal pixel pointer sits on the hovered or focused row and rests on the default row otherwise. Main menu and tier select.",
+      "html": "<nav class=\"ds-menu\"><button class=\"ds-menu-primary\">เริ่มเล่น</button><button>สถิติและรางวัล</button><button>ตั้งค่า</button></nav>",
+      "css": ".ds-menu { display: grid; width: min(360px, 100%); padding: 9px; font-family: 'Kanit', system-ui, sans-serif; color: var(--ink, #f4efe6); background: var(--win, #3a4466); border: 3px solid var(--out, #3f2631); box-shadow: inset 3px 3px 0 var(--win-hi, #8b9bb4), inset -3px -3px 0 var(--navy, #262b44); } .ds-menu > button { position: relative; font: inherit; font-size: clamp(17px, 1.9vw, 21px); font-weight: 500; color: var(--ink, #f4efe6); text-align: left; background: none; border: 0; padding: 8px 12px 8px 40px; min-height: 44px; cursor: pointer; } .ds-menu > button::before { content: ''; position: absolute; left: 12px; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: var(--ptr, url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%2343e1b3' d='M1 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E\")) center / contain no-repeat; image-rendering: pixelated; opacity: 0; } .ds-menu > button:hover, .ds-menu > button:focus, .ds-menu:not(:hover):not(:focus-within) > .ds-menu-primary { background: var(--navy, #262b44); outline: none; } .ds-menu > button:hover::before, .ds-menu > button:focus::before, .ds-menu:not(:hover):not(:focus-within) > .ds-menu-primary::before { opacity: 1; animation: ds-menu-nudge 0.7s steps(1) infinite; } @keyframes ds-menu-nudge { 50% { transform: translateX(3px); } } @media (prefers-reduced-motion: reduce) { .ds-menu > button::before { animation: none; transition: none; } }"
+    },
+    {
+      "name": "Command Strip",
+      "kind": "nav",
+      "refersTo": "command",
+      "description": "Horizontal choices in a recessed navy strip, closing a modal window (pause, result, settings, hero confirm). Same pointer as the list window; the destructive command is red text.",
+      "html": "<div class=\"ds-cmd\"><button class=\"ds-cmd-primary\">เล่นต่อ</button><button>ตั้งค่า</button><button class=\"ds-cmd-danger\">ออกจากรอบนี้</button></div>",
+      "css": ".ds-cmd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; padding: 5px; font-family: 'Kanit', system-ui, sans-serif; background: var(--navy, #262b44); box-shadow: inset 2px 2px 0 var(--out, #3f2631), inset -2px -2px 0 var(--slate, #5a6988); } .ds-cmd > button { position: relative; font: inherit; font-size: 17px; font-weight: 600; color: var(--ink, #f4efe6); background: none; border: 0; padding: 6px 18px 6px 38px; min-height: 44px; cursor: pointer; } .ds-cmd > .ds-cmd-danger { color: var(--red-text, #ff9c99); } .ds-cmd > button::before { content: ''; position: absolute; left: 12px; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: var(--ptr, url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%2343e1b3' d='M1 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E\")) center / contain no-repeat; image-rendering: pixelated; opacity: 0; } .ds-cmd > button:hover, .ds-cmd > button:focus, .ds-cmd:not(:hover):not(:focus-within) > .ds-cmd-primary { background: var(--win, #3a4466); outline: none; } .ds-cmd > button:hover::before, .ds-cmd > button:focus::before, .ds-cmd:not(:hover):not(:focus-within) > .ds-cmd-primary::before { opacity: 1; animation: ds-cmd-nudge 0.7s steps(1) infinite; } @keyframes ds-cmd-nudge { 50% { transform: translateX(3px); } } @media (prefers-reduced-motion: reduce) { .ds-cmd > button::before { animation: none; transition: none; } }"
+    },
+    {
+      "name": "Offer Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Level-up choice: a raised window that is a button. Recessed icon cell, title, pale tag, effect lines, level pips on the bottom edge, 'new' flag and number keycap. Focus turns the border teal and drops the pointer above it.",
+      "html": "<button class=\"ds-card\"><span class=\"ds-card-key\" aria-hidden=\"true\">1</span><span class=\"ds-card-flag\">ใหม่!</span><span class=\"ds-card-ico\"><svg class=\"ds-card-ic\" viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><path fill=\"#3f2631\" d=\"M7 1h5v1h-5zM6 2h1v1h-1zM11 2h1v1h-1zM6 3h1v1h-1zM10 3h1v1h-1zM5 4h1v1h-1zM9 4h1v1h-1zM5 5h1v1h-1zM8 5h4v1h-4zM4 6h1v1h-1zM11 6h1v1h-1zM4 7h4v1h-4zM10 7h1v1h-1zM7 8h1v1h-1zM10 8h1v1h-1zM6 9h1v1h-1zM9 9h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM5 11h1v1h-1zM7 11h1v1h-1zM5 12h2v1h-2z\"/><path fill=\"#fee761\" d=\"M7 2h4v1h-4zM7 3h3v1h-3zM6 4h3v1h-3zM6 5h2v1h-2zM5 6h6v1h-6zM8 7h2v1h-2zM8 8h2v1h-2zM7 9h2v1h-2zM7 10h1v1h-1zM6 11h1v1h-1z\"/></svg></span><h3>สายฟ้าโซ่</h3><p>สายยิง · เวท</p><ul><li>สายฟ้ากระโดดไปหาศัตรูหลายตัว</li></ul><span class=\"ds-card-pips\" aria-hidden=\"true\"><i class=\"ds-card-next\"></i><i></i><i></i><i></i><i></i><i class=\"ds-card-evo\"></i></span></button>",
+      "css": ".ds-card { position: relative; display: flex; flex-direction: column; gap: 2px; width: 300px; max-width: 100%; min-height: 236px; margin-top: 26px; padding: 14px 16px 16px; font-family: 'Kanit', system-ui, sans-serif; font-size: 16px; line-height: 1.45; text-align: left; color: var(--ink, #f4efe6); background: var(--win, #3a4466); border: 3px solid var(--out, #3f2631); box-shadow: inset 3px 3px 0 var(--win-hi, #8b9bb4), inset -3px -3px 0 var(--navy, #262b44); cursor: pointer; } .ds-card::before { content: ''; position: absolute; left: 50%; top: -22px; width: 14px; height: 14px; margin-left: -7px; background: var(--ptr, url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%2343e1b3' d='M1 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z'/%3E%3C/svg%3E\")) center / contain no-repeat; image-rendering: pixelated; transform: rotate(90deg); opacity: 0; } .ds-card:hover, .ds-card:focus { border-color: var(--teal, #43e1b3); outline: none; } .ds-card:hover::before, .ds-card:focus::before { opacity: 1; animation: ds-card-nudge 0.7s steps(1) infinite; } @keyframes ds-card-nudge { 50% { transform: rotate(90deg) translateX(3px); } } .ds-card-ico { display: grid; place-items: center; width: 60px; height: 60px; background: var(--navy, #262b44); box-shadow: inset 2px 2px 0 var(--out, #3f2631), inset -2px -2px 0 var(--slate, #5a6988); } .ds-card-ic { display: block; width: 48px; height: 48px; image-rendering: pixelated; } .ds-card h3 { margin: 8px 0 0; font-size: 18px; font-weight: 600; line-height: 1.3; } .ds-card p { margin: 0; font-size: 13px; color: var(--pale, #c0cbdc); } .ds-card ul { list-style: none; margin: 8px 0 0; padding: 0 34px 0 0; font-size: 15px; line-height: 1.6; } .ds-card-flag { position: absolute; top: -3px; right: 14px; padding: 1px 8px; font-size: 12px; font-weight: 800; color: var(--out, #3f2631); background: var(--sand, #eaa56c); border: 3px solid var(--out, #3f2631); border-top: 0; } .ds-card-key { position: absolute; right: 12px; bottom: 12px; min-width: 26px; padding: 0 6px; text-align: center; font-size: 13px; font-weight: 600; background: var(--navy, #262b44); border: 2px solid var(--out, #3f2631); } .ds-card-pips { display: flex; gap: 4px; margin-top: auto; padding-top: 12px; } .ds-card-pips i { width: 11px; height: 11px; background: var(--navy, #262b44); border: 2px solid var(--out, #3f2631); } .ds-card-pips .ds-card-next { background: var(--teal, #43e1b3); } .ds-card-pips .ds-card-evo { margin-left: 4px; background: var(--maroon, #763b36); } @media (prefers-reduced-motion: reduce) { .ds-card::before { animation: none; transition: none; } }"
+    },
+    {
+      "name": "Small Button (with icon)",
+      "kind": "button",
+      "refersTo": "button-small",
+      "description": "The bevelled button as it ships: small size, optional 16px icon. Reroll, banish, equip, back. Hover turns slate; pressing reverses the bevel and drops 1px.",
+      "html": "<button class=\"ds-btn\"><svg class=\"ds-btn-ic\" viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><path fill=\"#3f2631\" d=\"M2 2h12v1h-12zM2 3h1v1h-1zM13 3h1v1h-1zM2 4h1v1h-1zM4 4h2v1h-2zM10 4h2v1h-2zM13 4h1v1h-1zM2 5h1v1h-1zM4 5h2v1h-2zM10 5h2v1h-2zM13 5h1v1h-1zM2 6h1v1h-1zM7 6h2v1h-2zM13 6h1v1h-1zM2 7h1v1h-1zM7 7h2v1h-2zM13 7h1v1h-1zM2 8h1v1h-1zM4 8h2v1h-2zM10 8h2v1h-2zM13 8h1v1h-1zM2 9h1v1h-1zM4 9h2v1h-2zM10 9h2v1h-2zM13 9h1v1h-1zM2 10h1v1h-1zM13 10h1v1h-1zM2 11h12v1h-12z\"/><path fill=\"#ffffff\" d=\"M3 3h10v1h-10zM3 4h1v1h-1zM6 4h4v1h-4zM12 4h1v1h-1zM3 5h1v1h-1zM6 5h4v1h-4zM12 5h1v1h-1zM3 6h4v1h-4zM9 6h4v1h-4zM3 7h4v1h-4zM9 7h4v1h-4zM3 8h1v1h-1zM6 8h4v1h-4zM12 8h1v1h-1zM3 9h1v1h-1zM6 9h4v1h-4zM12 9h1v1h-1zM3 10h1v1h-1z\"/><path fill=\"#c0cbdc\" d=\"M4 10h9v1h-9z\"/></svg>สุ่มใหม่ (2)</button> <button class=\"ds-btn\" disabled><svg class=\"ds-btn-ic\" viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><path fill=\"#3f2631\" d=\"M2 2h3v1h-3zM11 2h3v1h-3zM2 3h1v1h-1zM5 3h1v1h-1zM10 3h1v1h-1zM13 3h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM4 5h1v1h-1zM7 5h2v1h-2zM11 5h1v1h-1zM5 6h1v1h-1zM10 6h1v1h-1zM5 7h1v1h-1zM10 7h1v1h-1zM4 8h1v1h-1zM7 8h2v1h-2zM11 8h1v1h-1zM3 9h1v1h-1zM6 9h1v1h-1zM9 9h1v1h-1zM12 9h1v1h-1zM2 10h1v1h-1zM5 10h1v1h-1zM10 10h1v1h-1zM13 10h1v1h-1zM2 11h3v1h-3zM11 11h3v1h-3z\"/><path fill=\"#e84537\" d=\"M3 3h2v1h-2zM11 3h2v1h-2zM4 4h2v1h-2zM10 4h2v1h-2zM5 5h2v1h-2zM9 5h2v1h-2zM6 6h4v1h-4zM6 7h4v1h-4zM5 8h2v1h-2zM9 8h2v1h-2zM4 9h2v1h-2zM10 9h2v1h-2zM3 10h2v1h-2zM11 10h2v1h-2z\"/></svg>ตัดทิ้ง (0)</button>",
+      "css": ".ds-btn { position: relative; font-family: 'Kanit', system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink, #f4efe6); background: var(--win, #3a4466); border: 3px solid var(--out, #3f2631); box-shadow: inset 3px 3px 0 var(--win-hi, #8b9bb4), inset -3px -3px 0 var(--navy, #262b44); padding: 5px 14px; min-height: 36px; cursor: pointer; } .ds-btn-ic { display: inline-block; width: 16px; height: 16px; vertical-align: -2px; margin-right: 6px; image-rendering: pixelated; } .ds-btn:hover:not([disabled]) { background: var(--slate, #5a6988); } .ds-btn:active:not([disabled]) { box-shadow: inset 3px 3px 0 var(--navy, #262b44), inset -3px -3px 0 var(--win-hi, #8b9bb4); transform: translateY(1px); } .ds-btn:focus-visible { outline: 3px solid var(--teal, #43e1b3); outline-offset: 2px; } .ds-btn[disabled] { color: var(--win-hi, #8b9bb4); box-shadow: none; cursor: default; } @media (hover: none) { .ds-btn { min-height: 44px; } }"
+    },
+    {
+      "name": "Toggle Button (on / off)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Settings and language toggles. On is the teal fill with plum text and a teal bevel; off is the default slate window button. State is also carried by aria-pressed.",
+      "html": "<button class=\"ds-toggle ds-toggle-on\" aria-pressed=\"true\">ไทย</button> <button class=\"ds-toggle\" aria-pressed=\"false\">English</button>",
+      "css": ".ds-toggle { font-family: 'Kanit', system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink, #f4efe6); background: var(--win, #3a4466); border: 3px solid var(--out, #3f2631); box-shadow: inset 3px 3px 0 var(--win-hi, #8b9bb4), inset -3px -3px 0 var(--navy, #262b44); padding: 5px 14px; min-height: 36px; cursor: pointer; } .ds-toggle:hover { background: var(--slate, #5a6988); } .ds-toggle.ds-toggle-on { color: var(--out, #3f2631); background: var(--teal, #43e1b3); box-shadow: inset 3px 3px 0 var(--teal-hi, #69ffd4), inset -3px -3px 0 var(--green, #25956a); } .ds-toggle:active { transform: translateY(1px); } .ds-toggle:focus-visible { outline: 3px solid var(--teal, #43e1b3); outline-offset: 2px; } @media (hover: none) { .ds-toggle { min-height: 44px; } }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Maroon bevelled button. Ships in one place: the banish button while banish mode is armed, where it reads 'cancel'.",
+      "html": "<button class=\"ds-btn-danger\">ยกเลิก</button>",
+      "css": ".ds-btn-danger { font-family: 'Kanit', system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--ink, #f4efe6); background: var(--maroon, #763b36); border: 3px solid var(--out, #3f2631); box-shadow: inset 3px 3px 0 #bd6c4a, inset -3px -3px 0 var(--out, #3f2631); padding: 5px 14px; min-height: 36px; cursor: pointer; } .ds-btn-danger:hover { background: #8f4a43; } .ds-btn-danger:active { box-shadow: inset 3px 3px 0 var(--navy, #262b44), inset -3px -3px 0 var(--win-hi, #8b9bb4); transform: translateY(1px); } .ds-btn-danger:focus-visible { outline: 3px solid var(--teal, #43e1b3); outline-offset: 2px; } @media (hover: none) { .ds-btn-danger { min-height: 44px; } }"
+    },
+    {
+      "name": "Inset Stat Table",
+      "kind": "custom",
+      "refersTo": "inset",
+      "description": "Recessed navy block holding label / value pairs: pale label left, weight-600 tabular value right. Run stats, records, hero base stats.",
+      "html": "<dl class=\"ds-stats\"><dt>เวลา</dt><dd>10:00</dd><dt>กำจัด</dt><dd>1284</dd><dt>เลเวล</dt><dd>23</dd></dl>",
+      "css": ".ds-stats { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; width: min(320px, 100%); margin: 8px 0; padding: 10px 14px; font-family: 'Kanit', system-ui, sans-serif; font-size: 16px; line-height: 1.45; color: var(--ink, #f4efe6); background: var(--navy, #262b44); box-shadow: inset 2px 2px 0 var(--out, #3f2631), inset -2px -2px 0 var(--slate, #5a6988); } .ds-stats dt { color: var(--pale, #c0cbdc); } .ds-stats dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Segmented Stat Bar",
+      "kind": "custom",
+      "refersTo": "window",
+      "description": "Label, segmented trough and value. Fill is window-highlight at baseline, teal above, red below, with the signed difference in the same colour. Shown on a window surface.",
+      "html": "<div class=\"ds-sbars\"><div class=\"ds-sbar\"><span>HP</span><i><em class=\"ds-sbar-down\" style=\"width:66.7%\"></em></i><b>80 <small class=\"ds-sbar-down-text\">(-20)</small></b></div><div class=\"ds-sbar\"><span>ความเร็วเดิน</span><i><em style=\"width:75%\"></em></i><b>150</b></div></div>",
+      "css": ".ds-sbars { display: flex; flex-direction: column; gap: 6px; width: min(420px, 100%); padding: 18px 20px; font-family: 'Kanit', system-ui, sans-serif; color: var(--ink, #f4efe6); background: var(--win, #3a4466); border: 3px solid var(--out, #3f2631); box-shadow: inset 3px 3px 0 var(--win-hi, #8b9bb4), inset -3px -3px 0 var(--navy, #262b44); } .ds-sbar { display: grid; grid-template-columns: 92px 1fr 92px; align-items: center; gap: 10px; font-size: 14px; } .ds-sbar i { box-sizing: border-box; height: 14px; background: var(--navy, #262b44); border: 2px solid var(--out, #3f2631); } .ds-sbar em { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--win-hi, #8b9bb4) 0 10px, var(--navy, #262b44) 10px 12px); } .ds-sbar em.ds-sbar-down { background: repeating-linear-gradient(90deg, var(--red, #e84537) 0 10px, var(--navy, #262b44) 10px 12px); } .ds-sbar b { text-align: right; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; } .ds-sbar small { font-size: 12px; font-weight: 600; } .ds-sbar-down-text { color: var(--red-text, #ff9c99); }"
+    },
+    {
+      "name": "Volume Slider",
+      "kind": "input",
+      "refersTo": "slider-track",
+      "description": "The system's only input: a 14px navy track with a plum border and a tall teal thumb, live value beside it. On touch the hit area grows to 44px while the track stays a 14px band.",
+      "html": "<span class=\"ds-range\"><input type=\"range\" min=\"0\" max=\"100\" value=\"60\" aria-label=\"ระดับเสียง\"><b>60%</b></span>",
+      "css": ".ds-range { display: inline-flex; align-items: center; gap: 12px; padding: 12px 16px; font-family: 'Kanit', system-ui, sans-serif; color: var(--ink, #f4efe6); background: var(--win, #3a4466); font-variant-numeric: tabular-nums; } .ds-range b { font-weight: 800; } .ds-range input { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 170px; height: 14px; margin: 0; background: var(--navy, #262b44); border: 2px solid var(--out, #3f2631); cursor: pointer; } .ds-range input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 14px; height: 24px; background: var(--teal, #43e1b3); border: 2px solid var(--out, #3f2631); } .ds-range input::-moz-range-thumb { width: 10px; height: 20px; border-radius: 0; background: var(--teal, #43e1b3); border: 2px solid var(--out, #3f2631); } .ds-range input:focus-visible { outline: 3px solid var(--teal, #43e1b3); outline-offset: 3px; }"
+    },
+    {
+      "name": "Toast",
+      "kind": "chip",
+      "refersTo": "toast",
+      "description": "Transient run message, top centre during play. A small raised window; variants change one thing: teal text for an item gained or a skill awakened, gold text for a mini-boss warning, maroon fill for a boss.",
+      "html": "<div class=\"ds-toasts\"><div class=\"ds-toast\">ช่องไอเทมเต็ม — ฟื้นฟู HP แทน</div><div class=\"ds-toast ds-toast-item\">ได้รับ: หินดูดวิญญาณ</div><div class=\"ds-toast ds-toast-warn\">มินิบอสปรากฏ: ปีศาจก้ามแดง</div><div class=\"ds-toast ds-toast-danger\">บอสปรากฏ: ราชันย์กลวง</div></div>",
+      "css": ".ds-toasts { display: flex; flex-direction: column; align-items: center; gap: 6px; font-family: 'Kanit', system-ui, sans-serif; } .ds-toast { padding: 5px 16px; font-size: 15px; font-weight: 600; white-space: nowrap; color: var(--ink, #f4efe6); background: var(--win, #3a4466); border: 3px solid var(--out, #3f2631); box-shadow: inset 2px 2px 0 var(--win-hi, #8b9bb4), inset -2px -2px 0 var(--navy, #262b44); animation: ds-toast-in 0.2s steps(3) both; } .ds-toast-warn { color: var(--gold, #feae34); } .ds-toast-item { color: var(--teal, #43e1b3); } .ds-toast-danger { background: var(--maroon, #763b36); box-shadow: inset 2px 2px 0 #bd6c4a, inset -2px -2px 0 var(--out, #3f2631); } @keyframes ds-toast-in { from { opacity: 0; transform: translateY(8px); } } @media (prefers-reduced-motion: reduce) { .ds-toast { animation: none; transition: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Graveyard Cartridge",
+    "overview": "The UI is drawn in the same language as the sprites: a 16-bit console RPG window system. Stone-slate windows with a plum outline sit on the game's own checkered graveyard ground, icons are 16×16 pixel art scaled by whole numbers, bars are segmented, and motion moves in steps. The player should see one game, never an app laid over a game. The system was built to refuse one specific thing, the dark rounded app panel with a purple glow, and nothing in it has a rounded corner, a blur, or a soft colour transition.\n\nThe surface is an operating surface (menus, a level-up modal that interrupts play every few seconds, pause, results, HUD), so reading speed outranks decoration. Density is moderate: generous 44px rows and large icon cells where the player must choose fast, compact tabular number tables where the player is studying a build. It serves mouse plus keyboard on a 1280×720 desktop canvas and thumbs on a landscape phone around 844×390, weighted equally.\n\nThe signature is a single teal pixel pointer. It marks the current choice on menu rows, command strips, cards and hero tabs, and it is real keyboard focus: wherever the pointer is, Enter fires that choice. The mouse moves the same pointer by hovering. There is never more than one on screen.",
+    "keyCharacteristics": [
+      "Palette taken from the Kenney Tiny Dungeon sprite sheet; UI and characters read as one picture.",
+      "Square 3px plum-outlined windows with a light top-left and dark bottom-right inner bevel.",
+      "One teal pixel pointer marks the current choice, and it is real focus.",
+      "16×16 pixel icons defined in code and scaled by integers (16, 32, 48px); no emoji, no icon font.",
+      "Kanit in four weights for Thai and English; heavy plum-stroked titles when text sits directly on the field.",
+      "All motion uses stepped timing; everything stops under reduced-motion.",
+      "Every screen is usable at 844×390 with 44px touch rows."
+    ],
+    "rules": [
+      {
+        "name": "The Stepped Motion Rule",
+        "body": "Every animation and transition uses `steps()` timing: pointer nudge (0.7s, 1 step, 3px), window open (0.16s, 4 steps), sprite bob (0.9s, 1 step), banish shake (0.4s, 4 steps), toast in/out (0.2s / 0.3s, 3 steps). There are no easing curves anywhere in the UI. `prefers-reduced-motion: reduce` removes all of them, and the HUD's low-HP blink is switched off by the same media query.",
+        "section": "overview"
+      },
+      {
+        "name": "The Sheet Palette Rule",
+        "body": "A colour enters the UI only if the sprite sheet already uses it. New UI takes one of the tokens above; it does not introduce a new hex. If a state needs a colour that is missing, pick it from the sheet and add it as a token in `:root`, in the HUD's `C` table, and here.",
+        "section": "colors"
+      },
+      {
+        "name": "The Teal Is Selection Rule",
+        "body": "Teal means \"currently selected\" or \"this value goes up\". It is never a decorative accent, a heading colour, or a link colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Text Rule",
+        "body": "`red` and `red-hi` are for bars, borders and large headings. Red text at body size on a window uses `red-text`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stroke On Field Rule",
+        "body": "Text that sits directly on the field, the scrim or the live game gets a plum stroke (6px headings, 9px logo, 5px HUD). Text inside a window never does.",
+        "section": "typography"
+      },
+      {
+        "name": "The Four Weights Rule",
+        "body": "Only 400, 500, 600 and 800 exist. Set weights explicitly: a bare `<b>` asks for 700, which is not loaded, and resolves to 800.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Numbers Rule",
+        "body": "Any number that changes or lines up in a column (stat tables, level table, tier multipliers, volume, slider value) uses tabular figures.",
+        "section": "typography"
+      },
+      {
+        "name": "The 844×390 Rule",
+        "body": "Every screen must work on a landscape phone: the primary command visible without scrolling, every tappable row at least 44px tall. Check new screens at 844×390 and at 1280×720.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Floor Rule",
+        "body": "Out-of-run screens sit on the moss checker; in-run modals sit on the 90% night scrim over the paused game. A window never floats on a flat colour.",
+        "section": "layout"
+      },
+      {
+        "name": "The Bevel Not Shadow Rule",
+        "body": "Every shadow in the system is an inset box-shadow with zero blur and zero spread, 2px or 3px, using two palette colours. Nothing casts a shadow onto what is behind it. The one outward shadow is the logo's hard text drop, and it stays on the logo.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Sunk Selection Rule",
+        "body": "A selected or current item is shown by sinking it: navy fill, with a teal border (hero tab, skill chip), teal text (level tab), or the pointer (list row). Selection never raises or enlarges an element.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Square Corner Rule",
+        "body": "No rounded corners, pills or circles. If a shape must not be a rectangle, step it in pixels with `clip-path`.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Integer Pixel Rule",
+        "body": "16×16 art is shown at 16, 32, 48, 64 or 96px, never at a fractional multiple, and the cell around it is the icon plus a fixed margin (32 in 38, 32 in 40, 32 in 52, 48 in 60, 96 in 112).",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do take every colour from the `:root` tokens in `src/ui/styles.css`, and mirror any new one in the HUD's colour table.",
+      "Do build surfaces from the three materials: raised window (3px plum border, light top-left and dark bottom-right 3px inset), recessed navy cell (2px inset, reversed), and the field or scrim behind them.",
+      "Do give each screen exactly one `data-default` choice with the pointer class, so Enter always has an answer and the pointer always has a home.",
+      "Do keep every tappable row, command and button at 44px or taller on touch.",
+      "Do scale 16×16 art by whole numbers with `image-rendering: pixelated`.",
+      "Do stroke text in plum when it sits on the field, the scrim or the live game; leave it unstroked inside a window.",
+      "Do use `steps()` for any animation, and confirm it disappears under `prefers-reduced-motion`.",
+      "Do mark a changed value with bold teal and a selected item with a navy fill.",
+      "Do use tabular figures for any number that updates or sits in a column.",
+      "Do write both Thai and English strings, and check that Thai tone marks are not clipped by the line-height you chose."
+    ],
+    "donts": [
+      "Don't add `border-radius`, blur, `backdrop-filter`, glow, or any shadow that has blur or falls outside its element to UI chrome. (Particle effects inside the game canvas are not UI chrome.)",
+      "Don't blend colours in a gradient. Hard-stop gradients that draw a checker, segments or a glyph are fine.",
+      "Don't introduce a hex that is not in the palette, and don't rebuild the dark rounded app panel with a purple glow that this system replaced. Purple itself is in the palette: the boss bar and combined-item edge use it.",
+      "Don't show two pointers at once, or use the pointer as decoration on something that cannot be chosen.",
+      "Don't use teal for anything other than selection, focus and increases.",
+      "Don't use `red` or `red-hi` for small text on a window; use `red-text`.",
+      "Don't use emoji, an icon font or an external icon package; draw a 16×16 icon in `src/data/icons.ts`.",
+      "Don't lift, scale or ease an element on hover.",
+      "Don't compute game numbers in a template; read them from `src/data/`.",
+      "Don't reuse the logo's stroke-and-drop or its tracked second-language line as a general heading or label style."
+    ]
+  }
+}

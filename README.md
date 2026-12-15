@@ -46,7 +46,8 @@ src/
     waves.ts           ตารางการเกิดศัตรูรายนาที
     difficulty.ts      ระดับความยาก 1-7 + รางวัล
     themes.ts          ธีมฉาก (เปลี่ยนตามระดับ)
-    art.ts             จุดเสียบ sprite จริง (Kenney) และไอคอน (game-icons.net)
+    art.ts             จุดเสียบ sprite จริง (Kenney)
+    icons.ts           ไอคอนพิกเซล 16×16 ของสกิล/ไอเทม/สัญลักษณ์ UI (วาดในโค้ด + เฟรมจากชีต Kenney)
   scenes/
     BootScene.ts       วาด texture ทั้งหมดด้วยโค้ด / โหลด sprite จริงถ้าตั้งค่าไว้
     GameScene.ts       loop หลัก: ผู้เล่น ศัตรู กระสุน ของดรอป ดาเมจ

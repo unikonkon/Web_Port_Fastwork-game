@@ -1,18 +1,19 @@
 import type Phaser from 'phaser';
 import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, SKILL_MAX_LEVEL } from '../config';
 import { bus } from '../core/events';
+import { iconUrl } from '../core/icons';
 import { touchInput } from '../core/input';
 import { isHeroUnlocked, isTierUnlocked, persist, save, titleOf } from '../core/save';
 import { saveSettings, settings } from '../core/settings';
 import { sfx, unlockAudio } from '../core/sfx';
 import type { Lang } from '../core/types';
-import { ICON_FILES } from '../data/art';
 import { getTier, TIERS } from '../data/difficulty';
 import { BASE_STATS, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, type HeroDef, type HeroId } from '../data/heroes';
 import { ITEM_MAP, recipeFor } from '../data/items';
 import { BEHAVIOUR_INFO, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { THEMES } from '../data/themes';
 import { getLang, setLang, t } from '../i18n';
+import { STRINGS } from '../i18n/strings';
 import type { RunEndPayload } from '../scenes/GameScene';
 import type { Offer, RunState } from '../systems/RunState';
 import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, statLabel } from './format';
@@ -53,7 +54,7 @@ export class UI {
 
   constructor(private readonly game: Phaser.Game) {
     this.root = document.getElementById('ui')!;
-    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden>❚❚</button>`;
+    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button>`;
     this.screenEl = this.root.querySelector('#screen')!;
     this.toasts = this.root.querySelector('#toasts')!;
     this.pauseBtn = this.root.querySelector('#pause-btn')!;
@@ -63,6 +64,12 @@ export class UI {
     this.root.addEventListener('click', (ev) => this.onClick(ev));
     this.root.addEventListener('input', (ev) => this.onInput(ev));
     document.addEventListener('keydown', (ev) => this.onKey(ev));
+    // เมาส์ชี้ตัวเลือกไหน ตัวชี้ (โฟกัส) ย้ายไปที่นั่น — ทั้งจอมีตัวชี้เดียวเสมอ
+    this.root.addEventListener('pointerover', (ev) => {
+      if (ev.pointerType !== 'mouse') return;
+      const el = (ev.target as HTMLElement).closest<HTMLElement>('.list > button, .cmd > button, .cards > .card, .hero-tabs > .hero-tab');
+      if (el && !el.hasAttribute('disabled') && document.activeElement !== el) el.focus({ preventScroll: true });
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && settings.autoPause && this.screen === 'run') this.openPause();
     });
@@ -228,6 +235,51 @@ export class UI {
       if (this.screen === 'run') this.openPause();
       else if (this.screen === 'pause') this.resume();
       else if (this.screen === 'settings') this.show(this.settingsReturn);
+      // หน้าที่มีปุ่ม "กลับ" (เลือกฮีโร่ / ระดับ / สถิติ): Esc = กลับ
+      else if (k === 'Escape') this.screenEl.querySelector<HTMLElement>('.btn.back')?.click();
+      return;
+    }
+    // Enter ที่กดค้างต้องไม่ไหลทะลุหลายหน้า (ทุกหน้าโฟกัสปุ่มหลักให้อัตโนมัติ)
+    if (k === 'Enter' && ev.repeat) {
+      ev.preventDefault();
+      return;
+    }
+    const cur = document.activeElement as HTMLElement | null;
+    const focused = cur && this.screenEl.contains(cur) ? cur : null;
+    if (this.screen !== 'run' && k.startsWith('Arrow') && !(ev.target instanceof HTMLInputElement)) {
+      ev.preventDefault();
+      // ลูกศรเป็นปุ่มเดินด้วย: ปุ่มที่กดค้างมาจากตอนเล่น (หรือเพิ่งเด้งหน้าต่างขึ้นมา) ต้องไม่ทำให้ตัวชี้วิ่ง
+      if (ev.repeat) return;
+      if ((this.screen === 'levelup' || this.screen === 'core') && performance.now() - this.modalShownAt < 350) return;
+      const rowsOf = (g: HTMLElement) => [...g.querySelectorAll<HTMLElement>(':scope > button:not([disabled])')];
+      const vertical = k === 'ArrowUp' || k === 'ArrowDown';
+      // ขึ้น/ลง = รายการแนวตั้ง, ซ้าย/ขวา = การ์ด แถบคำสั่ง และแท็บฮีโร่
+      const all = [...this.screenEl.querySelectorAll<HTMLElement>(vertical ? '.list' : '.cards, .cmd, .hero-tabs')];
+      if (vertical && !all.length && this.screenEl.querySelector('.hero-tabs')) {
+        // หน้าที่ไม่มีรายการแนวตั้ง (เลือกฮีโร่): ขึ้น = แท็บฮีโร่ที่เลือกอยู่, ลง = ปุ่มหลักของหน้า
+        // ปุ่มหลักเกาะขอบล่างจออยู่แล้ว จึงไม่ต้องเลื่อนจอตาม
+        this.screenEl.querySelector<HTMLElement>(k === 'ArrowUp' ? '.hero-tab.on' : '[data-default]:not([disabled])')?.focus({ preventScroll: k === 'ArrowDown' });
+        return;
+      }
+      // กลุ่มที่มีปุ่มเดียว (แถบยืนยันฮีโร่) ไม่มีที่ให้เลื่อน — ข้ามไปกลุ่มแรกของหน้าที่เลื่อนได้
+      const own = focused ? all.find((g) => g.contains(focused) && rowsOf(g).length > 1) : undefined;
+      const group = own ?? all.find((g) => rowsOf(g).length > 1) ?? all[0];
+      if (!group) return;
+      const rows = rowsOf(group);
+      if (!rows.length) return;
+      const i = focused ? rows.indexOf(focused) : -1;
+      const d = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1;
+      (i < 0 ? (rows.find((b) => b.classList.contains('on')) ?? rows[0]) : rows[(i + d + rows.length) % rows.length]).focus();
+      return;
+    }
+    // โฟกัสหลุดจากหน้าจอ (เช่นคลิกพื้นว่าง): Enter ยังต้องยิงตัวเลือกหลักที่ตัวชี้ค้างอยู่ — การ์ดแค่รับตัวชี้กลับ ไม่เลือกให้เอง
+    if (k === 'Enter' && this.screen !== 'run' && !focused && !(cur instanceof HTMLButtonElement) && !(cur instanceof HTMLInputElement)) {
+      const def = this.screenEl.querySelector<HTMLElement>('[data-default]:not([disabled])');
+      const target = def ?? this.screenEl.querySelector<HTMLElement>('.cards > .card:not([disabled])');
+      if (!target) return;
+      ev.preventDefault();
+      target.focus({ preventScroll: true });
+      if (def) def.click();
       return;
     }
     if (this.screen === 'levelup' && ['1', '2', '3'].includes(k)) {
@@ -306,7 +358,7 @@ export class UI {
     document.body.dataset.screen = s;
 
     const html: Record<Screen, () => string> = {
-      loading: () => `<div class="full center"><div class="loading">…</div></div>`,
+      loading: () => `<div class="full center"><div class="loading"></div></div>`,
       menu: () => this.menuHtml(),
       hero: () => this.heroHtml(),
       tier: () => this.tierHtml(),
@@ -321,9 +373,22 @@ export class UI {
     // รักษาตำแหน่งเลื่อนจอเมื่อ render หน้าเดิมซ้ำ (เช่นกดเปลี่ยนเลเวลในหน้าเลือกฮีโร่บนมือถือ)
     const same = this.renderedScreen === s;
     const scroll = same ? (this.screenEl.querySelector('.full')?.scrollTop ?? 0) : 0;
+    // จำปุ่มที่โฟกัสอยู่ (ด้วย data-act + data-arg) เพราะ innerHTML จะทิ้งโฟกัส — สุ่มใหม่/ตัดทิ้งให้ตัวชี้กลับไปที่การ์ด
+    const cur = same ? (document.activeElement as HTMLElement | null) : null;
+    const act = cur && this.screenEl.contains(cur) ? cur.dataset.act : undefined;
+    const keep =
+      act && act !== 'reroll' && act !== 'banish'
+        ? `button[data-act="${act}"]${cur!.dataset.arg !== undefined ? `[data-arg="${cur!.dataset.arg}"]` : ''}:not([disabled])`
+        : '';
+    this.screenEl.classList.toggle('enter', !same);
     this.screenEl.innerHTML = html[s]();
     this.renderedScreen = s;
     if (scroll) this.screenEl.querySelector('.full')?.scrollTo(0, scroll);
+    // ตัวชี้สีเขียวคือโฟกัสจริงของคีย์บอร์ด: Enter ต้องยิงตัวเลือกที่ตัวชี้อยู่เสมอ
+    const target =
+      (keep && this.screenEl.querySelector<HTMLElement>(keep)) ||
+      this.screenEl.querySelector<HTMLElement>('[data-default]:not([disabled]), .cards > .card:not([disabled])');
+    target?.focus({ preventScroll: true });
 
     const cv = s === 'hero' ? this.screenEl.querySelector<HTMLCanvasElement>('#skill-preview') : null;
     if (cv) this.preview.mount(cv, { hero: HERO_MAP[this.hero], skill: SKILL_MAP[this.pvSkill], level: this.pvLevel });
@@ -337,22 +402,66 @@ export class UI {
     return src ? `<img class="${cls}" src="${src}" alt="">` : '';
   }
 
-  private icon(id: string, emoji: string): string {
-    return ICON_FILES.has(id) ? `<img class="ico-img" src="assets/icons/${id}.svg" alt="">` : `<span class="ico-emoji">${emoji}</span>`;
+  /** ไอคอนพิกเซล 16×16 จาก data/icons.ts (ขยายเป็นจำนวนเต็มเท่าด้วย CSS, cls "s" = ขนาด 16px ในบรรทัด) */
+  private icon(id: string, cls = ''): string {
+    return `<img class="ic ${cls}" src="${iconUrl(id)}" alt="">`;
+  }
+
+  /** เน้นค่าที่จะเปลี่ยน: ส่วนหลัง "→" หรือค่า +/− ท้ายบรรทัด */
+  private hl(line: string): string {
+    const s = esc(line);
+    const arrow = s.lastIndexOf('→ ');
+    if (arrow >= 0) return `${s.slice(0, arrow + 2)}<b class="gain">${s.slice(arrow + 2)}</b>`;
+    return s.replace(/ ([+-]\S+)$/, ' <b class="gain">$1</b>');
+  }
+
+  /** แทน "→" ในข้อความ (ที่ escape แล้ว) ด้วยลูกศรพิกเซลแบบเดียวกับตัวชี้ */
+  private ar(html: string): string {
+    return html.replace(/→/g, '<i class="arr" role="img" aria-label="→"></i>');
+  }
+
+  /** จุดบอกเลเวลสกิล: เต็ม = มีแล้ว, เขียว = ที่จะได้จากการ์ดนี้, ช่องท้าย = ร่างปลุกพลัง */
+  private pips(cur: number, next: number): string {
+    let h = '';
+    for (let i = 1; i <= SKILL_MAX_LEVEL; i++) h += `<i class="${i <= cur ? 'd' : i === next ? 'n' : ''}"></i>`;
+    return `<span class="pips" aria-hidden="true">${h}<i class="s"></i></span>`;
+  }
+
+  /**
+   * ฉากหลัง: สไปรต์ชุดเดียวกับในเกม วางบนพื้นสนาม (ตำแหน่งเป็น % ของจอ)
+   * menu = ฉากเต็มครึ่งขวาของเมนูหลัก, side = แถบขวาของหน้าที่มีหน้าต่างชิดซ้าย (แสดงเฉพาะจอกว้าง)
+   */
+  private sceneHtml(kind: 'menu' | 'side' = 'menu', heroes: HeroId[] = ['aster', 'morrow', 'vex']): string {
+    const spots: [number, number][] = kind === 'menu' ? [[58, 44], [70, 49], [82, 44]] : heroes.length === 1 ? [[78, 42]] : [[70, 40], [79, 47], [88, 40]];
+    const items: [string, number, number][] =
+      kind === 'menu'
+        ? [['deco_tomb', 56, 14], ['deco_cross', 70, 8], ['deco_tomb', 86, 18], ['deco_cross', 90, 38], ['deco_bush', 62, 70], ['en_bat', 54, 80], ['en_skeleton', 74, 78], ['en_zombie', 90, 72]]
+        : [['deco_tomb', 68, 17], ['deco_cross', 84, 13], ['deco_tomb', 91, 60], ['deco_bush', 73, 66], ['en_skeleton', 66, 78], ['en_bat', 83, 76], ['en_zombie', 92, 28]];
+    heroes.forEach((id, i) => spots[i] && items.push([`hero_${id}`, ...spots[i]]));
+    // ตัวละคร/ศัตรูขยับขึ้นลง 1 พิกเซลสไปรต์สลับจังหวะกัน (ของประดับไม่ขยับ)
+    const img = (key: string, x: number, y: number, i: number) => {
+      if (!this.game.textures.exists(key)) return '';
+      const live = !key.startsWith('deco_');
+      return `<img ${live ? 'class="bob"' : ''} style="--x:${x}%;--y:${y}%${live ? `;animation-delay:-${(i * 0.37).toFixed(2)}s` : ''}" src="${this.game.textures.getBase64(key)}" alt="">`;
+    };
+    // หมายเหตุ: ห้ามใส่คลาส "menu" ที่นี่ — จะชนกับ .menu (คอลัมน์เมนู) แล้วฉากหลุดจากตำแหน่ง absolute
+    return `<div class="scene${kind === 'side' ? ' side' : ''}" aria-hidden="true">${items.map((it, i) => img(it[0], it[1], it[2], i)).join('')}</div>`;
   }
 
   private menuHtml(): string {
     const title = save.equippedTitle ? titleOf(save.equippedTitle) : undefined;
-    return `<div class="full menu-bg center">
+    const other = getLang() === 'th' ? STRINGS.gameTitle.en.toUpperCase() : STRINGS.gameTitle.th;
+    return `<div class="full field">
+      ${this.sceneHtml()}
       <div class="menu">
-        <h1 class="logo">${t('gameTitle')}</h1>
-        <p class="sub">${t('gameSubtitle')}</p>
-        ${title ? `<p class="title-badge">🏅 ${esc(t(title))}</p>` : ''}
-        <div class="stack">
-          <button class="btn primary" data-act="play">${t('play')}</button>
-          <button class="btn" data-act="records">${t('records')}</button>
-          <button class="btn" data-act="settings">${t('settings')}</button>
-        </div>
+        <h1 class="logo">${t('gameTitle')}<small>${other}</small></h1>
+        <p class="tagline">${t('gameSubtitle')}</p>
+        ${title ? `<p class="title-badge">${this.icon('medal', 's')} ${esc(t(title))}</p>` : ''}
+        <nav class="list win">
+          <button class="pick primary" data-default data-act="play">${t('play')}</button>
+          <button class="pick" data-act="records">${t('records')}</button>
+          <button class="pick" data-act="settings">${t('settings')}</button>
+        </nav>
         <p class="hint">${t('howToMove')}</p>
       </div>
     </div>`;
@@ -364,18 +473,18 @@ export class UI {
     const tabs = HEROES.map((x) => {
       const on = x.id === h.id;
       const lock = !isHeroUnlocked(x);
-      return `<button class="hero-tab ${on ? 'on' : ''} ${lock ? 'locked' : ''}" data-act="view-hero" data-arg="${x.id}" style="--accent:${this.hex(x.accent)}">
+      return `<button class="hero-tab win pick above ${on ? 'on' : ''} ${lock ? 'locked' : ''}" data-act="view-hero" data-arg="${x.id}" aria-pressed="${on}">
         ${this.heroImg(x.id, 'tab-img')}
-        <span><b>${esc(t(x.name))}${lock ? ' 🔒' : ''}</b><small>${esc(t(x.role))}</small></span>
+        <span><b>${esc(t(x.name))} ${lock ? this.icon('lock', 's') : ''}</b><small>${esc(t(x.role))}</small></span>
       </button>`;
     }).join('');
-    return `<div class="full menu-bg col hero-screen" style="--accent:${this.hex(h.accent)}">
-      <header class="bar"><button class="btn small" data-act="back-menu">← ${t('back')}</button><h2>${t('chooseHero')}</h2><span></span></header>
+    return `<div class="full field col hero-screen">
+      <header class="bar"><button class="btn small back" data-act="back-menu">${t('back')}</button><h2>${t('chooseHero')}</h2><span></span></header>
       <nav class="hero-tabs">${tabs}</nav>
       <div class="hero-detail">
-        <section class="hd-col">
-          <div class="hd-head">
-            <div class="hero-portrait">${this.heroImg(h.id)}</div>
+        <section class="hd-col win">
+          <div class="hd-head ${ok ? '' : 'locked'}">
+            <div class="hero-portrait cell">${this.heroImg(h.id)}</div>
             <div>
               <h3 class="hd-name">${esc(t(h.name))}</h3>
               <p class="hd-role">${esc(t(h.role))}</p>
@@ -390,20 +499,16 @@ export class UI {
           <p class="hd-text">${esc(this.attackLine(h))}</p>
           ${this.skillTableHtml(h)}
         </section>
-        <section class="hd-col">${this.skillPreviewHtml(h)}</section>
+        <section class="hd-col win">${this.skillPreviewHtml(h)}</section>
       </div>
       <div class="hero-confirm">
         ${
           ok
-            ? `<button class="btn primary" data-act="pick-hero" data-arg="${h.id}">${esc(t('selectHero', { name: t(h.name) }))}</button>`
-            : `<p class="lock">${t('lockedHeroNote', { n: h.unlockTier })}</p>`
+            ? `<div class="cmd"><button class="pick primary" data-default data-act="pick-hero" data-arg="${h.id}">${esc(t('selectHero', { name: t(h.name) }))}</button></div>`
+            : `<p class="lock">${this.icon('lock', 's')} ${t('lockedHeroNote', { n: h.unlockTier })}</p>`
         }
       </div>
     </div>`;
-  }
-
-  private hex(n: number): string {
-    return `#${n.toString(16).padStart(6, '0')}`;
   }
 
   /** ค่าพลังเริ่มต้นเป็นตัวเลข + แถบเทียบ (สีเขียว/แดง = ดีกว่า/แย่กว่าค่ากลาง) */
@@ -414,19 +519,19 @@ export class UI {
       const diff = val !== base ? ` <small class="${cls}">(${val > base ? '+' : ''}${Math.round(val - base)})</small>` : '';
       return `<div class="sbar"><span>${label}</span><i><em class="${cls}" style="width:${Math.min(100, (val / max) * 100)}%"></em></i><b>${Math.round(val)}${unit}${diff}</b></div>`;
     };
-    const chip = (label: string, val: string, cls = '') => `<span class="schip ${cls}">${label} <b>${val}</b></span>`;
+    const row = (label: string, val: string, cls = '') => `<dt>${label}</dt><dd class="${cls}">${val}</dd>`;
     return `<div class="sbars">
         ${bar('HP', s.maxHp, BASE_STATS.maxHp, 120)}
         ${bar(t('statMove'), BASE_MOVE_SPEED * s.speed, BASE_MOVE_SPEED, 200)}
       </div>
-      <div class="schips">
-        ${chip(statLabel('armor'), `${s.armor}`)}
-        ${chip(statLabel('regen'), `${s.regen}`)}
-        ${chip(statLabel('critChance'), `${Math.round(s.critChance * 100)}%`)}
-        ${chip(statLabel('critMult'), `×${s.critMult}`)}
-        ${chip(t('statPickup'), `${Math.round(BASE_PICKUP_RANGE * s.pickup)}`)}
-        ${s.projectiles ? chip(t('statBonusProj'), `+${s.projectiles}`, 'up') : ''}
-      </div>`;
+      <dl class="stats compact two inset">
+        ${row(statLabel('armor'), `${s.armor}`)}
+        ${row(statLabel('regen'), `${s.regen}`)}
+        ${row(statLabel('critChance'), `${Math.round(s.critChance * 100)}%`)}
+        ${row(statLabel('critMult'), `×${s.critMult}`)}
+        ${row(t('statPickup'), `${Math.round(BASE_PICKUP_RANGE * s.pickup)}`)}
+        ${s.projectiles ? row(t('statBonusProj'), `+${s.projectiles}`, 'gain') : ''}
+      </dl>`;
   }
 
   private attackLine(h: HeroDef): string {
@@ -456,17 +561,17 @@ export class UI {
         const evo = lvl > SKILL_MAX_LEVEL;
         const cnt = bonus ? `${st.count}<small class="up">+${bonus}</small>` : `${st.count}`;
         return `<tr class="${lvl === this.pvLevel ? 'on' : ''} ${evo ? 'evo' : ''}" data-act="pv-level" data-arg="${lvl}">
-          <td>${evo ? '★' : lvl}</td><td>${st.damage}</td><td>${+st.cooldown.toFixed(2)}s</td><td>${cnt}</td>
+          <td>${evo ? this.icon('evo') : lvl}</td><td>${st.damage}</td><td>${+st.cooldown.toFixed(2)}s</td><td>${cnt}</td>
           <td>${st.pierce >= 999 ? '∞' : st.pierce}</td><td>${Math.round(st.area * 100)}%</td><td><b>${Math.round(this.dpsOf(d, st, bonus))}</b></td>
         </tr>`;
       })
       .join('');
-    return `<h4>${t('skillLevels')}: <span class="acc">${d.emoji} ${esc(t(d.name))}</span></h4>
+    return `<h4>${t('skillLevels')}: <span class="acc">${this.icon(d.id, 's')} ${esc(t(d.name))}</span></h4>
       <table class="lv-table">
         <thead><tr><th>Lv</th><th>${t('stat_damage')}</th><th>${t('stat_cooldown')}</th><th>${t('stat_count')}</th><th>${t('stat_pierce')}</th><th>${t('stat_area')}</th><th>${t('dpsCol')}</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="note">${t('evolvedNote')}</p>
+      <p class="note">${this.icon('evo', 's')} ${t('evolvedNote')}</p>
       <p class="note">${t('dpsNote')}</p>`;
   }
 
@@ -481,24 +586,24 @@ export class UI {
     if (h.passive === 'mark') bonuses.push(t('bonusMark', { name: t(h.passiveName) }));
 
     const lvTabs = [1, 2, 3, 4, 5, 6]
-      .map((l) => `<button class="lv-tab ${l === this.pvLevel ? 'on' : ''} ${l > 5 ? 'evo' : ''}" data-act="pv-level" data-arg="${l}">${l > 5 ? '★' : `Lv ${l}`}</button>`)
+      .map((l) => `<button class="lv-tab ${l === this.pvLevel ? 'on' : ''} ${l > 5 ? 'evo' : ''}" data-act="pv-level" data-arg="${l}" aria-pressed="${l === this.pvLevel}">${l > 5 ? this.icon('evo') : `Lv ${l}`}</button>`)
       .join('');
 
     const others = SKILLS.map(
       (x) =>
-        `<button class="sk-chip ${x.id === d.id ? 'on' : ''} ${x.id === h.startSkill ? 'start' : ''}" data-act="pv-skill" data-arg="${x.id}" title="${esc(t(x.name))}" style="--c:${this.hex(x.color)}">${this.icon(x.id, x.emoji)}<span>${esc(t(x.name))}</span></button>`,
+        `<button class="sk-chip ${x.id === d.id ? 'on' : ''} ${x.id === h.startSkill ? 'start' : ''}" data-act="pv-skill" data-arg="${x.id}" title="${esc(t(x.name))}"><span class="cell">${this.icon(x.id)}</span><span>${esc(t(x.name))}</span></button>`,
     ).join('');
 
     const evo = this.pvLevel > SKILL_MAX_LEVEL;
-    return `<div class="pv-head" style="--c:${this.hex(d.color)}">
-        <div class="ico">${this.icon(d.id, d.emoji)}</div>
+    return `<div class="pv-head">
+        <div class="ico cell">${this.icon(d.id)}</div>
         <div>
           <h3>${esc(t(evo ? d.evoName : d.name))} ${isStart ? `<span class="badge-start">${t('startBadge')}</span>` : ''}</h3>
-          <p class="tag">${t(d.kind === 'projectile' ? 'projectileKind' : 'otherKind')} • ${d.dmgType === 'phys' ? '⚔' : '✧'} ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}</p>
+          <p class="tag">${t(d.kind === 'projectile' ? 'projectileKind' : 'otherKind')} · ${this.icon(d.dmgType === 'phys' ? 'phys' : 'magic', 's')} ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}</p>
         </div>
       </div>
       <p class="hd-text">${esc(t(evo ? d.evoDesc : d.desc))} — ${esc(t(BEHAVIOUR_INFO[d.behaviour]))}</p>
-      ${bonuses.length ? `<p class="hd-bonus">${t('heroBonus')}: ${bonuses.map(esc).join(' • ')}</p>` : ''}
+      ${bonuses.length ? `<p class="hd-bonus">${t('heroBonus')}: ${bonuses.map((b) => this.ar(esc(b))).join(' · ')}</p>` : ''}
       <h4>${t('livePreview')}</h4>
       <canvas id="skill-preview" class="pv-canvas"></canvas>
       <div class="lv-tabs">${lvTabs}</div>
@@ -507,23 +612,23 @@ export class UI {
   }
 
   private tierHtml(): string {
+    const top = Math.max(...TIERS.filter((tr) => isTierUnlocked(tr.tier)).map((tr) => tr.tier));
     const rows = TIERS.map((tr) => {
       const ok = isTierUnlocked(tr.tier);
       const cleared = save.highestCleared >= tr.tier;
-      const th = THEMES[tr.theme];
-      const reward = tr.reward?.title ? `🏅 ${esc(t(tr.reward.title))}` : '';
-      return `<button class="tier ${ok ? '' : 'locked'} ${cleared ? 'cleared' : ''}" data-act="pick-tier" data-arg="${tr.tier}" ${ok ? '' : 'disabled'}
-          style="--bg:#${th.ground[1].toString(16).padStart(6, '0')}">
-        <span class="tier-n">${t('tier', { n: tr.tier })}${cleared ? ' ✓' : ''}</span>
-        <span class="tier-theme">${esc(t(th.name))}</span>
-        <span class="tier-mult">HP ×${tr.hp} • DMG ×${tr.dmg}</span>
-        <span class="tier-reward">${ok ? reward : `🔒 ${t('unlockByTier', { n: tr.tier - 1 })}`}</span>
+      const reward = tr.reward?.title ? `${this.icon('medal', 's')} ${esc(t(tr.reward.title))}` : '';
+      return `<button class="tier pick ${tr.tier === top ? 'primary' : ''}" ${tr.tier === top ? 'data-default' : ''} data-act="pick-tier" data-arg="${tr.tier}" aria-label="${t('tier', { n: tr.tier })}" ${ok ? '' : 'disabled'}>
+        <span class="tier-no cell">${tr.tier}</span>
+        <span class="tier-n">${esc(t(THEMES[tr.theme].name))} ${cleared ? this.icon('check', 's') : ''}</span>
+        <span class="tier-mult">HP ×${tr.hp} · DMG ×${tr.dmg}</span>
+        <span class="tier-reward">${ok ? reward : `${this.icon('lock', 's')} ${t('unlockByTier', { n: tr.tier - 1 })}`}</span>
       </button>`;
     }).join('');
     const h = HERO_MAP[this.hero];
-    return `<div class="full menu-bg col">
-      <header class="bar"><button class="btn small" data-act="back-hero">← ${t('back')}</button><h2>${t('chooseTier')}</h2><span class="chip">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))}</span></header>
-      <div class="tiers">${rows}</div>
+    return `<div class="full field col has-scene">
+      ${this.sceneHtml('side', [this.hero])}
+      <header class="bar"><button class="btn small back" data-act="back-hero">${t('back')}</button><h2>${t('chooseTier')}</h2><span class="chip win">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))}</span></header>
+      <div class="tiers list win">${rows}</div>
     </div>`;
   }
 
@@ -534,42 +639,46 @@ export class UI {
             const name = titleOf(n);
             if (!name) return '';
             const on = save.equippedTitle === n;
-            return `<li>🏅 ${esc(t(name))} <button class="btn small" data-act="equip-title" data-arg="${n}" ${on ? 'disabled' : ''}>${on ? t('equipped') : t('equip')}</button></li>`;
+            return `<li><span>${this.icon('medal')} ${esc(t(name))}</span> <button class="btn small" data-act="equip-title" data-arg="${n}" ${on ? 'disabled' : ''}>${on ? t('equipped') : t('equip')}</button></li>`;
           })
           .join('')
       : `<li class="muted">${t('none')}</li>`;
-    return `<div class="full menu-bg col">
-      <header class="bar"><button class="btn small" data-act="back-menu">← ${t('back')}</button><h2>${t('records')}</h2><span></span></header>
-      <div class="panel">
-        <dl class="stats">
+    return `<div class="full field col has-scene">
+      ${this.sceneHtml('side', HEROES.filter((h) => isHeroUnlocked(h)).map((h) => h.id))}
+      <header class="bar"><button class="btn small back" data-act="back-menu">${t('back')}</button><h2>${t('records')}</h2><span></span></header>
+      <div class="panel win">
+        <dl class="stats inset">
           <dt>${t('runs')}</dt><dd>${save.runs}</dd>
           <dt>${t('totalKills')}</dt><dd>${save.totalKills}</dd>
           <dt>${t('highestTier')}</dt><dd>${save.highestCleared || '-'}</dd>
         </dl>
         <h3>${t('titles')}</h3>
         <ul class="titles">${titles}</ul>
-        ${save.skinUnlocked ? `<label class="row"><span>${t('spectralSkin')}</span><button class="btn small" data-act="toggle-skin">${save.useSkin ? t('on') : t('off')}</button></label>` : ''}
+        ${save.skinUnlocked ? `<label class="row"><span>${t('spectralSkin')}</span><button class="btn small toggle ${save.useSkin ? 'on' : ''}" data-act="toggle-skin" aria-pressed="${save.useSkin}">${save.useSkin ? t('on') : t('off')}</button></label>` : ''}
       </div>
     </div>`;
   }
 
   private settingsHtml(): string {
     const tog = (k: 'shake' | 'dmgNumbers' | 'autoPause', label: string) =>
-      `<div class="row"><span>${label}</span><button class="btn small toggle ${settings[k] ? 'on' : ''}" data-act="toggle" data-arg="${k}">${settings[k] ? t('on') : t('off')}</button></div>`;
+      `<div class="row"><span>${label}</span><button class="btn small toggle ${settings[k] ? 'on' : ''}" data-act="toggle" data-arg="${k}" aria-pressed="${settings[k]}">${settings[k] ? t('on') : t('off')}</button></div>`;
     const vol = Math.round(settings.volume * 100);
     const lang = getLang();
-    return `<div class="full dim center">
-      <div class="panel modal">
+    // เปิดจากเมนูหลัก = อยู่บนพื้นสนามพร้อมฉาก, เปิดระหว่างเล่น = ทับเกมที่หยุดไว้
+    const onField = this.settingsReturn !== 'pause';
+    return `<div class="full ${onField ? 'field has-scene' : 'dim'} center">
+      ${onField ? this.sceneHtml('side') : ''}
+      <div class="panel win modal pop">
         <h2>${t('settings')}</h2>
-        <div class="row"><span>${t('volume')}</span><span class="range"><input id="vol" type="range" min="0" max="100" value="${vol}"><b id="vol-val">${vol}%</b></span></div>
+        <div class="row"><span>${t('volume')}</span><span class="range"><input id="vol" type="range" min="0" max="100" value="${vol}" aria-label="${t('volume')}"><b id="vol-val">${vol}%</b></span></div>
         ${tog('shake', t('screenShake'))}
         ${tog('dmgNumbers', t('damageNumbers'))}
         ${tog('autoPause', t('autoPause'))}
         <div class="row"><span>${t('language')}</span><span>
-          <button class="btn small toggle ${lang === 'th' ? 'on' : ''}" data-act="lang" data-arg="th">ไทย</button>
-          <button class="btn small toggle ${lang === 'en' ? 'on' : ''}" data-act="lang" data-arg="en">English</button>
+          <button class="btn small toggle ${lang === 'th' ? 'on' : ''}" data-act="lang" data-arg="th" aria-pressed="${lang === 'th'}">ไทย</button>
+          <button class="btn small toggle ${lang === 'en' ? 'on' : ''}" data-act="lang" data-arg="en" aria-pressed="${lang === 'en'}">English</button>
         </span></div>
-        <button class="btn primary" data-act="back-settings">${t('back')}</button>
+        <div class="cmd"><button class="pick primary" data-default data-act="back-settings">${t('back')}</button></div>
       </div>
     </div>`;
   }
@@ -582,32 +691,36 @@ export class UI {
     let lines: string[] = [];
     let isNew = false;
     let cls = '';
+    let pips = '';
+    // lines = HTML ที่ escape แล้ว
     switch (o.kind) {
       case 'skill_new':
       case 'skill_up': {
         const d = SKILL_MAP[o.id];
-        icon = this.icon(d.id, d.emoji);
+        icon = this.icon(d.id);
         name = t(d.name);
-        tag = `${t(d.kind === 'projectile' ? 'projectileKind' : 'otherKind')} • ${d.dmgType === 'phys' ? '⚔' : '✧'}`;
+        tag = `${t(d.kind === 'projectile' ? 'projectileKind' : 'otherKind')} · ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}`;
         cls = 'c-skill';
         if (o.kind === 'skill_new') {
           isNew = true;
-          lines = [t(d.desc)];
+          lines = [esc(t(d.desc))];
+          pips = this.pips(0, 1);
         } else {
           const cur = run?.getSkill(d.id)?.level ?? 1;
           tag = `${t('lv', { n: cur })} → ${cur + 1 >= SKILL_MAX_LEVEL ? t('lvMax') : t('lv', { n: cur + 1 })}`;
-          lines = formatSkillDiff(d.levels[cur - 1], d.levels[cur]);
+          lines = formatSkillDiff(d.levels[cur - 1], d.levels[cur]).map((l) => this.hl(l));
+          pips = this.pips(cur, cur + 1);
         }
         break;
       }
       case 'item': {
         const it = ITEM_MAP[o.id];
-        icon = this.icon(it.id, it.emoji);
+        icon = this.icon(it.id);
         name = t(it.name);
         tag = t('item');
         cls = 'c-item';
         isNew = true;
-        lines = formatMods(it.mods);
+        lines = formatMods(it.mods).map((l) => this.hl(l));
         const r = recipeFor(it.id);
         if (r) {
           const partner = ITEM_MAP[r.a === it.id ? r.b : r.a];
@@ -617,27 +730,28 @@ export class UI {
         break;
       }
       case 'heal':
-        icon = '<span class="ico-emoji">🏮</span>';
+        icon = this.icon('heal');
         name = t('healOption');
-        lines = [t('healDesc')];
+        lines = [esc(t('healDesc'))];
         cls = 'c-misc';
         break;
       case 'might':
-        icon = '<span class="ico-emoji">🌑</span>';
+        icon = this.icon('might');
         name = t('mightOption');
-        lines = [t('mightDesc')];
+        lines = [esc(t('mightDesc'))];
         cls = 'c-misc';
         break;
     }
     const canBanish = this.banishMode && (o.kind === 'skill_new' || o.kind === 'item');
     const disabled = this.banishMode && !canBanish;
-    return `<button class="card offer ${cls} ${canBanish ? 'banishable' : ''}" data-act="card" data-arg="${i}" ${disabled ? 'disabled' : ''}>
-      <span class="key">${i + 1}</span>
-      ${isNew ? `<span class="badge">${t('new')}</span>` : ''}
-      <div class="ico">${icon}</div>
+    return `<button class="card offer win pick above pop ${cls} ${canBanish ? 'banishable' : ''}" data-act="card" data-arg="${i}" ${disabled ? 'disabled' : ''}>
+      <span class="key" aria-hidden="true">${i + 1}</span>
+      ${isNew ? `<span class="flag">${t('new')}</span>` : ''}
+      <span class="ico cell">${icon}</span>
       <h3>${esc(name)}</h3>
-      <p class="tag">${esc(tag)}</p>
-      <ul>${lines.map((l) => `<li>${l.startsWith('<span') ? l : esc(l)}</li>`).join('')}</ul>
+      <p class="tag">${this.ar(esc(tag))}</p>
+      <ul>${lines.map((l) => `<li>${this.ar(l)}</li>`).join('')}</ul>
+      ${pips}
     </button>`;
   }
 
@@ -646,12 +760,12 @@ export class UI {
     if (!p) return '';
     return `<div class="full dim center">
       <div class="levelup">
-        <h2 class="glow-text">${t('levelUp')} <small>${t('lv', { n: p.level })}</small></h2>
+        <h2>${t('levelUp')}<small>${t('lv', { n: p.level })}</small></h2>
         <p class="sub">${this.banishMode ? t('banishHint') : t('chooseOne')}</p>
         <div class="cards">${p.offers.map((o, i) => this.offerCard(o, i)).join('')}</div>
         <div class="actions">
-          <button class="btn small" data-act="reroll" ${p.rerolls > 0 && !this.banishMode ? '' : 'disabled'}>🎲 ${t('reroll', { n: p.rerolls })}</button>
-          <button class="btn small ${this.banishMode ? 'danger' : ''}" data-act="banish" ${p.banishes > 0 ? '' : 'disabled'}>${this.banishMode ? t('cancel') : `✖ ${t('banishMode', { n: p.banishes })}`}</button>
+          <button class="btn small" data-act="reroll" ${p.rerolls > 0 && !this.banishMode ? '' : 'disabled'}>${this.icon('dice')}${t('reroll', { n: p.rerolls })}</button>
+          <button class="btn small ${this.banishMode ? 'danger' : ''}" data-act="banish" ${p.banishes > 0 ? '' : 'disabled'}>${this.banishMode ? t('cancel') : `${this.icon('xmark')}${t('banishMode', { n: p.banishes })}`}</button>
         </div>
       </div>
     </div>`;
@@ -661,19 +775,19 @@ export class UI {
     const cards = this.coreOptions
       .map((id) => {
         const d = SKILL_MAP[id];
-        return `<button class="card offer c-evo" data-act="evolve" data-arg="${id}">
-          <div class="ico">${this.icon(d.id, d.emoji)}</div>
+        return `<button class="card offer win pick above pop c-evo" data-act="evolve" data-arg="${id}">
+          <span class="ico cell">${this.icon(d.id)}</span>
           <h3>${esc(t(d.evoName))}</h3>
-          <p class="tag">${esc(t(d.name))} → ★</p>
+          <p class="tag">${esc(t(d.name))} ${this.ar('→')} ${this.icon('evo', 's')}</p>
           <ul><li>${esc(t(d.evoDesc))}</li>${formatSkillDiff(d.levels[SKILL_MAX_LEVEL - 1], d.evolved)
-            .map((l) => `<li>${esc(l)}</li>`)
+            .map((l) => `<li>${this.ar(this.hl(l))}</li>`)
             .join('')}</ul>
         </button>`;
       })
       .join('');
     return `<div class="full dim center">
       <div class="levelup">
-        <h2 class="glow-text evo">◈ ${t('coreTitle')}</h2>
+        <h2>${this.icon('core')}${t('coreTitle')}</h2>
         <p class="sub">${t('coreDesc')}</p>
         <div class="cards">${cards}</div>
       </div>
@@ -683,21 +797,29 @@ export class UI {
   private pauseHtml(): string {
     const run = this.run;
     const skills = run
-      ? run.skills.map((s) => `<li>${s.def.emoji} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? '★' : t('lv', { n: s.level })}</small></li>`).join('')
+      ? run.skills.map((s) => `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}</small></li>`).join('')
       : '';
-    const items = run ? run.items.map((id) => `<li>${ITEM_MAP[id].emoji} ${esc(t(ITEM_MAP[id].name))}</li>`).join('') : '';
-    const stats = run ? formatStats(run.stats) : [];
+    const items = run ? run.items.map((id) => `<li>${this.icon(id)} ${esc(t(ITEM_MAP[id].name))}</li>`).join('') : '';
+    const stats = run
+      ? formatStats(run.stats)
+          .map((s) => {
+            const i = s.lastIndexOf(' ');
+            return `<dt>${esc(s.slice(0, i))}</dt><dd>${esc(s.slice(i + 1))}</dd>`;
+          })
+          .join('')
+      : '';
     return `<div class="full dim center">
-      <div class="panel modal wide">
+      <div class="panel win modal wide pop">
         <h2>${t('paused')}</h2>
         <div class="pause-grid">
-          <div><h3>${t('skill')}</h3><ul class="plain">${skills}</ul><h3>${t('item')}</h3><ul class="plain">${items || `<li class="muted">-</li>`}</ul></div>
-          <div><ul class="plain stats-list">${stats.map((s) => `<li>${esc(s)}</li>`).join('')}</ul></div>
+          <div><h3>${t('skill')}</h3><ul class="plain">${skills}</ul></div>
+          <div><h3>${t('item')}</h3><ul class="plain">${items || `<li class="muted">${t('none')}</li>`}</ul></div>
+          <div><h3>${t('stats')}</h3><dl class="stats compact inset">${stats}</dl></div>
         </div>
-        <div class="stack row-btns">
-          <button class="btn primary" data-act="resume">${t('resume')}</button>
-          <button class="btn" data-act="settings">${t('settings')}</button>
-          <button class="btn danger" data-act="quit">${t('quitRun')}</button>
+        <div class="cmd">
+          <button class="pick primary" data-default data-act="resume">${t('resume')}</button>
+          <button class="pick" data-act="settings">${t('settings')}</button>
+          <button class="pick danger" data-act="quit">${t('quitRun')}</button>
         </div>
       </div>
     </div>`;
@@ -714,19 +836,19 @@ export class UI {
     if (rw.skin) rewards.push(t('unlockedSkin'));
     const canNext = r.victory && r.tier < TIERS.length && isTierUnlocked(r.tier + 1);
     return `<div class="full dim center">
-      <div class="panel modal result ${r.victory ? 'win' : 'lose'}">
-        <h2>${r.victory ? `🏆 ${t('victory')}` : `☠ ${t('defeat')}`}</h2>
-        <p class="sub">${esc(t(HERO_MAP[r.heroId].name))} • ${t('tier', { n: r.tier })} • ${esc(t(THEMES[getTier(r.tier).theme].name))}</p>
-        <dl class="stats">
+      <div class="panel win modal pop result ${r.victory ? 'won' : 'lose'}">
+        <h2>${this.icon(r.victory ? 'trophy' : 'skull')}${t(r.victory ? 'victory' : 'defeat')}</h2>
+        <p class="sub">${esc(t(HERO_MAP[r.heroId].name))} · ${t('tier', { n: r.tier })} · ${esc(t(THEMES[getTier(r.tier).theme].name))}</p>
+        <dl class="stats inset">
           <dt>${t('time')}</dt><dd>${fmtTime(r.time)}</dd>
           <dt>${t('kills')}</dt><dd>${r.kills}</dd>
           <dt>${t('level')}</dt><dd>${r.level}</dd>
         </dl>
-        ${rewards.length ? `<h3>${t('rewards')}</h3><ul class="rewards">${rewards.map((x) => `<li>✨ ${esc(x)}</li>`).join('')}</ul>` : ''}
-        <div class="stack row-btns">
-          ${canNext ? `<button class="btn primary" data-act="next-tier">${t('nextTier')} →</button>` : ''}
-          <button class="btn ${canNext ? '' : 'primary'}" data-act="retry">${t('retry')}</button>
-          <button class="btn" data-act="result-menu">${t('menu')}</button>
+        ${rewards.length ? `<h3>${t('rewards')}</h3><ul class="rewards">${rewards.map((x) => `<li>${this.icon('evo')} ${esc(x)}</li>`).join('')}</ul>` : ''}
+        <div class="cmd">
+          ${canNext ? `<button class="pick primary" data-default data-act="next-tier">${t('nextTier')}</button>` : ''}
+          <button class="pick ${canNext ? '' : 'primary'}" ${canNext ? '' : 'data-default'} data-act="retry">${t('retry')}</button>
+          <button class="pick" data-act="result-menu">${t('menu')}</button>
         </div>
       </div>
     </div>`;

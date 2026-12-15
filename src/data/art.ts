@@ -56,13 +56,3 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   deco_pillar: td(82, 32), // ถัง
   deco_bush: td(66, 32), // ก้อนหิน
 };
-
-/**
- * ไอคอนสกิล/ไอเทมจาก game-icons.net (CC BY 3.0 — ต้องใส่เครดิตใน CREDITS.md)
- * บันทึกไฟล์เป็น public/assets/icons/<id>.svg (เช่น arcane_bolt.svg, whetstone.svg)
- * แนะนำให้ดาวน์โหลดแบบพื้นหลังโปร่งใส + ไอคอนสีขาว แล้วใส่ id ลงในรายการนี้
- * id ที่ไม่มีในรายการจะแสดงเป็น emoji แทน
- */
-export const ICON_FILES = new Set<string>([
-  // 'arcane_bolt',
-]);

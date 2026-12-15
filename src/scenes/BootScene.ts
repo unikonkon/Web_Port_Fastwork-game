@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { SHEETS, SPRITE_OVERRIDES } from '../data/art';
 import { THEMES } from '../data/themes';
 import { bus } from '../core/events';
+import { buildIcons } from '../core/icons';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -23,6 +24,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     this.makeProcedural();
     this.applyOverrides();
+    buildIcons(this);
     bus.emit('boot:ready');
   }
 
