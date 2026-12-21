@@ -82,6 +82,17 @@ export class Actions {
       for (const e of w.inRadius(x, y, r)) w.damage(e, trail.st.damage * trail.flags.dashBlast, trail.def.dmgType, trail.def.id, 140, x, y);
     }
 
+    // ร่างเงา: พุ่งหลบทุกครั้งทิ้งเงาไว้ที่จุดเริ่ม (กิ่ง "เงาตามพุ่ง" ทิ้งเพิ่มระหว่างทาง)
+    const echo = run.getSkill('afterimage');
+    if (echo) {
+      w.summons.shadeFor(echo, p.x, p.y);
+      for (let k = 1; k <= (echo.flags.dashShades ?? 0); k++) {
+        w.delay(k * 0.08, () => {
+          if (run.skills.includes(echo)) w.summons.shadeFor(echo, p.x, p.y);
+        });
+      }
+    }
+
     if (kind === 'blink') {
       // ก้าวเงา: วาร์ปทันที ข้ามสิ่งกีดขวางได้ (ถ้าปลายทางอยู่ในเสา จะถูกดันออกด้านใกล้สุด)
       const to = w.terrain.free(p.x + this.dashX * BLINK_DIST, p.y + this.dashY * BLINK_DIST, 14);

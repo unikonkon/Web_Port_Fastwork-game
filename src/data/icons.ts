@@ -594,6 +594,25 @@ const SCROLL = [
   '................',
 ];
 
+const SHADE = [
+  '................',
+  '.....oooooo.....',
+  '....ovvvvvvo....',
+  '...ovvvvvvvvo...',
+  '...ovTovvTovo...',
+  '...ovvvvvvvvo...',
+  '....ovvvvvvo....',
+  '...oovvvvvvoo...',
+  '..ovvvvvvvvvvo..',
+  '..ovmvvvvvvmvo..',
+  '..ovmvvvvvvmvo..',
+  '..ovvovvvvovvo..',
+  '...oo.ovvo.oo...',
+  '......ovvo......',
+  '.....oo..oo.....',
+  '................',
+];
+
 export const ICONS: Record<string, IconDef> = {
   // ── สกิล
   arcane_bolt: { px: STAR },
@@ -612,6 +631,10 @@ export const ICONS: Record<string, IconDef> = {
   ember_trail: { px: FLAME },
   grave_cleaver: { frame: 105 },
   plague_mine: { frame: 125 },
+  hollow_bell: { px: BELL, swap: { y: 'v', Y: 'm', k: 'w' } },
+  afterimage: { px: SHADE },
+  soul_toll: { px: COIN, swap: { y: 'l', Y: 'w', b: 'g' } },
+  bone_dice: { px: DICE, swap: { w: 's', l: 'b' } },
   // ── ไอเทมพื้นฐาน
   whetstone: { px: STONE },
   focus_gem: { px: GEM },

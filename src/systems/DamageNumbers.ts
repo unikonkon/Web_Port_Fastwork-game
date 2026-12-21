@@ -42,12 +42,27 @@ export class DamageNumbers {
       .setVisible(true);
   }
 
+  /** ข้อความลอยที่ไม่ใช่ดาเมจ (แต้มลูกเต๋า) — แสดงเสมอแม้ปิดตัวเลขดาเมจ */
+  label(x: number, y: number, text: string, color: number): void {
+    const n = this.pool[this.cursor];
+    this.cursor = (this.cursor + 1) % MAX;
+    n.t = LIFE * 1.4;
+    n.vy = -42;
+    n.text
+      .setText(text)
+      .setPosition(x, y - 10)
+      .setColor(`#${color.toString(16).padStart(6, '0')}`)
+      .setFontSize(22)
+      .setAlpha(1)
+      .setVisible(true);
+  }
+
   update(dt: number): void {
     for (const n of this.pool) {
       if (n.t <= 0) continue;
       n.t -= dt;
       n.text.y += n.vy * dt;
-      n.text.setAlpha(Math.max(0, n.t / LIFE));
+      n.text.setAlpha(Math.min(1, Math.max(0, n.t / LIFE)));
       if (n.t <= 0) n.text.setVisible(false);
     }
   }

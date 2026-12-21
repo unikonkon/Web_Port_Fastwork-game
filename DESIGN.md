@@ -437,13 +437,13 @@ One to three choice cards in a row; the most time-critical component.
 - **Flag:** "new" in badge type, plum on clay, hanging from the top border at the right.
 - **Keycap:** the number shortcut in a small navy box at bottom right; hidden on touch devices.
 - **Hover / Focus:** border turns teal and the pointer appears above the card. No lift, no scale.
-- **Evolved (Soul Core):** gold border.
+- **Evolved (Soul Core):** gold border. The last line is a `.recipe.ready` hint that an awakening branch choice follows.
 - **Banish mode:** eligible cards get a red border and a single 0.4s shake; ineligible cards are disabled at 50% opacity.
 - **Pips:** owned levels in window-highlight, the level this card grants in teal, empty in navy; the evolution slot is separated by 4px, maroon when empty and gold when filled.
 
 ### Mid-run choice cards (mutation, route, pact, bounty)
 The same card as level-up, reused by four modal screens (`UI.cardsModal`). Each has a heading with a 32px icon, one pale line that says what is being decided, and two or three cards; number keys pick a card on all of them.
-- **Mutation (`.c-mut`):** teal border, two cards. Lines are the skill's stats as before → after with the pixel arrow; a better value is bold teal, a worse value is bold `red-text` (`.loss`). It is the only place a card states a loss in a stat line.
+- **Mutation (`.c-mut`):** teal border, three cards. Opens at skill level 3, level 5 and on awakening; the awakening tier uses the evolved name and stats and says so in the sub-line and tag. Lines are the skill's stats as before → after with the pixel arrow; a better value is bold teal, a worse value is bold `red-text` (`.loss`). It is the only place a card states a loss in a stat line.
 - **Route:** three cards. A 48px sprite from the destination theme in the icon cell, the theme name, a modifier line with zero to two skull icons (`.tag.risk`, `red-text`, when dangerous), the theme's mechanic, the stage boss with its weakness and resistance (`.wk`, 13px, element icons inline), and the reward in gold on the last line. Cannot be dismissed.
 - **Pact (`.c-pact`):** red border. Two labelled blocks: "gain" (12px weight 800 teal label) and "in exchange" (same label in `red-text`), each over one plain sentence. A small bevelled "decline" button sits under the row and carries `data-esc`, so Esc declines.
 - **Bounty reward:** three plain cards (icon, name, one line).
@@ -468,7 +468,7 @@ A wide modal with a two-column grid (`.shop-grid`, 1.25fr / 1fr; one column unde
 The tier-list window reused with three labelled groups (`.loadout`, `.list-h` 14px clay headings): ability, dash, charm. Each row is `34px 1.05fr 1.7fr 1fr`: a 34px recessed cell holding a teal check when equipped, icon and name (17px/600), a pale description, and a clay stat or the lock line ("mastery Lv N" with a lock icon). Locked rows are disabled. One vertical arrow-key order runs through all three groups.
 
 ### Skill and item sub-lines
-- **Mutation list (`.muts`):** a two-column definition list, level in clay then one line per option (name in ink 600, effect in pale), 13px. Used on the hero screen for the viewed skill.
+- **Mutation list (`.muts`):** a two-column definition list, tier in clay (Lv 3, Lv 5, then the evolve icon with "awakened") then one line per option, three per tier (name in ink 600, effect in pale), 13px. Used on the hero screen for the viewed skill.
 - **Sub-line (`.sub-li`):** a 13px pale line indented 24px under a pause-screen entry: chosen mutations under a skill (teal plus icon), build path under an item, the trade under a pact.
 - **Weakness line (`.wk`):** "weak to / resists" with 16px element icons; on the bestiary cell, the boss bar (canvas) and route cards.
 - **Affix legend (`.affixes`):** under the bestiary grid; a 14px colour swatch with a 2px plum border (the same tint the elite sprite gets), the affix name (600) and a 13px pale line.

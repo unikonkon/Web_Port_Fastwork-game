@@ -7,7 +7,7 @@ import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
 import { BASE_STATS, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
 import { BASE_ITEMS, baseParts, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, type ItemDef, type ItemFx } from '../data/items';
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
-import { applyMutations, mergeFlags, MUT_LEVELS, MUT_MAP, mutationsFor, type MutationDef, type MutFlags } from '../data/mutations';
+import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
 import { SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { TWISTS, type TwistId } from '../data/stages';
@@ -17,9 +17,11 @@ export interface OwnedSkill {
   level: number;
   evolved: boolean;
   timer: number;
-  /** การกลายพันธุ์ที่เลือกไว้ (สูงสุด 2: กิ่งที่ 1 และกิ่งที่ 2) */
+  /** การกลายพันธุ์ที่เลือกไว้ (สูงสุด 3: กิ่งละ 1 แบบ) */
   muts: MutationDef[];
   flags: MutFlags;
+  /** ธาตุชั่วคราวของการโจมตีครั้งล่าสุด (ลูกเต๋ากระดูกสุ่มธาตุทุกครั้ง) — ไม่นับเป็นแหล่งธาตุ */
+  el?: Element;
   /** ค่าสกิลปัจจุบัน = ค่าของเลเวล/ร่างปลุกพลัง ปรับด้วยการกลายพันธุ์ */
   st: SkillStats;
 }
@@ -246,6 +248,11 @@ export class RunState {
     return s.flags.element ?? s.def.element;
   }
 
+  /** ธาตุที่ใช้ตอนทำดาเมจจริง: รวมธาตุชั่วคราวของสกิลที่สุ่มธาตุ */
+  hitElementOf(s: OwnedSkill): Element | undefined {
+    return s.flags.element ?? s.el ?? s.def.element;
+  }
+
   /** จำนวนแหล่งธาตุแต่ละชนิด: สกิลที่มีธาตุ + ไอเทมที่ทำให้ติดพิษ */
   elementSources(): Record<Element, number> {
     const n: Record<Element, number> = { fire: 0, frost: 0, shock: 0, poison: 0 };
@@ -287,10 +294,10 @@ export class RunState {
   }
 
   /** กิ่งกลายพันธุ์ที่รอให้เลือก: สกิลถึงเลเวลของกิ่งแล้วแต่ยังไม่ได้เลือก */
-  pendingMutation(): { skill: OwnedSkill; tier: 1 | 2; options: MutationDef[] } | null {
+  pendingMutation(): { skill: OwnedSkill; tier: MutTier; options: MutationDef[] } | null {
     for (const s of this.skills) {
-      for (const tier of [1, 2] as const) {
-        if (s.level < MUT_LEVELS[tier - 1] || s.muts.some((x) => x.tier === tier)) continue;
+      for (const tier of MUT_TIERS) {
+        if (!mutationReady(tier, s.level, s.evolved) || s.muts.some((x) => x.tier === tier)) continue;
         const options = mutationsFor(s.def.id, tier);
         if (options.length) return { skill: s, tier, options };
       }

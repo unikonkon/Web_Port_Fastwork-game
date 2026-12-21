@@ -106,8 +106,8 @@ export const QUESTS: QuestDef[] = [
     goal: 4, value: (s) => s.stats.pacts, title: { th: 'ผู้ผูกพันธะ', en: 'Pactbound' },
   },
   {
-    id: 'mutant', name: { th: 'ช่างดัดแปลง', en: 'Tinkerer' }, desc: { th: 'เลือกการกลายพันธุ์ของสกิลรวม 20 ครั้ง', en: 'Choose 20 skill mutations in total' },
-    goal: 20, value: (s) => s.stats.mutations, title: { th: 'ช่างดัดแปลงวิญญาณ', en: 'Soul Tinkerer' },
+    id: 'mutant', name: { th: 'ช่างดัดแปลง', en: 'Tinkerer' }, desc: { th: 'เลือกการกลายพันธุ์ของสกิลรวม 40 ครั้ง', en: 'Choose 40 skill mutations in total' },
+    goal: 40, value: (s) => s.stats.mutations, title: { th: 'ช่างดัดแปลงวิญญาณ', en: 'Soul Tinkerer' },
   },
 ];
 

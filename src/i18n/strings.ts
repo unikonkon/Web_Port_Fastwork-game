@@ -221,7 +221,11 @@ export const STRINGS = {
   // ───── สกิลกลายพันธุ์ ─────
   mutateTitle: { th: 'สกิลกลายพันธุ์', en: 'Skill Mutation' },
   mutateSub: { th: '{skill} ถึง Lv {n} — เลือก 1 แบบ เลือกแล้วเปลี่ยนไม่ได้', en: '{skill} reached Lv {n} — choose one; it cannot be changed' },
+  mutateSubEvo: { th: '{skill} ปลุกพลังแล้ว — เลือกร่างสุดท้าย 1 แบบ เลือกแล้วเปลี่ยนไม่ได้', en: '{skill} has awakened — choose its final form; it cannot be changed' },
   mutBranch: { th: 'กิ่งที่ {n} (Lv {lv})', en: 'Branch {n} (Lv {lv})' },
+  mutBranchEvo: { th: 'กิ่งที่ 3 (ปลุกพลัง)', en: 'Branch 3 (Awakened)' },
+  mutEvo: { th: 'ปลุกพลัง', en: 'Awakened' },
+  mutNextEvo: { th: 'ปลุกพลังแล้วได้เลือกการกลายพันธุ์กิ่งที่ 3', en: 'Awakening unlocks the third mutation choice' },
   mutations: { th: 'การกลายพันธุ์', en: 'Mutations' },
   mutNext: { th: 'ถึงเลเวลนี้แล้วได้เลือกการกลายพันธุ์', en: 'This level unlocks a mutation choice' },
   mutated: { th: '{skill} กลายพันธุ์: {name}', en: '{skill} mutated: {name}' },

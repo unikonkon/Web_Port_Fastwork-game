@@ -28,7 +28,7 @@ import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, ENEMIES, MINIBOSS_OR
 import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
 import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
-import { applyMutations, MUT_LEVELS, MUT_MAP, mutationsFor, type MutationDef } from '../data/mutations';
+import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type MutationDef } from '../data/mutations';
 import { PACT_MAP } from '../data/pacts';
 import { QUESTS, type QuestDef } from '../data/quests';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
@@ -41,6 +41,8 @@ import type { Actions } from '../systems/Actions';
 import type { Offer, RunState, ShopEntry } from '../systems/RunState';
 import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, skillDiffRows, statLabel } from './format';
 import { SkillPreview } from './SkillPreview';
+import { BELL_FINAL } from '../systems/Summons';
+import { dieMul } from '../systems/SkillSystem';
 
 type Screen =
   | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
@@ -797,13 +799,13 @@ export class UI {
     return d.kind === 'summon' && h.passive === 'legion' ? LEGION_MINIONS : 0;
   }
 
-  /** การกลายพันธุ์ทั้ง 2 กิ่งของสกิล (หน้าเลือกฮีโร่) */
+  /** การกลายพันธุ์ทั้ง 3 กิ่งของสกิล (หน้าเลือกฮีโร่) */
   private mutListHtml(d: SkillDef): string {
-    const rows = ([1, 2] as const)
+    const rows = MUT_TIERS
       .map((tier) => {
         const opts = mutationsFor(d.id, tier);
         if (!opts.length) return '';
-        return `<dt>Lv ${MUT_LEVELS[tier - 1]}</dt><dd>${opts.map((m) => `<span><b>${esc(t(m.name))}</b> ${esc(t(m.desc))}</span>`).join('')}</dd>`;
+        return `<dt>${tier === 3 ? this.icon('evo', 's') + esc(t('mutEvo')) : `Lv ${MUT_LEVELS[tier - 1]}`}</dt><dd>${opts.map((m) => `<span><b>${esc(t(m.name))}</b> ${esc(t(m.desc))}</span>`).join('')}</dd>`;
       })
       .join('');
     return rows ? `<h4>${this.icon('mutate', 's')} ${t('mutations')}</h4><dl class="muts inset">${rows}</dl>` : '';
@@ -814,6 +816,9 @@ export class UI {
     const n = st.count + bonus;
     if (d.behaviour === 'orbit') return (st.damage * n * st.speed) / (Math.PI * 2);
     if (d.behaviour === 'aura' || d.behaviour === 'trail') return st.damage / st.cooldown;
+    // ระฆัง: ตีทุก 0.4 วิตลอดอายุ + เสียงสุดท้าย ×4, ลูกเต๋า: แต้มเฉลี่ย 3.5 = ดาเมจ ×1.375
+    if (d.behaviour === 'vortex') return (st.damage * n * (Math.floor(st.duration / 0.4) + BELL_FINAL)) / st.cooldown;
+    if (d.behaviour === 'dice') return (st.damage * dieMul(3.5) * n) / st.cooldown;
     return (st.damage * n) / st.cooldown;
   }
 
@@ -1262,7 +1267,7 @@ export class UI {
           <p class="tag">${esc(t(d.name))} ${this.ar('→')} ${this.icon('evo', 's')}</p>
           <ul><li>${esc(t(d.evoDesc))}</li>${formatSkillDiff(d.levels[SKILL_MAX_LEVEL - 1], d.evolved)
             .map((l) => `<li>${this.ar(this.hl(l))}</li>`)
-            .join('')}</ul>
+            .join('')}<li><span class="recipe ready">${this.icon('mutate', 's')} ${esc(t('mutNextEvo'))}</span></li></ul>
         </button>`;
       })
       .join('');
@@ -1293,8 +1298,9 @@ export class UI {
     const run = this.run;
     const d = SKILL_MAP[p.skillId];
     const own = run?.getSkill(d.id);
-    const lvl = MUT_LEVELS[p.tier - 1];
-    const base = own ? (own.evolved ? d.evolved : d.levels[own.level - 1]) : d.levels[lvl - 1];
+    // กิ่งที่ 3 เปิดตอนปลุกพลัง ไม่ผูกกับเลเวล
+    const lvl = p.tier === 3 ? SKILL_MAX_LEVEL : MUT_LEVELS[p.tier - 1];
+    const base = own ? (own.evolved ? d.evolved : d.levels[own.level - 1]) : p.tier === 3 ? d.evolved : d.levels[lvl - 1];
     const have: MutationDef[] = own?.muts ?? [];
     const before = applyMutations(base, have);
     const cards = p.options
@@ -1307,12 +1313,13 @@ export class UI {
           <span class="key" aria-hidden="true">${i + 1}</span>
           <span class="ico cell">${this.icon(d.id)}</span>
           <h3>${esc(t(m.name))}</h3>
-          <p class="tag">${esc(t(own?.evolved ? d.evoName : d.name))} · ${t('mutBranch', { n: p.tier, lv: lvl })}</p>
+          <p class="tag">${esc(t(own?.evolved ? d.evoName : d.name))} · ${p.tier === 3 ? t('mutBranchEvo') : t('mutBranch', { n: p.tier, lv: lvl })}</p>
           <ul>${lines.map((l) => `<li>${this.ar(l)}</li>`).join('')}</ul>
         </button>`;
       })
       .join('');
-    return this.cardsModal('mutate', t('mutateTitle'), esc(t('mutateSub', { skill: t(d.name), n: lvl })), cards);
+    const sub = p.tier === 3 ? t('mutateSubEvo', { skill: t(d.evoName) }) : t('mutateSub', { skill: t(d.name), n: lvl });
+    return this.cardsModal('mutate', t('mutateTitle'), esc(sub), cards);
   }
 
   private routeHtml(): string {

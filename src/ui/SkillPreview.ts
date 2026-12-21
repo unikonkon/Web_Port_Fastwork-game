@@ -40,6 +40,7 @@ const PROJ_TEX: Record<string, string> = {
   boomerang: 'pr_scythe',
   homing: 'pr_wisp',
   familiar: 'pr_bolt',
+  toss: 'coin',
 };
 
 /** ของที่สกิลสายอัญเชิญ/วางกับดักทิ้งไว้ในสนาม */
@@ -70,6 +71,30 @@ interface PMine {
   r: number;
   life: number;
   arm: number;
+}
+interface PBell {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  t: number;
+}
+interface PShade {
+  x: number;
+  y: number;
+  r: number;
+  arm: number;
+  left: number;
+  fade: number;
+}
+interface PLob {
+  x0: number;
+  y0: number;
+  x: number;
+  y: number;
+  t: number;
+  time: number;
+  land: () => void;
 }
 
 interface PEnemy {
@@ -109,6 +134,8 @@ interface PProj {
   returning: boolean;
   target: PEnemy | null;
   hit: Set<number>;
+  /** เด้งไปหาศัตรูตัวถัดไปได้อีกกี่ครั้ง (เหรียญส่งวิญญาณ) */
+  bounces: number;
 }
 
 type PFx =
@@ -164,6 +191,9 @@ export class SkillPreview {
   private totems: PTotem[] = [];
   private patches: PPatch[] = [];
   private mines: PMine[] = [];
+  private bells: PBell[] = [];
+  private shades: PShade[] = [];
+  private lobs: PLob[] = [];
   private trailX = 0;
   private trailY = 0;
   private halfW = VIEW_W / 2;
@@ -224,6 +254,9 @@ export class SkillPreview {
     this.totems = [];
     this.patches = [];
     this.mines = [];
+    this.bells = [];
+    this.shades = [];
+    this.lobs = [];
     for (let i = 0; i < ENEMY_N; i++) {
       const e = this.makeEnemy();
       // เริ่มแบบกระจายระยะ ให้เห็นการยิงตั้งแต่วินาทีแรก
@@ -419,6 +452,7 @@ export class SkillPreview {
       returning: false,
       target: null,
       hit: new Set(),
+      bounces: 0,
       ...extra,
     });
   }
@@ -556,6 +590,71 @@ export class SkillPreview {
         }
         return true;
       }
+      case 'vortex': {
+        const r = 110 * area;
+        const cands = this.nearest(0, 0, 420, 8);
+        if (!cands.length) return false;
+        const scored = cands.map((e) => ({ x: e.x, y: e.y, n: this.inRadius(e.x, e.y, r).length })).sort((a, b2) => b2.n - a.n);
+        const spots: { x: number; y: number }[] = [];
+        for (const c of scored) {
+          if (spots.length >= n) break;
+          if (spots.every((q) => (q.x - c.x) ** 2 + (q.y - c.y) ** 2 > (r * 0.9) ** 2)) spots.push(c);
+        }
+        for (const q of spots) {
+          if (this.bells.length >= 4) this.bells.shift();
+          this.bells.push({ x: q.x, y: q.y, r, life: st.duration, t: 0.25 });
+          this.fx.push({ kind: 'ring', x: q.x, y: q.y, r, t: 0, life: 0.3 });
+        }
+        return true;
+      }
+      case 'echo': {
+        if (!this.nearest(0, 0, 420, 1).length) return false;
+        // ในเกมเงาเกิดตรงที่ยืน — ฮีโร่ในจอตัวอย่างไม่เดิน จึงวางเงาเยื้องไปทางศัตรูให้เห็นวงฟัน
+        const twice = this.evolved && !!d.evoFlags?.doublePulse;
+        for (let i = 0; i < n; i++) {
+          const a = this.facing + (i - (n - 1) / 2) * 1.1;
+          const x = Math.cos(a) * 52;
+          const y = Math.sin(a) * 52 * 0.8;
+          this.delays.push({ t: this.now + i * 0.22, fn: () => this.shades.push({ x, y, r: 78 * area, arm: st.duration, left: twice ? 2 : 1, fade: 0 }) });
+        }
+        return true;
+      }
+      case 'toss': {
+        const targets = this.nearest(0, 0, 440, n);
+        if (!targets.length) return false;
+        for (let i = 0; i < n; i++) {
+          const tg = targets[i % targets.length];
+          const spread = i >= targets.length ? (i - targets.length + 1) * 0.2 : 0;
+          this.shoot(Math.atan2(tg.y, tg.x) + spread, { spin: 16, pierce: 0, bounces: st.pierce, scale: 1.2 * area });
+        }
+        return true;
+      }
+      case 'dice': {
+        const targets = this.nearest(0, 0, 420, n);
+        if (!targets.length) return false;
+        const r = 70 * area;
+        for (let i = 0; i < n; i++) {
+          const tg = targets[i % targets.length];
+          const jit = i >= targets.length ? 80 : 0;
+          const x = tg.x + (Math.random() - 0.5) * jit;
+          const y = tg.y + (Math.random() - 0.5) * jit;
+          this.lobs.push({
+            x0: 0, y0: 0, x, y, t: 0, time: 0.42,
+            land: () => {
+              const roll = () => 1 + Math.floor(Math.random() * 6);
+              const face = this.evolved ? Math.max(roll(), roll()) : roll();
+              this.fx.push({ kind: 'ring', x, y, r, t: 0, life: 0.3 }, { kind: 'glow', x, y, r, t: 0, life: 0.3 });
+              this.sparks(x, y, hex(d.color), 4 + face * 2);
+              this.nums.push({ x, y: y - 30, t: 0, text: `[${face}]`, crit: face === 6 });
+              for (const e of this.inRadius(x, y, r)) {
+                this.damage(e, st.damage * (0.5 + 0.25 * face), 70, x, y);
+                if (face === 6) e.slowT = 1;
+              }
+            },
+          });
+        }
+        return true;
+      }
       default:
         return false;
     }
@@ -634,9 +733,50 @@ export class SkillPreview {
     }
   }
 
-  /** เสา / กองไฟ / กับดัก ที่วางไว้ในสนาม */
+  /** เสา / กองไฟ / กับดัก / ระฆัง / ร่างเงา / ของที่โยน ที่วางไว้ในสนาม */
   private updateField(dt: number): void {
     const st = this.st;
+    for (let i = this.bells.length - 1; i >= 0; i--) {
+      const b = this.bells[i];
+      const inside = this.inRadius(b.x, b.y, b.r);
+      if ((b.life -= dt) <= 0) {
+        this.bells.splice(i, 1);
+        this.fx.push({ kind: 'ring', x: b.x, y: b.y, r: b.r * 1.15, t: 0, life: 0.4 }, { kind: 'glow', x: b.x, y: b.y, r: b.r, t: 0, life: 0.3 });
+        this.sparks(b.x, b.y, hex(this.cfg.skill.color), 10);
+        for (const e of this.inRadius(b.x, b.y, b.r * 1.15)) {
+          this.damage(e, st.damage * 4);
+          if (this.evolved) e.slowT = 1;
+        }
+        continue;
+      }
+      for (const e of inside) {
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < 14) continue;
+        e.x += (dx / d) * 70 * dt;
+        e.y += (dy / d) * 70 * dt;
+      }
+      if ((b.t -= dt) > 0) continue;
+      b.t = 0.4;
+      for (const e of inside) this.damage(e, st.damage);
+    }
+    for (let i = this.shades.length - 1; i >= 0; i--) {
+      const sh = this.shades[i];
+      if (sh.left > 0) {
+        if ((sh.arm -= dt) > 0) continue;
+        this.fx.push({ kind: 'slash', x: sh.x, y: sh.y, r: sh.r, dir: 0, span: Math.PI * 2, t: 0, life: 0.2 });
+        for (const e of this.inRadius(sh.x, sh.y, sh.r)) this.damage(e, st.damage, 110, sh.x, sh.y);
+        sh.arm = 0.28;
+        if (--sh.left <= 0) sh.fade = 0.25;
+      } else if ((sh.fade -= dt) <= 0) this.shades.splice(i, 1);
+    }
+    for (let i = this.lobs.length - 1; i >= 0; i--) {
+      const l = this.lobs[i];
+      if ((l.t += dt) < l.time) continue;
+      this.lobs.splice(i, 1);
+      l.land();
+    }
     for (let i = this.totems.length - 1; i >= 0; i--) {
       const tm = this.totems[i];
       if ((tm.life -= dt) <= 0) {
@@ -745,7 +885,19 @@ export class SkillPreview {
             p.hit.add(e.id);
           }
           this.damage(e, this.st.damage, 45, p.x - p.vx, p.y - p.vy);
-          if (p.mode !== 'boomerang' && --p.pierce < 0) dead = true;
+          if (p.mode !== 'boomerang' && --p.pierce < 0) {
+            // เด้งไปหาศัตรูตัวถัดไปที่ยังไม่โดน (เหมือน GameScene.ricochet)
+            const next = p.bounces > 0 ? this.nearest(p.x, p.y, 260, 6).find((o) => !p.hit.has(o.id)) : undefined;
+            if (!next) dead = true;
+            else {
+              p.bounces--;
+              p.pierce = 0;
+              p.life = Math.max(p.life, 0.6);
+              const a = Math.atan2(next.y - p.y, next.x - p.x);
+              p.vx = Math.cos(a) * p.speed;
+              p.vy = Math.sin(a) * p.speed;
+            }
+          }
         }
       }
       if (dead) this.projs.splice(i, 1);
@@ -916,6 +1068,21 @@ export class SkillPreview {
       ctx.globalAlpha = 1;
     }
 
+    // วงของระฆัง (วงในหดเข้าหาระฆัง บอกทิศที่ศัตรูถูกดูด)
+    for (const bl of this.bells) {
+      ctx.fillStyle = `${color}14`;
+      ctx.strokeStyle = `${color}99`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(bl.x, bl.y, bl.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = `${color}59`;
+      ctx.beginPath();
+      ctx.arc(bl.x, bl.y, bl.r * (1 - ((this.now * 1.6) % 1) * 0.85), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // วงแสงใต้ฮีโร่
     const hero = this.cfg.hero;
     ctx.save();
@@ -970,6 +1137,22 @@ export class SkillPreview {
       this.sprite(ctx, him, this.hx, this.hy + bob, 32 * sc, Math.cos(this.facing) < 0);
     }
     if (this.punch > 0) this.glow(ctx, this.hx + Math.cos(this.facing) * 14, this.hy + Math.sin(this.facing) * 14, 16, color, this.punch * 0.8);
+
+    // ร่างเงา ระฆัง และลูกเต๋าที่กำลังลอย
+    const shadeTex = this.shades.length ? this.tint(`hero_${hero.id}`, skill.color) : null;
+    for (const sh of this.shades) {
+      if (!shadeTex) break;
+      ctx.globalAlpha = sh.left > 0 ? 0.5 + Math.sin(this.now * 14) * 0.12 : Math.max(0, sh.fade * 2);
+      this.sprite(ctx, shadeTex, sh.x, sh.y, 32, sh.x < 0);
+      ctx.globalAlpha = 1;
+    }
+    const bellTex = this.bells.length ? this.img('ic_hollow_bell') : null;
+    for (const bl of this.bells) if (bellTex) this.sprite(ctx, bellTex, bl.x, bl.y - 20, 30, false, Math.sin(this.now * 11) * 0.28);
+    const dieTex = this.lobs.length ? this.img('ic_bone_dice') : null;
+    for (const l of this.lobs) {
+      const k = Math.min(1, l.t / l.time);
+      if (dieTex) this.sprite(ctx, dieTex, l.x0 + (l.x - l.x0) * k, l.y0 + (l.y - l.y0) * k - Math.sin(k * Math.PI) * 46, 22, false, l.t * 16);
+    }
 
     // เสา ลูกสมุน และภูต
     const totemTex = this.totems.length ? this.tint('mn_totem', skill.color) : null;

@@ -20,7 +20,11 @@ export type SkillBehaviour =
   | 'totem' // ปักเสาที่ยืนอยู่ ปล่อยคลื่นรอบเสา
   | 'trail' // ทิ้งทางเพลิงตามรอยเท้า
   | 'sweep' // ฟันเป็นวงโค้งด้านหน้า
-  | 'mine'; // วางกับดัก ระเบิดเมื่อศัตรูเข้าใกล้
+  | 'mine' // วางกับดัก ระเบิดเมื่อศัตรูเข้าใกล้
+  | 'vortex' // ระฆังลอยกลางฝูง ดูดศัตรูเข้าหาแล้วระเบิดปิดท้าย
+  | 'echo' // ทิ้งร่างเงาไว้ตรงที่ยืน (และตอนพุ่งหลบ) เงาฟันเป็นวงหลังหน่วงครู่หนึ่ง
+  | 'toss' // ดีดเหรียญเด้งต่อระหว่างศัตรู แรงขึ้นตามเหรียญที่ถือ
+  | 'dice'; // ทอยลูกเต๋าไประเบิดกลางฝูง แต้มกำหนดดาเมจ ธาตุสุ่มทุกครั้ง
 
 export interface SkillStats {
   damage: number;
@@ -383,6 +387,84 @@ export const SKILLS: SkillDef[] = [
       cooldown: 2.3,
     }),
   },
+  // ───────────── ชุดที่ 4: ควบคุมฝูง / ผูกกับการพุ่ง / เหรียญ / เสี่ยงดวง ─────────────
+  {
+    id: 'hollow_bell',
+    catalyst: 'echo_bell',
+    name: { th: 'ระฆังกลืนวิญญาณ', en: 'Hollow Bell' },
+    desc: { th: 'ระฆังลอยกลางฝูง ดูดศัตรูเข้าหาและตีเป็นจังหวะ แล้วระเบิดเสียงสุดท้าย 4 เท่า', en: 'A bell hangs over the pack, dragging enemies in and tolling, then ends with a 4× final toll' },
+    evoName: { th: 'ระฆังสิ้นเสียง', en: 'Last Knell' },
+    evoDesc: { th: 'ระฆังหลายใบ วงกว้างขึ้นมาก เสียงสุดท้ายทำให้หยุดนิ่ง 1 วิ', en: 'More and far wider bells; the final toll stuns for 1s' },
+    color: 0xc9a3ff,
+    dmgType: 'magic',
+    kind: 'other',
+    behaviour: 'vortex',
+    // damage = ต่อจังหวะ (ทุก 0.4 วิ), duration = อายุระฆัง, count = จำนวนระฆังต่อครั้ง
+    ...lv(S(6, 6.5, 1, 1, 0, 0, 2.2), [{ damage: 8 }, { area: 1.2, duration: 2.6 }, { damage: 11, cooldown: 5.8 }, { count: 2, damage: 13 }], {
+      damage: 15,
+      count: 3,
+      area: 1.5,
+      duration: 3,
+      cooldown: 4.8,
+    }),
+  },
+  {
+    id: 'afterimage',
+    catalyst: 'shade_feather',
+    name: { th: 'ร่างเงา', en: 'Afterimage' },
+    desc: { th: 'ทิ้งร่างเงาไว้ตรงที่ยืน เงาฟันเป็นวงหลังครู่หนึ่ง — พุ่งหลบทุกครั้งทิ้งเงาเพิ่มอีก 1 ร่าง', en: 'Leaves a shade where you stand that slashes around itself a moment later — every dash leaves one more' },
+    evoName: { th: 'เงาซ้อนเงา', en: 'Shadow Host' },
+    evoDesc: { th: 'เงาหลายร่าง วงฟันกว้างขึ้น และฟันสองครั้ง', en: 'More shades with a wider reach that slash twice' },
+    color: 0xa78bfa,
+    dmgType: 'phys',
+    kind: 'other',
+    behaviour: 'echo',
+    // duration = เวลาหน่วงก่อนเงาฟัน, count = จำนวนเงาต่อครั้ง (ทิ้งห่างกัน 0.22 วิ ตามทางที่เดิน)
+    ...lv(S(18, 2.6, 1, 1, 0, 0, 0.7), [{ damage: 23 }, { count: 2 }, { damage: 29, area: 1.2 }, { damage: 36, cooldown: 2.0 }], {
+      damage: 48,
+      count: 3,
+      area: 1.5,
+      cooldown: 1.6,
+    }),
+    evoFlags: { doublePulse: true },
+  },
+  {
+    id: 'soul_toll',
+    catalyst: 'coin_purse',
+    name: { th: 'เหรียญส่งวิญญาณ', en: 'Soul Toll' },
+    desc: { th: 'ดีดเหรียญเด้งต่อระหว่างศัตรู ดาเมจ +1% ต่อเหรียญที่ถือ 8 เหรียญ (สูงสุด +60%) กำจัดแล้วมีโอกาส 3% ดรอปเหรียญ', en: 'Flicks coins that bounce between enemies. +1% damage per 8 coins held (up to +60%); kills have a 3% chance to drop a coin' },
+    evoName: { th: 'บรรณาการมรณะ', en: 'Death\'s Due' },
+    evoDesc: { th: 'เหรียญมากขึ้น เด้งมากขึ้น โอกาสดรอปเหรียญเป็น 6%', en: 'More coins and bounces; the coin drop chance becomes 6%' },
+    color: 0xfee761,
+    dmgType: 'phys',
+    kind: 'projectile',
+    behaviour: 'toss',
+    // pierce = จำนวนครั้งที่เด้ง
+    ...lv(S(10, 1.5, 1, 1, 2, 400, 1.2), [{ damage: 13 }, { count: 2 }, { damage: 15, pierce: 3 }, { damage: 18, cooldown: 1.25 }], {
+      damage: 23,
+      count: 4,
+      pierce: 5,
+      cooldown: 1.0,
+    }),
+  },
+  {
+    id: 'bone_dice',
+    catalyst: 'lucky_die',
+    name: { th: 'ลูกเต๋ากระดูก', en: 'Bone Dice' },
+    desc: { th: 'ทอยลูกเต๋าไประเบิดกลางฝูง แต้ม 1–6 ให้ดาเมจ 75–200% ออก 6 ทำให้หยุดนิ่ง 1 วิ ธาตุสุ่มใหม่ทุกครั้งที่ทอย', en: 'Throws a die that bursts among enemies. A roll of 1–6 deals 75–200% damage, a 6 stuns for 1s, and every throw rolls a random element' },
+    evoName: { th: 'ลูกเต๋าต้องสาป', en: 'Fated Dice' },
+    evoDesc: { th: 'ลูกเต๋ามากขึ้น วงกว้างขึ้น ทอยสองครั้งแล้วใช้แต้มที่สูงกว่า', en: 'More dice and wider blasts; rolls twice and keeps the higher' },
+    color: 0xf2e6cf,
+    dmgType: 'magic',
+    kind: 'projectile',
+    behaviour: 'dice',
+    ...lv(S(16, 2.4, 1, 1, 0, 0, 0), [{ damage: 20 }, { area: 1.2 }, { count: 2 }, { damage: 26, cooldown: 2.0 }], {
+      damage: 34,
+      count: 3,
+      area: 1.5,
+      cooldown: 1.6,
+    }),
+  },
 ];
 
 export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
@@ -452,6 +534,22 @@ export const BEHAVIOUR_INFO: Record<SkillBehaviour, L> = {
   mine: {
     th: 'กับดักวางรอบตัวและรอจนศัตรูเข้ามาใกล้จึงระเบิดเป็นวง',
     en: 'Mines land around you and wait for enemies to come close before bursting',
+  },
+  vortex: {
+    th: 'ระฆังไปลอยตรงจุดที่ศัตรูหนาแน่นที่สุดในระยะ ดูดตัวธรรมดาเข้าหา (อีลิตและบอสไม่ถูกดูด) ใช้รวมฝูงให้สกิลพื้นที่',
+    en: 'The bell hangs over the densest group in range and drags normal enemies in (not elites or bosses) — bunch them up for your area skills',
+  },
+  echo: {
+    th: 'เงาเกิดตรงที่ฮีโร่ยืนตอนนั้น แล้วฟันรอบตัวมันเอง — เดินนำให้ศัตรูที่ไล่ตามวิ่งเข้าวง และพุ่งหลบเพื่อทิ้งเงาเพิ่ม',
+    en: 'Shades appear where you stand and slash around themselves — lead chasers through them and dash to leave more',
+  },
+  toss: {
+    th: 'เล็งศัตรูที่ใกล้ที่สุด โดนแล้วเด้งไปหาตัวถัดไป (ค่าทะลุ = จำนวนครั้งที่เด้ง) ยิ่งเก็บเหรียญไว้ไม่ใช้ยิ่งแรง',
+    en: 'Aims at the nearest enemies and bounces onward on hit (pierce = number of bounces); the more coins you keep, the harder it hits',
+  },
+  dice: {
+    th: 'โยนโค้งไปตกที่ศัตรูใกล้ตัว ใช้เวลาลอย 0.4 วิ แล้วระเบิดเป็นวง ธาตุที่สุ่มได้ไม่นับเป็นแหล่งธาตุของบิลด์',
+    en: 'Lobbed at nearby enemies, landing after 0.4s and bursting in an area; its random element does not count as an element source',
   },
 };
 

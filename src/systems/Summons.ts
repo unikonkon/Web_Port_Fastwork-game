@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
+import { iconKey } from '../core/icons';
 import { sfx } from '../core/sfx';
 import type { DamageType } from '../core/types';
 import type { Enemy } from '../entities/Enemy';
@@ -10,6 +11,11 @@ const LEASH = 300;
 const MAX_PATCHES = 70;
 const MAX_MINES = 26;
 const MAX_TOTEMS = 9;
+const MAX_BELLS = 6;
+const MAX_SHADES = 16;
+/** ระฆังกลืนวิญญาณ: ช่วงห่างการตี และตัวคูณดาเมจของเสียงสุดท้าย */
+const BELL_TICK = 0.4;
+export const BELL_FINAL = 4;
 
 interface Minion {
   img: Phaser.GameObjects.Image;
@@ -88,6 +94,69 @@ interface Mine extends MineSpec {
   t: number;
 }
 
+export interface BellSpec {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  /** ดาเมจต่อจังหวะ */
+  damage: number;
+  dtype: DamageType;
+  skillId: string;
+  color: number;
+  /** ตัวคูณเพิ่มของเสียงสุดท้าย (กิ่ง "บดขยี้") */
+  toll: number;
+  /** ดูดแรงขึ้นและดูดอีลิตได้ */
+  grip: boolean;
+  /** เสียงสุดท้ายทำให้หยุดนิ่ง (ร่างปลุกพลัง) */
+  stun: boolean;
+}
+
+interface Bell extends BellSpec {
+  img: Phaser.GameObjects.Image;
+  t: number;
+}
+
+export interface ShadeSpec {
+  x: number;
+  y: number;
+  r: number;
+  /** เวลาหน่วงก่อนฟัน */
+  arm: number;
+  damage: number;
+  dtype: DamageType;
+  skillId: string;
+  color: number;
+  /** ฟันสองครั้ง (ร่างปลุกพลัง) */
+  twice: boolean;
+  texture: string;
+  flip: boolean;
+}
+
+interface Shade extends ShadeSpec {
+  img: Phaser.GameObjects.Image;
+  /** จำนวนครั้งที่ยังต้องฟัน */
+  left: number;
+  fade: number;
+}
+
+/** ของที่โยนโค้งไปตกที่จุดหมาย (ลูกเต๋ากระดูก) */
+export interface LobSpec {
+  x0: number;
+  y0: number;
+  x: number;
+  y: number;
+  time: number;
+  texture: string;
+  scale: number;
+  land: () => void;
+}
+
+interface Lob extends LobSpec {
+  img: Phaser.GameObjects.Image;
+  t: number;
+}
+
 /**
  * สิ่งที่ผู้เล่นอัญเชิญ/วางไว้ในสนาม: ลูกสมุน ภูต เสา กองไฟ และกับดัก
  * ศัตรูทำร้ายสิ่งเหล่านี้ไม่ได้ — เป็นดาเมจที่ "อยู่กับที่หรือเดินเอง" ผู้เล่นจึงต้องคิดเรื่องตำแหน่งและการล่อ
@@ -98,6 +167,9 @@ export class Summons {
   private readonly patches: Patch[] = [];
   private readonly totems: Totem[] = [];
   private readonly mines: Mine[] = [];
+  private readonly bells: Bell[] = [];
+  private readonly shades: Shade[] = [];
+  private readonly lobs: Lob[] = [];
   private readonly free: Phaser.GameObjects.Image[] = [];
   private readonly g: Phaser.GameObjects.Graphics;
   private think = 0;
@@ -279,6 +351,7 @@ export class Summons {
       w.fire({
         texture: 'pr_bolt', x, y, angle: Math.atan2(tg.y - y, tg.x - x), speed: st.speed, life: st.duration,
         damage: st.damage * (1 + run.fx.minionDmg), dtype: s.def.dmgType, pierce: st.pierce, radius: 7 * area, scale: area, color: s.def.color, skillId: s.def.id, mode: 'straight',
+        bounces: s.flags.ricochet ?? 0,
       });
     }
   }
@@ -426,6 +499,129 @@ export class Summons {
     }
   }
 
+  // ═══════════════════════════ ระฆัง ═══════════════════════════
+  bell(spec: BellSpec): void {
+    if (this.bells.length >= MAX_BELLS) this.endBell(0, false);
+    const img = this.img(iconKey('hollow_bell'), DEPTH.ally).setPosition(spec.x, spec.y - 20).setScale(2);
+    this.bells.push({ ...spec, img, t: 0.25 });
+    this.w.fx.ring(spec.x, spec.y, spec.r, spec.color, 0.3);
+  }
+
+  private endBell(i: number, blast: boolean): void {
+    const w = this.w;
+    const b = this.bells[i];
+    if (blast) {
+      const r = b.r * 1.15;
+      sfx('nova');
+      w.fx.ring(b.x, b.y, r, b.color, 0.4);
+      w.fx.burst(b.x, b.y, b.color, 16);
+      for (const e of w.inRadius(b.x, b.y, r)) {
+        w.damage(e, b.damage * BELL_FINAL * b.toll, b.dtype, b.skillId);
+        if (b.stun && e.alive && e.def.kind !== 'prop') e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 1 : 0.25);
+      }
+    }
+    this.release(b.img);
+    this.bells.splice(i, 1);
+  }
+
+  private updateBells(dt: number): void {
+    const w = this.w;
+    const g = this.g;
+    for (let i = this.bells.length - 1; i >= 0; i--) {
+      const b = this.bells[i];
+      b.life -= dt;
+      if (b.life <= 0) {
+        this.endBell(i, true);
+        continue;
+      }
+      // วงนอกคงที่ + วงในหดเข้าหาระฆัง บอกทิศที่ศัตรูถูกดูด
+      g.fillStyle(b.color, 0.07).fillCircle(b.x, b.y, b.r);
+      g.lineStyle(2, b.color, 0.55).strokeCircle(b.x, b.y, b.r);
+      g.lineStyle(2, b.color, 0.35).strokeCircle(b.x, b.y, b.r * (1 - ((w.now * 1.6) % 1) * 0.85));
+      b.img.setRotation(Math.sin(w.now * 11) * 0.28);
+      const pull = (b.grip ? 830 : 520) * dt;
+      const inside = w.inRadius(b.x, b.y, b.r);
+      for (const e of inside) {
+        if (e.def.kind !== 'normal' || e.affix === 'armored' || (e.elite && !b.grip)) continue;
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < 14) continue;
+        e.kx += (dx / d) * pull;
+        e.ky += (dy / d) * pull;
+      }
+      b.t -= dt;
+      if (b.t > 0) continue;
+      b.t = BELL_TICK;
+      if (!inside.length) continue;
+      w.fx.ring(b.x, b.y, b.r * 0.5, b.color, 0.2);
+      for (const e of inside) w.damage(e, b.damage, b.dtype, b.skillId);
+    }
+  }
+
+  // ═══════════════════════════ ร่างเงา ═══════════════════════════
+  shade(spec: ShadeSpec): void {
+    if (this.shades.length >= MAX_SHADES) {
+      this.release(this.shades[0].img);
+      this.shades.shift();
+    }
+    const img = this.img(spec.texture, DEPTH.ally - 1).setPosition(spec.x, spec.y).setTint(spec.color).setAlpha(0.6).setFlipX(spec.flip);
+    this.shades.push({ ...spec, img, left: spec.twice ? 2 : 1, fade: 0 });
+    this.w.fx.glow(spec.x, spec.y, 20, spec.color, 0.25);
+  }
+
+  /** ทิ้งร่างเงาของสกิลนี้ไว้ที่จุด (x, y) — เรียกจาก SkillSystem ตามคูลดาวน์ และจาก Actions ตอนพุ่งหลบ */
+  shadeFor(s: OwnedSkill, x: number, y: number): void {
+    const { run, player } = this.w;
+    const st = s.st;
+    this.shade({
+      x, y, r: 78 * st.area * run.stats.area, arm: st.duration, damage: st.damage, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
+      twice: s.evolved && !!s.def.evoFlags?.doublePulse, texture: `hero_${run.hero.id}`, flip: Math.cos(player.facing) < 0,
+    });
+  }
+
+  private updateShades(dt: number): void {
+    const w = this.w;
+    for (let i = this.shades.length - 1; i >= 0; i--) {
+      const sh = this.shades[i];
+      if (sh.left > 0) {
+        sh.arm -= dt;
+        sh.img.setAlpha(0.5 + Math.sin(w.now * 14 + i) * 0.12);
+        if (sh.arm > 0) continue;
+        sfx('dash');
+        w.fx.slash(sh.x, sh.y, sh.r, 0, Math.PI * 2, sh.color);
+        for (const e of w.inRadius(sh.x, sh.y, sh.r)) w.damage(e, sh.damage, sh.dtype, sh.skillId, 110, sh.x, sh.y);
+        sh.arm = 0.28;
+        if (--sh.left <= 0) sh.fade = 0.25;
+        continue;
+      }
+      sh.fade -= dt;
+      if (sh.fade <= 0) {
+        this.release(sh.img);
+        this.shades.splice(i, 1);
+      } else sh.img.setAlpha(sh.fade * 2);
+    }
+  }
+
+  // ═══════════════════════════ ของที่โยนโค้ง ═══════════════════════════
+  lob(spec: LobSpec): void {
+    const img = this.img(spec.texture, DEPTH.projectile).setPosition(spec.x0, spec.y0).setScale(spec.scale);
+    this.lobs.push({ ...spec, img, t: 0 });
+  }
+
+  private updateLobs(dt: number): void {
+    for (let i = this.lobs.length - 1; i >= 0; i--) {
+      const l = this.lobs[i];
+      l.t += dt;
+      const k = Math.min(1, l.t / l.time);
+      l.img.setPosition(l.x0 + (l.x - l.x0) * k, l.y0 + (l.y - l.y0) * k - Math.sin(k * Math.PI) * 46).setRotation(l.t * 16);
+      if (k < 1) continue;
+      this.release(l.img);
+      this.lobs.splice(i, 1);
+      l.land();
+    }
+  }
+
   // ═══════════════════════════ วงจร ═══════════════════════════
   update(dt: number): void {
     this.g.clear();
@@ -433,6 +629,9 @@ export class Summons {
     this.updatePatches(dt);
     this.updateTotems(dt);
     this.updateMines(dt);
+    this.updateBells(dt);
+    this.updateShades(dt);
+    this.updateLobs(dt);
   }
 
   /** เข้าด่านใหม่: เก็บของที่วางไว้ทั้งหมด (ลูกสมุนและภูตตามผู้เล่นไปด้วย) */
@@ -440,6 +639,9 @@ export class Summons {
     for (const pt of this.patches) this.release(pt.img);
     for (const tm of this.totems) this.release(tm.img);
     for (const mn of this.mines) this.release(mn.img);
-    this.patches.length = this.totems.length = this.mines.length = 0;
+    for (const b of this.bells) this.release(b.img);
+    for (const sh of this.shades) this.release(sh.img);
+    for (const l of this.lobs) this.release(l.img);
+    this.patches.length = this.totems.length = this.mines.length = this.bells.length = this.shades.length = this.lobs.length = 0;
   }
 }

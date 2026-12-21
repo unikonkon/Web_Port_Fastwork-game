@@ -56,4 +56,6 @@ export interface World {
   hurtPlayer(amount: number): void;
   dropCoins(x: number, y: number, n: number): void;
   toast(msg: string, kind?: string): void;
+  /** ข้อความลอยสั้น ๆ ในสนาม (แต้มลูกเต๋า) */
+  popText(x: number, y: number, text: string, color: number): void;
 }

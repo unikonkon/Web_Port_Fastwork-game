@@ -64,7 +64,7 @@ import {
 import { HERO_MAP, HEX_DURATION, HEX_MAX_STACKS, HEX_PER_STACK, MARK_CHANCE, MARK_CRIT_BONUS, type HeroId } from '../data/heroes';
 import { ITEM_MAP, type ItemDef } from '../data/items';
 import type { Loadout } from '../data/loadout';
-import { MUT_MAP } from '../data/mutations';
+import { MUT_MAP, type MutTier } from '../data/mutations';
 import type { PactDef } from '../data/pacts';
 import { SKILL_MAP } from '../data/skills';
 import { ROUTE_COINS, rollRoutes, TWISTS, type RouteOption } from '../data/stages';
@@ -82,7 +82,7 @@ import { Director } from '../systems/Director';
 import { Effects } from '../systems/Effects';
 import { Hazards } from '../systems/Hazards';
 import { RunState, type Offer, type OwnedSkill } from '../systems/RunState';
-import { SCORCH, SkillSystem } from '../systems/SkillSystem';
+import { SCORCH, SkillSystem, TOLL_DROP } from '../systems/SkillSystem';
 import { Summons } from '../systems/Summons';
 import { Terrain } from '../systems/Terrain';
 import type { SpawnOpts, World } from '../systems/World';
@@ -104,7 +104,7 @@ export interface GameInit {
 
 export interface MutatePayload {
   skillId: string;
-  tier: 1 | 2;
+  tier: MutTier;
   options: string[];
 }
 
@@ -1070,7 +1070,7 @@ export class GameScene extends Phaser.Scene implements World {
 
   /** ธาตุของสกิล/ท่าไม้ตาย (กิ่งกลายพันธุ์เปลี่ยนธาตุของสกิลได้) */
   private skillElement(skillId: string, own: OwnedSkill | undefined): Element | undefined {
-    if (own) return this.run.elementOf(own);
+    if (own) return this.run.hitElementOf(own);
     return SKILL_MAP[skillId]?.element ?? (skillId === ULT_FIRE || skillId === SCORCH ? 'fire' : skillId === ULT_FROST ? 'frost' : undefined);
   }
 
@@ -1123,6 +1123,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (e.affix === 'armored') dmg *= 0.5;
     if (f?.execute && e.hp < e.maxHp * 0.3) dmg *= 1 + f.execute;
     if (f?.bossDmg && (boss || e.elite)) dmg *= 1 + f.bossDmg;
+    if (f?.shatter && (e.chillT > 0 || e.slowT > 0 || e.stunT > 0)) dmg *= 1 + f.shatter;
     const blocked = this.guarded(e, skillId, fromX, fromY);
     if (blocked) dmg *= 0.25;
 
@@ -1181,8 +1182,16 @@ export class GameScene extends Phaser.Scene implements World {
     }
     if (e.alive && e.hp <= 0) {
       if (f?.reap) run.heal(f.reap);
+      // เหรียญจากการกำจัด: กิ่ง "ละโมบ" และสกิลเหรียญส่งวิญญาณ (เฉพาะศัตรูธรรมดา ไม่ซ้อนกับรางวัลของบอส)
+      const coinP = (f?.coin ?? 0) + (own?.def.behaviour === 'toss' ? TOLL_DROP[own.evolved ? 1 : 0] : 0);
+      const { x, y } = e;
       this.killEnemy(e);
+      if (coinP > 0 && !boss && Math.random() < coinP) this.dropCoins(x, y, 1);
     }
+  }
+
+  popText(x: number, y: number, text: string, color: number): void {
+    this.dmgNums.label(x, y, text, color);
   }
 
   rawDamage(e: Enemy, amount: number): void {
@@ -1425,6 +1434,8 @@ export class GameScene extends Phaser.Scene implements World {
       if (run.reso[el] && !this.resoSeen[el]) this.toast(t('resoOn', { el: t(ELEMENTS[el].name), fx: t(ELEMENTS[el].resonance) }), 'item');
       this.resoSeen[el] = run.reso[el];
     }
+    // ตื่นรู้นอกหน้าต่างเลือก (เช่น เก็บไอเทมคู่จากหีบ) ก็ต้องได้เลือกกิ่งตื่นรู้ทันที
+    if (run.pendingMutation()) this.queueModal('mutate');
   }
 
   // ═══════════════════════════ projectiles ═══════════════════════════

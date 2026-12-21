@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
+import { iconKey } from '../core/icons';
 import { sfx } from '../core/sfx';
+import { ELEMENT_IDS, ELEMENTS } from '../data/elements';
 import type { SkillStats } from '../data/skills';
 import type { OwnedSkill } from './RunState';
 import type { World } from './World';
@@ -15,6 +17,12 @@ const TEX: Record<string, string> = {
 
 /** skillId ของกองไฟจากกิ่ง "แผ่นดินไหม้" (GameScene ให้เป็นธาตุไฟ) */
 export const SCORCH = 'scorch';
+/** เหรียญส่งวิญญาณ: ดาเมจ +1% ต่อเหรียญที่ถือ TOLL_PER เหรียญ สูงสุด TOLL_CAP — และโอกาสดรอปเหรียญเมื่อกำจัด (ร่างปกติ / ปลุกพลัง) */
+export const TOLL_PER = 8;
+export const TOLL_CAP = 0.6;
+export const TOLL_DROP = [0.03, 0.06] as const;
+/** ลูกเต๋ากระดูก: ตัวคูณดาเมจของแต้ม 1–6 */
+export const dieMul = (face: number): number => 0.5 + 0.25 * face;
 
 /**
  * ทำงานสกิลทุกตัวของผู้เล่นตาม behaviour ใน data/skills.ts
@@ -71,6 +79,13 @@ export class SkillSystem {
       if (s.timer > 0) continue;
       const fired = this.fire(s, st);
       s.timer = fired ? st.cooldown * run.stats.cooldown : 0.25; // ไม่มีเป้า → ลองใหม่เร็ว ๆ
+      // กิ่ง "ยิงซ้ำ": ทำอีกชุดหลัง 0.2 วิ ด้วยดาเมจที่ลดลง
+      const volley = s.flags.volley;
+      if (fired && volley) {
+        this.w.delay(0.2, () => {
+          if (run.skills.includes(s)) this.fire(s, { ...s.st, damage: s.st.damage * volley });
+        });
+      }
     }
     if (!hasOrbit) for (const o of this.orbs) o.setVisible(false);
     if (!hasAura) this.auraImg.setVisible(false);
@@ -112,6 +127,14 @@ export class SkillSystem {
         return true;
       }
       case 'fan': {
+        if (f.ring) {
+          // กิ่ง "พายุมีด": ขว้างรอบตัวทุกทิศ จำนวนเป็น 2 เท่า (แทนการยิงหน้า/หลัง)
+          const total = n * 2;
+          for (let i = 0; i < total; i++) {
+            w.fire({ ...base, texture: TEX.fan, angle: p.facing + (i * Math.PI * 2) / total, radius: 7 * area, scale: area, mode: 'straight' });
+          }
+          return true;
+        }
         const dirs = s.evolved && d.evoFlags?.backFan ? [p.facing, p.facing + Math.PI] : [p.facing];
         const step = f.wide ? 0.22 : 0.16;
         for (const dir of dirs) {
@@ -275,9 +298,99 @@ export class SkillSystem {
         }
         return true;
       }
+      case 'vortex': {
+        const r = 110 * area;
+        const cands = w.nearest(p.x, p.y, 420, 8);
+        if (!cands.length) return false;
+        // ลอยตรงจุดที่ศัตรูหนาแน่นที่สุด ใบถัดไปเลือกจุดที่ไม่ทับใบก่อน
+        const scored = cands.map((e) => ({ x: e.x, y: e.y, n: w.inRadius(e.x, e.y, r).length })).sort((a, b) => b.n - a.n);
+        const spots: { x: number; y: number }[] = [];
+        for (const c of scored) {
+          if (spots.length >= n) break;
+          if (spots.every((q) => (q.x - c.x) ** 2 + (q.y - c.y) ** 2 > (r * 0.9) ** 2)) spots.push(c);
+        }
+        for (let i = spots.length; i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          spots.push({ x: spots[0].x + Math.cos(a) * r * 1.1, y: spots[0].y + Math.sin(a) * r * 1.1 });
+        }
+        for (const q of spots) {
+          w.summons.bell({
+            x: q.x, y: q.y, r, life: st.duration, damage: st.damage, dtype: d.dmgType, skillId: d.id, color: d.color,
+            toll: f.toll ?? 1, grip: !!f.grip, stun: s.evolved,
+          });
+        }
+        sfx('block');
+        return true;
+      }
+      case 'echo': {
+        if (!w.nearest(p.x, p.y, 420, 1).length) return false;
+        // ทิ้งทีละร่างห่างกัน 0.22 วิ — ถ้ากำลังเดิน เงาจะเรียงตามทางที่เดิน
+        for (let i = 0; i < n; i++) {
+          w.delay(i * 0.22, () => {
+            if (run.skills.includes(s)) w.summons.shadeFor(s, p.x, p.y);
+          });
+        }
+        return true;
+      }
+      case 'toss': {
+        const targets = w.nearest(p.x, p.y, 440, n);
+        if (!targets.length) return false;
+        const bonus = 1 + Math.min(TOLL_CAP + (f.hoard ?? 0), run.coins / TOLL_PER / 100);
+        for (let i = 0; i < n; i++) {
+          const t = targets[i % targets.length];
+          const spread = i >= targets.length ? (i - targets.length + 1) * 0.2 : 0;
+          w.fire({
+            ...base, texture: 'coin', angle: Math.atan2(t.y - p.y, t.x - p.x) + spread, radius: 7 * area, scale: 1.2 * area, mode: 'straight', spin: 16,
+            pierce: 0, bounces: st.pierce + (f.ricochet ?? 0), damage: st.damage * bonus,
+          });
+        }
+        return true;
+      }
+      case 'dice': {
+        const targets = w.nearest(p.x, p.y, 420, n);
+        if (!targets.length) return false;
+        const r = 70 * area;
+        for (let i = 0; i < n; i++) {
+          const t = targets[i % targets.length];
+          const jit = i >= targets.length ? 80 : 0;
+          const x = t.x + (Math.random() - 0.5) * jit;
+          const y = t.y + (Math.random() - 0.5) * jit;
+          w.summons.lob({ x0: p.x, y0: p.y, x, y, time: 0.42, texture: iconKey('bone_dice'), scale: 1.4, land: () => this.rollDie(s, st.damage, x, y, r) });
+        }
+        return true;
+      }
       default:
         return false;
     }
+  }
+
+  /** ลูกเต๋ากระดูกตกถึงพื้น: ทอยแต้ม (ร่างปลุกพลังทอยสองครั้งใช้แต้มสูง) แล้วระเบิด */
+  private rollDie(s: OwnedSkill, damage: number, x: number, y: number, r: number): void {
+    const f = s.flags;
+    const roll = () => 1 + Math.floor(Math.random() * 6);
+    let face = roll();
+    if (s.evolved) face = Math.max(face, roll());
+    if (f.minFace) face = Math.max(face, f.minFace);
+    const el = ELEMENT_IDS[Math.floor(Math.random() * ELEMENT_IDS.length)];
+    const blast = () => {
+      let mul = dieMul(face);
+      if (f.highRoll) mul = face >= 5 ? mul * 2 : face <= 2 ? 0 : mul;
+      const w = this.w;
+      const color = ELEMENTS[el].color;
+      s.el = el; // ธาตุของการทอยครั้งนี้ (GameScene.damage อ่านจากตรงนี้)
+      sfx('nova');
+      w.fx.ring(x, y, r, color, 0.3);
+      w.fx.burst(x, y, color, 4 + face * 2);
+      w.popText(x, y - 14, String(face), face === 6 ? 0xfee761 : face === 1 ? 0xc0cbdc : 0xffffff);
+      if (mul <= 0) return;
+      for (const e of w.inRadius(x, y, r)) {
+        w.damage(e, damage * mul, s.def.dmgType, s.def.id, 70, x, y);
+        if (face === 6 && e.alive && e.def.kind !== 'prop') e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 1 : 0.25);
+      }
+    };
+    blast();
+    if (face === 1 && f.pity) this.w.dropCoins(x, y, f.pity);
+    if (face === 6 && f.jackpot) this.w.delay(0.3, blast);
   }
 
   /** หัวกะโหลกหมุนรอบตัว — โดนศัตรูตัวเดิมซ้ำได้ทุก cooldown วินาที */
@@ -287,7 +400,7 @@ export class SkillSystem {
     const n = run.countOf(s);
     const R = 72 * area;
     const hitR = 10 * area;
-    const color = s.flags.element === 'fire' ? 0xff8a3c : s.def.color;
+    const color = s.flags.element ? ELEMENTS[s.flags.element].color : s.def.color;
     while (this.orbs.length < n) {
       this.orbs.push(this.scene.add.image(0, 0, 'pr_skull').setDepth(DEPTH.projectile));
     }
