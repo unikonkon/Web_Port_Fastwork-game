@@ -1,4 +1,4 @@
-import type { DamageType, L } from '../core/types';
+import type { DamageType, Element, L } from '../core/types';
 
 /**
  * สกิลทั้งหมดของเกม (data-driven) — เพิ่มสกิลใหม่ได้โดยเพิ่ม entry
@@ -42,6 +42,10 @@ export interface SkillDef {
   dmgType: DamageType;
   kind: 'projectile' | 'other';
   behaviour: SkillBehaviour;
+  /** ธาตุ (ไม่มี = กายภาพล้วน ไม่ติดสถานะ) */
+  element?: Element;
+  /** ไอเทมคู่: ถือไอเทมนี้ (หรือร่างผสมของมัน) แล้วสกิลถึงเลเวลเต็ม จะปลุกพลังเองโดยไม่ใช้แก่นวิญญาณ */
+  catalyst: string;
   levels: SkillStats[]; // 5 เลเวล
   evolved: SkillStats;
   evoFlags?: SkillEvoFlags;
@@ -68,6 +72,8 @@ export const SKILLS: SkillDef[] = [
   // ───────────── สายยิง (projectile) ─────────────
   {
     id: 'arcane_bolt',
+    element: 'fire',
+    catalyst: 'focus_gem',
     name: { th: 'ลูกไฟดวงดาว', en: 'Star Bolt' },
     desc: { th: 'ยิงลูกพลังเวทใส่ศัตรูที่ใกล้ที่สุด', en: 'Fires a magic bolt at the nearest enemy' },
     evoName: { th: 'ห่าฝนดาวตก', en: 'Starfall Barrage' },
@@ -86,6 +92,7 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'daggers',
+    catalyst: 'keen_eye',
     name: { th: 'มีดบินเงา', en: 'Shadow Knives' },
     desc: { th: 'ขว้างมีดกระจายไปทางที่หัน', en: 'Throws a fan of knives where you face' },
     evoName: { th: 'พันคมมีด', en: 'Thousand Cuts' },
@@ -104,6 +111,8 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'spirit_lance',
+    element: 'frost',
+    catalyst: 'old_tome',
     name: { th: 'หอกวิญญาณ', en: 'Spirit Lance' },
     desc: { th: 'พุ่งหอกเวททะลุศัตรูเป็นแนวยาว', en: 'Hurls a piercing lance of spirit energy' },
     evoName: { th: 'หอกปีศาจไร้ขอบเขต', en: 'Wraith Spear' },
@@ -121,6 +130,7 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'bone_scythe',
+    catalyst: 'whetstone',
     name: { th: 'เคียวกระดูก', en: 'Bone Scythe' },
     desc: { th: 'เหวี่ยงเคียวออกไปแล้วหมุนกลับมา', en: 'A scythe that flies out and returns' },
     evoName: { th: 'เก็บเกี่ยววิญญาณ', en: 'Grim Harvest' },
@@ -138,6 +148,8 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'grave_wisps',
+    element: 'fire',
+    catalyst: 'lodestone',
     name: { th: 'ดวงไฟผี', en: 'Grave Wisps' },
     desc: { th: 'ปล่อยดวงไฟที่ไล่ตามศัตรูเอง', en: 'Releases wisps that seek enemies' },
     evoName: { th: 'กองทัพดวงไฟ', en: 'Wisp Legion' },
@@ -155,6 +167,8 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'storm_chain',
+    element: 'shock',
+    catalyst: 'hourglass',
     name: { th: 'สายฟ้าโซ่', en: 'Chain Storm' },
     desc: { th: 'สายฟ้ากระโดดไปหาศัตรูหลายตัว', en: 'Lightning that jumps between enemies' },
     evoName: { th: 'ใยพายุ', en: 'Tempest Web' },
@@ -173,6 +187,7 @@ export const SKILLS: SkillDef[] = [
   // ───────────── สายอื่น (other) ─────────────
   {
     id: 'skull_orbit',
+    catalyst: 'ward_stone',
     name: { th: 'หัวกะโหลกวนรอบ', en: 'Orbiting Skulls' },
     desc: { th: 'หัวกะโหลกหมุนรอบตัวชนศัตรู', en: 'Skulls circle you and strike foes' },
     evoName: { th: 'วงแหวนกระดูก', en: 'Ossuary Halo' },
@@ -189,6 +204,8 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'blight_aura',
+    element: 'poison',
+    catalyst: 'grave_moss',
     name: { th: 'ไอพิษสุสาน', en: 'Blight Aura' },
     desc: { th: 'ไอพิษรอบตัวทำดาเมจต่อเนื่อง', en: 'A toxic aura that damages nearby foes' },
     evoName: { th: 'ทุ่งโรคระบาด', en: 'Plague Field' },
@@ -205,6 +222,8 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'soul_nova',
+    element: 'frost',
+    catalyst: 'vital_charm',
     name: { th: 'คลื่นวิญญาณ', en: 'Soul Nova' },
     desc: { th: 'ปล่อยคลื่นระเบิดรอบตัวเป็นระยะ', en: 'Periodically releases a ring blast' },
     evoName: { th: 'บทเพลงส่งวิญญาณ', en: 'Requiem Pulse' },
@@ -222,6 +241,8 @@ export const SKILLS: SkillDef[] = [
   },
   {
     id: 'holy_smite',
+    element: 'shock',
+    catalyst: 'swift_boots',
     name: { th: 'อสนีพิพากษา', en: 'Holy Smite' },
     desc: { th: 'ฟ้าผ่าลงใส่ศัตรูแบบสุ่มบนจอ', en: 'Lightning strikes random enemies' },
     evoName: { th: 'วันพิพากษา', en: 'Judgement' },

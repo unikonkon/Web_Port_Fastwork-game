@@ -26,3 +26,6 @@ export interface Stats {
 }
 
 export type StatKey = keyof Stats;
+
+/** ธาตุของสกิล — แต่ละธาตุติดสถานะต่างกัน และทำปฏิกิริยากันได้ (data/elements.ts) */
+export type Element = 'fire' | 'frost' | 'shock' | 'poison';

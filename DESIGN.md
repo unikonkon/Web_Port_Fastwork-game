@@ -406,11 +406,12 @@ The same triangle is reused as a mask or background for the inline "becomes" arr
 - **Entrance:** a modal window or card opens with a 0.16s four-step vertical unfold from its centre line (`pop`), played only when the screen changes, never on a re-render of the same screen.
 
 ### List window (vertical menu)
-A window whose rows are the choices: main menu and tier select.
+A window whose rows are the choices: main menu, tier select and run modifiers. On short screens (≤520px tall) the four-row main menu becomes two columns so the whole screen still fits without scrolling.
 - **Row:** transparent, left-aligned, 44px minimum, 40px left padding to leave room for the pointer.
 - **Hover / Focus:** navy fill plus pointer; no outline.
 - **Disabled:** window-highlight text, no fill, no pointer. Information the player needs on a locked row (the unlock condition) stays at pale so it remains readable.
-- **Tier row:** four columns (40px number cell, theme name, HP/DMG multipliers in pale, reward in clay), 52px tall; cleared tiers show a 16px check icon.
+- **Tier row:** four columns (40px number cell, theme name, HP/DMG multipliers plus the stage boss in pale, reward in clay; `40px 1fr 1.3fr 1.1fr`), 52px tall; cleared tiers show a 16px check icon.
+- **Check row (run modifiers):** the same four-column row used as a switch (`role="switch"`, `aria-checked`): the number cell becomes a recessed box that holds the check icon when on, then name, effect in pale, bonus in clay. A row with no bonus (`.span`) lets the effect text run to the end. A solid deep strip under the list carries the one-line explanation; it is hidden on short screens, where the seven rows fill the screen.
 
 ### Command strip (horizontal choices)
 The closing row of a modal window and the hero confirm bar: pause (resume / settings / quit), result (next tier / retry / menu), settings (back), hero (select).
@@ -419,6 +420,7 @@ The closing row of a modal window and the hero confirm bar: pause (resume / sett
 - **Hover / Focus:** slate-window fill plus pointer.
 - **Destructive:** red-text label, same shape (quit run).
 - **Short screens:** in a modal window the strip is sticky at the bottom edge and takes the window colour.
+- **As tabs (`.cmd.tabs`):** the same strip at the top of a window switches its content (records: stats / quests / bestiary). The current tab is marked `.on`: teal text on the window colour, with `aria-pressed`; the pointer still shows focus only.
 
 ### Cards (level-up and Soul Core)
 One to three choice cards in a row; the most time-critical component.
@@ -430,6 +432,23 @@ One to three choice cards in a row; the most time-critical component.
 - **Evolved (Soul Core):** gold border.
 - **Banish mode:** eligible cards get a red border and a single 0.4s shake; ineligible cards are disabled at 50% opacity.
 - **Pips:** owned levels in window-highlight, the level this card grants in teal, empty in navy; the evolution slot is separated by 4px, maroon when empty and gold when filled.
+
+### Action buttons (in-run)
+Two raised squares at the bottom right of a run: hero ability, then dash (`#acts` in `UI.ts`).
+- **Shape:** 56px (68px on touch), 3px plum border, raised bevel, a 32px icon; 10px apart, 16px from the edges or the safe-area inset.
+- **Cooldown:** a night veil at 80% opacity covers the icon from the top and shrinks to nothing (`--cd` from 1 to 0, updated every 80ms).
+- **Ready:** the border turns teal. Pressing reverses the bevel.
+- **Keycap:** the keyboard shortcut (E, Space) in a small plum box hanging off the bottom-right corner; not rendered on touch devices.
+- **Focus:** they are `tabindex="-1"` and act on `pointerdown`, so keyboard focus never leaves the game; the keys are the keyboard equivalent.
+
+### Quest list and bestiary
+- **Quest row:** `40px 1fr auto` grid with a 2px navy rule between rows: a 40px recessed cell (check icon when done, the reward's icon at 55% opacity when not), name (600) over the condition (13px pale), and on the right the progress in tabular bold (teal when done) over the reward (13px clay). Below 640px wide the right block drops under the text.
+- **Bestiary cell:** an auto-fill grid (250px minimum) of recessed navy cells: a 56px moss cell with the 48px sprite, then name (600), kill count (13px clay, tabular) and a one-line tip (13px pale). An enemy never killed shows its sprite as a black silhouette at 60% opacity, "???" and "not met yet".
+
+### Element and pairing notes
+Small text lines that explain build links; they add no new surface.
+- **On a card:** a 13px line under the effect lines with a 16px element icon: the element and its status, or how many sources of that element the build has. It turns teal and weight 600 when taking the card would reach resonance. Pairing lines (recipe partner, awakening item) use the same 13px pale note style.
+- **On pause:** each owned skill shows its element icon after the level, and a row under the list gives sources / needed per element (teal once resonant). Element icons that stand alone carry the element name as `alt` and `title`.
 
 ### Recessed cell and inset table
 - **Icon cell:** a navy recessed square that frames every large icon and the hero portrait (38, 40, 52, 60, 112px).
@@ -467,12 +486,12 @@ The only input is the volume slider.
 - **Setting row:** label left, control right, 8px vertical padding, 2px navy rule below.
 
 ### Toasts
-Transient run messages, stacked top centre (110px from the top, at most four, about 2.4s each). A small raised window: 5px × 16px padding, 15px weight 600, single line. Variants change one thing: gold text (mini-boss warning), teal text (item gained, skill awakened), maroon fill (boss or warden arriving). They step in from 8px below and step out upward.
+Transient run messages, stacked top centre (110px from the top, at most four, about 2.4s each). A small raised window: 5px × 16px padding, 15px weight 600, single line. Variants change one thing: gold text (mini-boss warning), teal text (item gained, skill awakened), maroon fill (boss or warden arriving). They step in from 8px below and step out upward. Pending toasts are cleared when the result window opens so nothing covers its headline.
 
 ### Tags and chips
 - **Flag / badge:** plum on clay, 12px weight 800, 1px × 8px padding, no bevel.
 - **Tagline strip:** bone ink on a solid plum strip under the logo.
-- **Context chip:** a small raised window with a 32px sprite and a name, used in the tier screen header.
+- **Context chip:** a small raised window with a 32px sprite and a name, used in the tier screen header. The text-only variant (`.pad`, clay text) shows the total modifier bonus.
 
 ### Icons
 All icons are 16×16 pixel art in `src/data/icons.ts`: either a 16-row character grid coloured through the 20-entry palette table, a palette swap of an existing grid, or a frame taken straight from the Kenney sheet. `src/core/icons.ts` rasterises each once at boot into a Phaser texture (for the HUD) and a data URL (for HTML). In HTML an icon is an `<img>` with empty alt text at 32px by default, 16px inline (`s`), 48px in a card. To add one, add an entry keyed by the skill or item id; unknown ids fall back to a placeholder.
@@ -484,6 +503,8 @@ Drawn by `src/scenes/HudScene.ts` in canvas pixels, multiplied by a scale `u` th
 - **Slots:** two rows at top left, skills then items, 38px squares (3px edge + 32px icon at 2×) with 4px gaps. Filled slots are navy with a night top-left shade; empty slots are fainter. Edge is plum by default, gold for an evolved skill, purple-highlight for a combined item. Five 4px-tall pips under each skill: pale for owned levels, all gold when evolved.
 - **HP bar:** bottom left, 240×18px, red with red-highlight strip, tick every 24px, value text beside it. At 35% HP or below it blinks red-highlight every 160ms unless reduced motion is requested.
 - **Boss bar:** top centre under the name, up to 520px wide but never overlapping the slots, 10px tall; purple for the final boss, red for mini-bosses.
+- **Event line:** 17px gold text under the timer (under the boss bar when one is shown) naming the running event and its progress or seconds left; empty when no event is active.
+- **Telegraphs** (`src/systems/Hazards.ts`, drawn in the world under the sprites): every heavy enemy attack is announced first. A circle is a 2px outline at 85% with a 10% fill, and a 24% inner disc that grows to the full radius as the delay runs out; a charge lane is a 16% band with a 32% core that widens during the wind-up. Red means it will hurt, orange is an enemy's death blast, gold is an altar ring (not harmful). Off-screen objectives get a gold arrow with a plum edge at the screen border.
 - **Under-player HP bar** (`src/scenes/GameScene.ts`): 30px wide, 3px of red on night inside a 2px plum frame, 17px below the hero's centre, same low-HP blink. It duplicates the HUD bar because a thumb can cover the corner on a phone.
 
 Bars share one construction: plum frame, night trough, fill, a lighter strip across the top quarter, 2px plum ticks.
@@ -531,6 +552,9 @@ These are true of the build and are recorded so nobody mistakes them for rules t
 - **Pointer at non-integer sizes.** The 7×7 pointer is 14px (2×) on rows but 12px on the back button and 9px as the inline arrow.
 - **Mouse-only rows.** Level-table rows are clickable `<tr>` elements with no focus; the same action is available on the level tabs, which are buttons.
 - **Off-palette values.** The danger button's hover (#8f4a43), Phaser's canvas clear colour (#0b0d10) and several colours inside the skill preview canvas (`src/ui/SkillPreview.ts`) are not palette tokens.
+- **Action buttons are not in the tab order.** They are reachable by pointer and by their keys only; a switch-access user has no way to trigger them.
+- **Event line and toasts can overlap on a phone** when a boss bar, an event and two toasts are on screen at once (the toasts cover the line for about 2.4s).
+- **Enemy status tints** (burn, chill, shock, poison, stun) and the cooldown veil's 80%-opacity night are canvas or overlay values, not palette tokens.
 - **Unused CSS.** The full-size bevelled button, the standalone primary button, a vertical button stack and a wrapping button row are defined in the stylesheet but appear in no template.
 - **Smallest text is 11px** (a superscript in the level table), with 12px used for notes and tab subtitles.
 - **The pause button's accessible name** is the hard-coded English word "pause" in both languages.

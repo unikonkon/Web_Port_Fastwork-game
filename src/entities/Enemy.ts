@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
-import type { EnemyDef } from '../data/enemies';
+import { AFFIXES, type Affix, type EnemyDef } from '../data/enemies';
 
 let nextId = 1;
 
@@ -30,6 +30,30 @@ export class Enemy {
   slow = 0;
   slowT = 0;
   attackT = 0;
+  /** คุณสมบัติสุ่มของอีลิต */
+  affix: Affix | null = null;
+  // ── สถานะธาตุ
+  burnT = 0;
+  burnDps = 0;
+  chillT = 0;
+  shockT = 0;
+  poison = 0;
+  poisonT = 0;
+  poisonDps = 0;
+  /** หยุดนิ่ง (ตรึงแข็ง / ท่าไม้ตาย) */
+  stunT = 0;
+  /** เวลาที่เกิดปฏิกิริยาธาตุได้อีกครั้ง */
+  reactAt = 0;
+  dotAcc = 0;
+  // ── พฤติกรรมพิเศษ: 0 = ปกติ, 1 = ตั้งท่า, 2 = พุ่ง, 3 = พัก
+  state = 0;
+  stateT = 0;
+  dirX = 0;
+  dirY = 0;
+  aiT = 0;
+  /** บอส: เฟสปัจจุบัน และลำดับท่าถัดไป */
+  phaseIdx = 0;
+  atkIdx = 0;
   /** อายุ (วินาที) -1 = ไม่จำกัด */
   life = -1;
   phase = 0;
@@ -42,7 +66,7 @@ export class Enemy {
     this.sprite = scene.add.image(0, 0, 'dot').setVisible(false).setActive(false).setDepth(DEPTH.enemy);
   }
 
-  spawn(def: EnemyDef, x: number, y: number, hp: number, damage: number, speed: number, elite: boolean, tint: number): void {
+  spawn(def: EnemyDef, x: number, y: number, hp: number, damage: number, speed: number, elite: boolean, tint: number, affix: Affix | null = null): void {
     this.id = nextId++;
     this.def = def;
     this.alive = true;
@@ -58,10 +82,16 @@ export class Enemy {
     this.hex = this.hexT = 0;
     this.marked = false;
     this.slow = this.slowT = 0;
-    this.attackT = def.burst ? def.burst.every : 0;
+    this.attackT = def.phases ? def.phases[0].every : 0;
+    this.affix = affix;
+    this.burnT = this.burnDps = this.chillT = this.shockT = this.poison = this.poisonT = this.poisonDps = this.stunT = 0;
+    this.reactAt = this.dotAcc = 0;
+    this.state = this.stateT = this.dirX = this.dirY = 0;
+    this.aiT = def.shot ? def.shot.every * (0.4 + Math.random() * 0.6) : def.summon ? def.summon.every * 0.6 : 0.5 + Math.random();
+    this.phaseIdx = this.atkIdx = 0;
     this.life = -1;
     this.phase = Math.random() * Math.PI * 2;
-    this.baseTint = elite ? 0xffd36b : tint;
+    this.baseTint = affix ? AFFIXES[affix].tint : elite ? 0xffd36b : (def.tint ?? tint);
     this.tintKey = -1;
     this.hitCd.clear();
     this.sprite

@@ -1,27 +1,71 @@
+import { curseBonus } from '../data/curses';
 import { getTier, TIERS } from '../data/difficulty';
 import { HEROES, type HeroDef } from '../data/heroes';
+import type { ItemDef } from '../data/items';
+import { QUEST_MAP, QUESTS, type QuestDef, type QuestView, type SaveStats } from '../data/quests';
 import type { L } from './types';
+
+export type RunMode = 'normal' | 'endless' | 'daily';
 
 /** ข้อมูลความคืบหน้าที่เก็บข้ามรอบ (localStorage) */
 export interface SaveData {
   highestCleared: number;
   titles: number[]; // tier ที่ได้ฉายา
-  equippedTitle: number | null;
+  /** เลข = ฉายาจากระดับ, ข้อความ = ฉายาจากภารกิจ (id ภารกิจ) */
+  equippedTitle: number | string | null;
   skinUnlocked: boolean;
   useSkin: boolean;
   runs: number;
   totalKills: number;
+  /** id ภารกิจที่สำเร็จแล้ว */
+  quests: string[];
+  /** id ศัตรู → จำนวนที่กำจัด (ผู้คุมวิญญาณ = จำนวนครั้งที่พบ) */
+  bestiary: Record<string, number>;
+  /** id ฮีโร่ → แต้มความชำนาญ */
+  mastery: Record<string, number>;
+  stats: SaveStats;
+  daily: { date: string; best: number; tries: number };
+  /** ตัวปรับรอบที่เลือกไว้ล่าสุด */
+  mods: { endless: boolean; curses: string[] };
 }
 
 const KEY = 'gravenight_save_v1';
-const DEFAULTS: SaveData = { highestCleared: 0, titles: [], equippedTitle: null, skinUnlocked: false, useSkin: false, runs: 0, totalKills: 0 };
+const STATS0: SaveStats = { dashes: 0, ults: 0, reactions: 0, altars: 0, mimics: 0, bestEvos: 0, bestCurseWin: 0, endlessBest: 0, dailyDays: 0 };
+const DEFAULTS: SaveData = {
+  highestCleared: 0,
+  titles: [],
+  equippedTitle: null,
+  skinUnlocked: false,
+  useSkin: false,
+  runs: 0,
+  totalKills: 0,
+  quests: [],
+  bestiary: {},
+  mastery: {},
+  stats: { ...STATS0 },
+  daily: { date: '', best: 0, tries: 0 },
+  mods: { endless: false, curses: [] },
+};
 
 function load(): SaveData {
+  let raw: Partial<SaveData> = {};
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SaveData>) };
+    raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SaveData>;
   } catch {
-    return { ...DEFAULTS };
+    /* ใช้ค่าเริ่มต้น */
   }
+  // เซฟรุ่นเก่าไม่มีฟิลด์ใหม่ — เติมค่าเริ่มต้นให้ครบทุกชั้น
+  return {
+    ...DEFAULTS,
+    ...raw,
+    titles: [...(raw.titles ?? [])],
+    quests: [...(raw.quests ?? [])],
+    bestiary: { ...(raw.bestiary ?? {}) },
+    mastery: { ...(raw.mastery ?? {}) },
+    stats: { ...STATS0, ...(raw.stats ?? {}) },
+    daily: { ...DEFAULTS.daily, ...(raw.daily ?? {}) },
+    mods: { endless: !!raw.mods?.endless, curses: [...(raw.mods?.curses ?? [])] },
+  };
 }
 
 export const save: SaveData = load();
@@ -42,40 +86,172 @@ export function isTierUnlocked(tier: number): boolean {
   return tier <= Math.min(TIERS.length, save.highestCleared + 1);
 }
 
-export function titleOf(tier: number): L | undefined {
-  return getTier(tier).reward?.title;
+/** โหมดไม่สิ้นสุดและคำสาป เปิดให้ใช้หลังผ่านระดับ 1 */
+export function modsUnlocked(): boolean {
+  return save.highestCleared >= 1;
 }
 
-export interface RunRewards {
+export function isItemUnlocked(it: ItemDef): boolean {
+  return !it.quest || save.quests.includes(it.quest);
+}
+
+export function titleOf(id: number | string): L | undefined {
+  return typeof id === 'number' ? getTier(id).reward?.title : QUEST_MAP[id]?.title;
+}
+
+/** ฉายาทั้งหมดที่มี (จากระดับ + จากภารกิจ) */
+export function ownedTitles(): (number | string)[] {
+  return [...save.titles, ...save.quests.filter((id) => QUEST_MAP[id]?.title)];
+}
+
+// ───────────────────────── ความชำนาญ ─────────────────────────
+export const MASTERY_STEPS = [0, 120, 320, 700, 1400];
+
+export function masteryLevel(xp: number): number {
+  let lv = 1;
+  for (let i = 1; i < MASTERY_STEPS.length; i++) if (xp >= MASTERY_STEPS[i]) lv = i + 1;
+  return lv;
+}
+
+/** ความคืบหน้าในระดับปัจจุบัน: [แต้มที่มีในระดับนี้, แต้มที่ต้องใช้] (ระดับสูงสุดคืน [1, 1]) */
+export function masteryProgress(xp: number): [number, number] {
+  const lv = masteryLevel(xp);
+  if (lv >= MASTERY_STEPS.length) return [1, 1];
+  return [xp - MASTERY_STEPS[lv - 1], MASTERY_STEPS[lv] - MASTERY_STEPS[lv - 1]];
+}
+
+// ───────────────────────── ภารกิจ ─────────────────────────
+export function questView(): QuestView {
+  return {
+    totalKills: save.totalKills,
+    stats: save.stats,
+    bestiary: save.bestiary,
+    masteryTop: Math.max(1, ...Object.values(save.mastery).map(masteryLevel)),
+  };
+}
+
+export function questProgress(q: QuestDef): number {
+  return save.quests.includes(q.id) ? q.goal : Math.min(q.goal, q.value(questView()));
+}
+
+// ───────────────────────── บันทึกผลรอบ ─────────────────────────
+export interface TierRewards {
   newTier?: number;
   heroes: HeroDef[];
   titles: L[];
   skin: boolean;
 }
 
-/** บันทึกผลรอบ แล้วคืนรายการรางวัลที่เพิ่งปลดล็อก */
-export function recordRun(tier: number, victory: boolean, kills: number): RunRewards {
-  save.runs += 1;
-  save.totalKills += kills;
-  const rewards: RunRewards = { heroes: [], titles: [], skin: false };
+export interface RunRewards extends TierRewards {
+  quests: QuestDef[];
+  masteryGain: number;
+  /** ระดับความชำนาญใหม่ (ถ้าเพิ่งขึ้น) */
+  masteryUp?: number;
+  /** ด่านประจำวัน: คะแนนรอบนี้ / ทำลายสถิติของวันหรือไม่ */
+  score?: number;
+  dailyBest?: boolean;
+  /** โหมดไม่สิ้นสุด: ทำลายสถิติเวลาหรือไม่ */
+  endlessBest?: boolean;
+}
 
-  if (victory && tier > save.highestCleared) {
+export interface RunSummary {
+  heroId: string;
+  tier: number;
+  mode: RunMode;
+  curses: string[];
+  /** ล้มบอสใหญ่ได้ */
+  victory: boolean;
+  time: number;
+  kills: number;
+  level: number;
+  killsBy: Record<string, number>;
+  dashes: number;
+  ults: number;
+  reactions: number;
+  altars: number;
+  mimics: number;
+  evos: number;
+  /** ด่านประจำวัน: วันที่ของด่าน */
+  dailyDate?: string;
+  /** รางวัลผ่านระดับที่บันทึกไปแล้วตอนล้มบอส (โหมดไม่สิ้นสุด) */
+  cleared?: TierRewards;
+}
+
+/** บันทึกการผ่านระดับ แล้วคืนรางวัลที่เพิ่งปลดล็อก (เรียกซ้ำได้ ครั้งหลังจะไม่ได้อะไรเพิ่ม) */
+export function clearTier(tier: number): TierRewards {
+  const rewards: TierRewards = { heroes: [], titles: [], skin: false };
+  if (tier > save.highestCleared && tier <= save.highestCleared + 1) {
     const before = save.highestCleared;
     save.highestCleared = tier;
     if (tier < TIERS.length) rewards.newTier = tier + 1;
     rewards.heroes = HEROES.filter((h) => h.unlockTier > before && h.unlockTier <= tier);
-    for (let n = before + 1; n <= tier; n++) {
-      const r = getTier(n).reward;
-      if (r?.title && !save.titles.includes(n)) {
-        save.titles.push(n);
-        rewards.titles.push(r.title);
-        save.equippedTitle = n;
-      }
-      if (r?.skin && !save.skinUnlocked) {
-        save.skinUnlocked = true;
-        rewards.skin = true;
-      }
+    const r = getTier(tier).reward;
+    if (r?.title && !save.titles.includes(tier)) {
+      save.titles.push(tier);
+      rewards.titles.push(r.title);
+      save.equippedTitle = tier;
     }
+    if (r?.skin && !save.skinUnlocked) {
+      save.skinUnlocked = true;
+      rewards.skin = true;
+    }
+  }
+  persist();
+  return rewards;
+}
+
+export function dailyScore(s: Pick<RunSummary, 'kills' | 'time' | 'level' | 'victory' | 'curses'>): number {
+  const base = s.kills + Math.floor(s.time) * 2 + s.level * 25 + (s.victory ? 1500 : 0);
+  return Math.round(base * (1 + curseBonus(s.curses)));
+}
+
+/** บันทึกผลรอบ แล้วคืนรายการรางวัลที่เพิ่งปลดล็อก */
+export function recordRun(s: RunSummary): RunRewards {
+  save.runs += 1;
+  save.totalKills += s.kills;
+  // ด่านประจำวันใช้ฮีโร่/ระดับที่กำหนดให้ จึงไม่นับเป็นการผ่านระดับ
+  const tierRw = s.cleared ?? (s.victory && s.mode !== 'daily' ? clearTier(s.tier) : { heroes: [], titles: [], skin: false });
+  const rewards: RunRewards = { ...tierRw, quests: [], masteryGain: 0 };
+
+  for (const [id, n] of Object.entries(s.killsBy)) save.bestiary[id] = (save.bestiary[id] ?? 0) + n;
+  const st = save.stats;
+  st.dashes += s.dashes;
+  st.ults += s.ults;
+  st.reactions += s.reactions;
+  st.altars += s.altars;
+  st.mimics += s.mimics;
+  st.bestEvos = Math.max(st.bestEvos, s.evos);
+  if (s.victory) st.bestCurseWin = Math.max(st.bestCurseWin, s.curses.length);
+  if (s.mode === 'endless' && s.time > st.endlessBest) {
+    st.endlessBest = s.time;
+    rewards.endlessBest = true;
+  }
+  if (s.mode === 'daily' && s.dailyDate) {
+    const score = dailyScore(s);
+    rewards.score = score;
+    if (save.daily.date !== s.dailyDate) {
+      save.daily = { date: s.dailyDate, best: 0, tries: 0 };
+      st.dailyDays += 1;
+    }
+    save.daily.tries += 1;
+    if (score > save.daily.best) {
+      save.daily.best = score;
+      rewards.dailyBest = true;
+    }
+  }
+
+  // ความชำนาญ: เวลา + จำนวนกำจัด + ชนะ คูณด้วยระดับความยากและคำสาป
+  const before = save.mastery[s.heroId] ?? 0;
+  const gain = Math.round((s.time / 6 + s.kills / 20 + (s.victory ? 100 : 0)) * (1 + 0.25 * (s.tier - 1)) * (1 + curseBonus(s.curses)));
+  save.mastery[s.heroId] = before + gain;
+  rewards.masteryGain = gain;
+  if (masteryLevel(before + gain) > masteryLevel(before)) rewards.masteryUp = masteryLevel(before + gain);
+
+  const view = questView();
+  for (const q of QUESTS) {
+    if (save.quests.includes(q.id) || q.value(view) < q.goal) continue;
+    save.quests.push(q.id);
+    rewards.quests.push(q);
   }
   persist();
   return rewards;

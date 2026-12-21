@@ -425,6 +425,137 @@ export const FALLBACK_ICON = [
   '...oooooooooo...',
 ];
 
+const BOMB = [
+  '................',
+  '.........oo.y...',
+  '........ob.oYo..',
+  '.......ob...o...',
+  '.....oooooo.....',
+  '....onnnnnno....',
+  '...onndnnnnno...',
+  '..onndlnnnnnno..',
+  '..onndnnnnnnno..',
+  '..onnnnnnnnnno..',
+  '..onnnnnnnnnno..',
+  '...onnnnnnnno...',
+  '....onnnnnno....',
+  '.....oooooo.....',
+];
+
+const SHIELD = [
+  '................',
+  '..oooooooooooo..',
+  '..ollllwwlllgo..',
+  '..ollllwwlllgo..',
+  '..olwwwwwwwwgo..',
+  '..olwwwwwwwwgo..',
+  '..ollllwwlllgo..',
+  '..ollllwwlllgo..',
+  '...olllwwllgo...',
+  '...ollllwlggo...',
+  '....ollllggo....',
+  '.....ollggo.....',
+  '......oggo......',
+  '.......oo.......',
+];
+
+const FEATHER = [
+  '................',
+  '...........ooo..',
+  '.........ooTTo..',
+  '........otTTto..',
+  '.......otTTtGo..',
+  '......otTTtGo...',
+  '.....otTTtGo....',
+  '....otTTtGo.....',
+  '....otTtGo......',
+  '...ootGGo.......',
+  '...oooGo........',
+  '..oo.oo.........',
+  '..o.............',
+];
+
+const BELL = [
+  '................',
+  '.......oo.......',
+  '......oyyo......',
+  '.....oyYYyo.....',
+  '....oyYYyyyo....',
+  '....oyYyyyyo....',
+  '....oyYyyyyo....',
+  '...oyYyyyyyyo...',
+  '...oyYyyyyyyo...',
+  '..oyyyyyyyyyyo..',
+  '..oooooooooooo..',
+  '......okko......',
+  '.......oo.......',
+];
+
+const FLAME = [
+  '................',
+  '.......oo.......',
+  '......oro.......',
+  '......orro.o....',
+  '.....orrro.oo...',
+  '....orryrroro...',
+  '....oryyrrrro...',
+  '...orryYyrrro...',
+  '...oryYYyyrro...',
+  '...oryYYYyrro...',
+  '...orryYYyrro...',
+  '....orryyrro....',
+  '.....oorroo.....',
+  '.......oo.......',
+];
+
+const SNOW = [
+  '................',
+  '.......oo.......',
+  '....o.occo.o....',
+  '...oco.cc.oco...',
+  '....occcccco....',
+  '..oo.occco.oo...',
+  '.occccwwwwcccco.',
+  '.occccwwwwcccco.',
+  '..oo.occco.oo...',
+  '....occcccco....',
+  '...oco.cc.oco...',
+  '....o.occo.o....',
+  '.......oo.......',
+];
+
+const DROP = [
+  '................',
+  '.......oo.......',
+  '.......oGo......',
+  '......oGGo......',
+  '......oGtGo.....',
+  '.....oGttGo.....',
+  '....oGtttGGo....',
+  '....oGtTttGo....',
+  '...oGtTTtttGo...',
+  '...oGtTtttGGo...',
+  '...oGGtttGGGo...',
+  '....oGGGGGGo....',
+  '.....oooooo.....',
+];
+
+const DASH = [
+  '................',
+  '................',
+  '.........oo.....',
+  '.........oTo....',
+  '..ooo.oooTTo....',
+  '..otooTTTTTTo...',
+  '..ooooTTTTTTTo..',
+  '.....oTTTTTTTo..',
+  '..ooooTTTTTTo...',
+  '..otooTTTTTo....',
+  '..ooo.oooTTo....',
+  '.........oTo....',
+  '.........oo.....',
+];
+
 export const ICONS: Record<string, IconDef> = {
   // ── สกิล
   arcane_bolt: { px: STAR },
@@ -448,12 +579,21 @@ export const ICONS: Record<string, IconDef> = {
   ward_stone: { frame: 101 },
   grave_moss: { px: MOSS },
   old_tome: { px: TOME },
+  venom_vial: { frame: 126 },
+  blood_vial: { frame: 127 },
+  bone_ward: { px: SHIELD },
+  corpse_fuse: { px: BOMB },
+  shade_feather: { px: FEATHER },
+  echo_bell: { px: BELL },
   // ── ไอเทมผสม
   reapers_edge: { frame: 118 },
   astral_prism: { px: PRISM },
   barrow_heart: { px: HEART, swap: { r: 'v', p: 'm' } },
   wanderer_cloak: { px: CLOAK },
   bulwark_sigil: { frame: 102 },
+  plague_censer: { frame: 113 },
+  ghoul_mantle: { px: CLOAK, swap: { G: 'v', t: 'm', T: 'm', y: 'l' } },
+  phantom_chime: { px: BELL, swap: { y: 'c', Y: 'w', k: 'u' } },
   // ── ตัวเลือกพิเศษตอนเลเวลอัป
   heal: { frame: 115 },
   might: { px: MOON },
@@ -469,4 +609,14 @@ export const ICONS: Record<string, IconDef> = {
   evo: { px: STAR, swap: { c: 'y', w: 'Y' } },
   phys: { frame: 104 },
   magic: { px: STAR, swap: { c: 'm' } },
+  // ── ปุ่มกดของผู้เล่น
+  dash: { px: DASH },
+  ult_starfall: { px: STAR, swap: { c: 'r', w: 'Y' } },
+  ult_hexsnare: { px: SNOW, swap: { c: 'm' } },
+  ult_shadowform: { px: EYE, swap: { u: 'G', c: 'T' } },
+  // ── ธาตุ
+  fire: { px: FLAME },
+  frost: { px: SNOW },
+  shock: { px: BOLT },
+  poison: { px: DROP },
 };

@@ -72,6 +72,7 @@ export class HudScene extends Phaser.Scene {
   private coreIcon!: Phaser.GameObjects.Image;
   private hpText!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
+  private eventText!: Phaser.GameObjects.Text;
   private debug?: Phaser.GameObjects.Text;
   private slotIcons: Phaser.GameObjects.Image[] = [];
   private sig = '';
@@ -98,10 +99,11 @@ export class HudScene extends Phaser.Scene {
     this.coreIcon = this.add.image(0, 0, iconKey('core')).setVisible(false);
     this.hpText = txt().setOrigin(0, 0.5);
     this.bossText = txt('#ff706d').setOrigin(0.5, 0);
+    this.eventText = txt('#feae34').setOrigin(0.5, 0);
     if (import.meta.env.DEV) {
       this.debug = this.add
-        .text(GAME_W - 12, GAME_H - 10, '', { fontFamily: FONT, fontSize: '12px', color: '#8b9bb4', stroke: OUT, strokeThickness: 4 })
-        .setOrigin(1, 1);
+        .text(GAME_W / 2, GAME_H - 10, '', { fontFamily: FONT, fontSize: '12px', color: '#8b9bb4', stroke: OUT, strokeThickness: 4 })
+        .setOrigin(0.5, 1); // มุมขวาล่างเป็นที่ของปุ่มพุ่งหลบ/ท่าไม้ตาย (HTML)
     }
 
     this.layout();
@@ -121,6 +123,7 @@ export class HudScene extends Phaser.Scene {
     size(this.timer, 32).setPosition(GAME_W / 2, m.xpH + r(4));
     size(this.levelText, 20).setPosition(GAME_W - r(12), m.xpH + r(4));
     size(this.bossText, 18).setPosition(GAME_W / 2, m.xpH + r(48));
+    size(this.eventText, 17).setX(GAME_W / 2);
 
     // ปุ่มหยุดเกมเป็น HTML ที่มุมขวาบนของหน้าจอ: เว้นที่ให้เฉพาะเมื่อมันทับ canvas จริง (บนมือถือมันอยู่ในแถบดำข้างจอ)
     const pauseLeft = window.innerWidth - 56;
@@ -168,7 +171,7 @@ export class HudScene extends Phaser.Scene {
     const tt = Math.floor(run.time);
     const mm = String(Math.floor(tt / 60)).padStart(2, '0');
     const ss = String(tt % 60).padStart(2, '0');
-    this.timer.setText(`${mm}:${ss}`).setColor(run.time >= RUN_DURATION ? '#ff706d' : INK);
+    this.timer.setText(`${mm}:${ss}`).setColor(run.time >= RUN_DURATION && !g.cleared ? '#ff706d' : INK);
     this.killText.setText(String(run.kills));
     this.killIcon.setX(this.killText.x - this.killText.width - r(12));
     this.coreText.setText(run.cores > 0 ? `${t('coreTitle')} ×${run.cores}` : '');
@@ -196,6 +199,11 @@ export class HudScene extends Phaser.Scene {
       this.bar(GAME_W / 2 - m.bossW / 2, y, m.bossW, r(10), boss.hp / boss.maxHp, big ? C.purple : C.red, big ? C.purpleHi : C.redHi, r(26));
       this.bossText.setText(t(boss.def.name));
     } else this.bossText.setText('');
+
+    // เหตุการณ์กลางรอบ (จันทร์เลือด / แท่นบูชา / หีบเดินได้): ใต้นาฬิกา หรือใต้แถบบอสถ้ากำลังสู้บอส
+    const label = g.director?.label ?? '';
+    this.eventText.setText(label);
+    if (label) this.eventText.setY(this.bossText.y + (boss && boss.alive ? r(48) : 0));
 
     if (this.debug) this.debug.setText(`FPS ${Math.round(this.game.loop.actualFps)} · enemies ${g.enemyCount}`);
   }

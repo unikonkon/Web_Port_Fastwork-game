@@ -38,10 +38,20 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   en_skeleton: td(122, 32), // แมงมุมสุสาน
   en_ghost: td(121, 32),
   en_brute: td(109, 48), // ยักษ์ตาเดียว
+  en_spitter: td(86, 32), // สาวกเพลิงผี (ย้อมม่วงอ่อนใน enemies.ts)
+  en_charger: td(96, 32), // อัศวินคลั่ง
+  en_bloater: td(108, 48), // ซากพองพิษ (ตัวใหญ่ ย้อมส้ม)
+  en_splitter: td(124, 48), // รังหนูสุสาน
+  en_mite: td(123, 32), // หนูสุสาน
+  en_witch: td(100, 32), // แม่มดปลุกศพ
+  en_mimic: td(92, 32), // หีบเดินได้
   // มินิบอส / บอส (ขยายใหญ่)
   en_golem: td(110, 80), // ปีศาจก้ามแดง
   en_banshee: td(121, 80), // แม่นางโหยหวน
   en_sovereign: td(111, 96), // ราชันย์กลวง (ร่างคลุมผ้าตาแดง)
+  en_sexton: td(87, 96), // สัปเหร่อคลั่ง
+  en_knight: td(97, 96), // อัศวินสิ้นนาม
+  en_queen: td(122, 96), // ราชินีแมงมุม
   // en_warden ใช้ภาพที่วาดด้วยโค้ด (เคียวดำ) — ชีตนี้ไม่มียมทูต
   // กระสุน
   pr_dagger: td(103, 16, 1),
@@ -50,6 +60,7 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   // ของเก็บ
   chest: td(89, 32),
   heal: td(115, 32),
+  altar: td(74, 48), // แท่นบูชา (ทั่ง)
   // ของประดับฉาก
   deco_tomb: td(65, 32),
   deco_cross: td(64, 32),

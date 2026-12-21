@@ -18,7 +18,22 @@ export interface HeroDef {
   passive: Passive;
   /** 0 = เล่นได้ทันที, n = ต้องผ่านระดับ n ก่อน */
   unlockTier: number;
+  /** ท่าไม้ตายที่กดใช้เอง (ปุ่ม E / ปุ่มบนจอ) */
+  ability: AbilityDef;
 }
+
+export type AbilityId = 'starfall' | 'hexsnare' | 'shadowform';
+
+export interface AbilityDef {
+  id: AbilityId;
+  name: L;
+  desc: L;
+  /** วินาที */
+  cooldown: number;
+}
+
+/** พุ่งหลบ (ทุกฮีโร่): ปุ่ม Space / ปุ่มบนจอ */
+export const DASH = { cooldown: 2.4, time: 0.16, speed: 640, iframes: 0.3 };
 
 export const BASE_STATS: Stats = {
   maxHp: 100,
@@ -64,6 +79,12 @@ export const HEROES: HeroDef[] = [
     startSkill: 'arcane_bolt',
     passive: 'multishot',
     unlockTier: 0,
+    ability: {
+      id: 'starfall',
+      name: { th: 'ฝนดาวตก', en: 'Starfall' },
+      desc: { th: 'ดาวตก 12 ลูกถล่มศัตรูบนจอ ระเบิดเป็นวงและติดเผาไหม้', en: 'Twelve meteors crash onto on-screen enemies, exploding and burning' },
+      cooldown: 26,
+    },
   },
   {
     id: 'morrow',
@@ -84,6 +105,12 @@ export const HEROES: HeroDef[] = [
     startSkill: 'spirit_lance',
     passive: 'hex',
     unlockTier: 1,
+    ability: {
+      id: 'hexsnare',
+      name: { th: 'ตรึงคำสาป', en: 'Hex Snare' },
+      desc: { th: 'ศัตรูรอบตัวหยุดนิ่ง 2.2 วิ ติดคำสาปเต็มสแตกและหนาวสั่น', en: 'Nearby enemies are frozen for 2.2s, fully hexed and chilled' },
+      cooldown: 24,
+    },
   },
   {
     id: 'vex',
@@ -104,6 +131,12 @@ export const HEROES: HeroDef[] = [
     startSkill: 'daggers',
     passive: 'mark',
     unlockTier: 0,
+    ability: {
+      id: 'shadowform',
+      name: { th: 'ร่างเงา', en: 'Shadow Form' },
+      desc: { th: '2.5 วิ: ไม่รับดาเมจ เร็ว +50% และติดตราศัตรูรอบตัวทั้งหมด', en: '2.5s: take no damage, +50% speed, and mark every nearby enemy' },
+      cooldown: 22,
+    },
   },
 ];
 

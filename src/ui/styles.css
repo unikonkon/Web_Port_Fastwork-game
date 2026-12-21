@@ -1129,7 +1129,7 @@ h2 .ic {
 }
 .list > .tier {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.1fr);
   align-items: center;
   gap: 2px 14px;
   min-height: 52px;
@@ -1156,6 +1156,10 @@ h2 .ic {
 .tier-reward {
   color: var(--sand);
 }
+/* แถวที่ไม่มีคอลัมน์ท้าย: คำอธิบายกินพื้นที่ที่เหลือ */
+.tier.span .tier-mult {
+  grid-column: 3 / -1;
+}
 .list > .tier[disabled] {
   cursor: default;
   background: none;
@@ -1179,6 +1183,7 @@ h2 .ic {
     grid-row: 1 / 4;
   }
   .tier-mult,
+  .tier.span .tier-mult,
   .tier-reward {
     grid-column: 2;
   }
@@ -1400,6 +1405,228 @@ ul.titles li {
   animation: nudge 0.7s steps(1) infinite;
 }
 
+/* ───────── ปุ่มกดของผู้เล่น: พุ่งหลบ / ท่าไม้ตาย (มุมขวาล่างระหว่างเล่น) ───────── */
+#acts {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+}
+#acts[hidden] {
+  display: none;
+}
+.act {
+  --cd: 0;
+  position: relative;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--win);
+  border: 3px solid var(--out);
+  box-shadow:
+    inset 3px 3px 0 var(--win-hi),
+    inset -3px -3px 0 var(--navy);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.act.ready {
+  border-color: var(--teal);
+}
+.act:active {
+  box-shadow:
+    inset 3px 3px 0 var(--navy),
+    inset -3px -3px 0 var(--win-hi);
+}
+.act .ic {
+  width: 32px;
+  height: 32px;
+}
+/* ม่านคูลดาวน์: คลุมไอคอนจากด้านบน แล้วหดลงจนหมดเมื่อพร้อมใช้ */
+.act .cd {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 3px;
+  height: calc((100% - 6px) * var(--cd));
+  background: #181425cc;
+  pointer-events: none;
+}
+.act kbd {
+  position: absolute;
+  right: -3px;
+  bottom: -9px;
+  padding: 0 5px;
+  font: 600 11px/16px Kanit, sans-serif;
+  color: var(--ink);
+  background: var(--out);
+}
+
+/* ───────── แถบหัว: กลุ่มด้านขวา / แท็บในหน้าต่าง ───────── */
+.bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.chip.pad {
+  padding: 6px 12px;
+  color: var(--sand);
+}
+.cmd.tabs {
+  margin-bottom: 12px;
+}
+.cmd > .on {
+  color: var(--teal);
+  background: var(--win);
+}
+.center-text {
+  text-align: center;
+  margin: 0;
+}
+.field > .hint {
+  width: min(820px, 100%);
+  margin: 0 auto;
+  padding: 6px 12px;
+  background: var(--deep);
+  color: var(--ink);
+}
+
+/* ───────── ภารกิจ ───────── */
+.quests,
+.beasts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.quest {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 2px solid var(--navy);
+}
+.quest:last-child {
+  border-bottom: 0;
+}
+.quest .cell {
+  width: 40px;
+  height: 40px;
+}
+.quest:not(.done) .cell .ic {
+  opacity: 0.55;
+}
+.q-main,
+.q-side {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.q-side {
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.quest b {
+  font-weight: 600;
+}
+.quest small {
+  font-size: 13px;
+  color: var(--pale);
+}
+.q-side small {
+  color: var(--sand);
+}
+.quest.done .q-side b {
+  color: var(--teal);
+}
+
+/* ───────── สมุดศัตรู ───────── */
+.beasts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 8px;
+}
+.beast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  background: var(--navy);
+  box-shadow:
+    inset 2px 2px 0 var(--out),
+    inset -2px -2px 0 var(--slate);
+}
+.beast .cell {
+  width: 56px;
+  height: 56px;
+  background: var(--moss-a);
+}
+.beast img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.beast > span:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  min-width: 0;
+}
+.beast b {
+  font-weight: 600;
+}
+.beast small {
+  font-size: 13px;
+  color: var(--pale);
+}
+.beast small.acc {
+  color: var(--sand);
+  font-variant-numeric: tabular-nums;
+}
+.beast.unknown img {
+  filter: brightness(0);
+  opacity: 0.6;
+}
+.beast.unknown b {
+  color: var(--pale);
+}
+
+/* ───────── ธาตุ ───────── */
+.elem {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.elem.ready {
+  color: var(--teal);
+  font-weight: 600;
+}
+.elems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.elems b {
+  font-weight: 600;
+  color: var(--pale);
+}
+ul.plain li > .ic.s:last-child {
+  margin-left: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1560,5 +1787,47 @@ ul.titles li {
 @media (max-width: 640px) {
   .scene {
     opacity: 0.3;
+  }
+}
+
+/* ───────── ระบบใหม่: จอสัมผัสและจอเตี้ย (ต้องอยู่หลังกฎพื้นฐานด้านบน) ───────── */
+/* คำใบ้ใต้รายการ: ชิดซ้ายแนวเดียวกับหน้าต่างเมื่อมีฉากด้านข้าง */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .has-scene > .hint {
+    width: min(760px, 58vw);
+    margin-inline: 4vw auto;
+  }
+}
+@media (hover: none) {
+  .act {
+    width: 68px;
+    height: 68px;
+  }
+}
+@media (max-height: 520px) {
+  /* เมนูหลักมี 4 รายการ: จอเตี้ยจัดเป็น 2 คอลัมน์ ทั้งหน้าจึงยังพอดีจอโดยไม่ต้องเลื่อน */
+  .menu .list {
+    grid-template-columns: 1fr 1fr;
+    width: min(430px, 100%);
+  }
+  .quest {
+    padding: 3px 0;
+  }
+  .cmd.tabs {
+    margin-bottom: 6px;
+  }
+  /* จอเตี้ย: รายการ 7 แถวเต็มจอพอดี คำใบ้ซ้ำกับคอลัมน์โบนัสจึงซ่อน */
+  .full:has(> .tiers) > .hint {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .quest {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .q-side {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
   }
 }

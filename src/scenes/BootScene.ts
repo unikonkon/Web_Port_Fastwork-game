@@ -252,6 +252,15 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xbbbbbb).fillCircle(6, 9, 5).fillCircle(12, 6, 6).fillCircle(18, 9, 5);
     });
 
+    // ── สำรอง: texture ที่มีเฉพาะในชีต (ศัตรูชุดใหม่ แท่นบูชา) ถ้าโหลดชีตไม่ได้ให้เป็นก้อนสีเรียบ ๆ
+    for (const [key, o] of Object.entries(SPRITE_OVERRIDES)) {
+      gfx(key, o.size, o.size, (g) => {
+        this.shadow(g, o.size / 2, o.size - 3, o.size * 0.6);
+        g.fillStyle(key === 'altar' ? 0x8b9bb4 : 0xc0cbdc).fillRoundedRect(o.size * 0.2, o.size * 0.2, o.size * 0.6, o.size * 0.65, 4);
+        if (key.startsWith('en_')) this.eyes(g, o.size / 2, o.size * 0.4, o.size * 0.12, 0xe84537, Math.max(2, o.size / 16));
+      });
+    }
+
     // ── เอฟเฟกต์
     gfx('dot', 6, 6, (g) => g.fillStyle(0xffffff).fillCircle(3, 3, 3));
     gfx('ring', 128, 128, (g) => g.lineStyle(6, 0xffffff).strokeCircle(64, 64, 60));

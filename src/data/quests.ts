@@ -1,0 +1,93 @@
+import type { L } from '../core/types';
+import { BOSS_IDS } from './enemies';
+
+/** ตัวเลขสะสมข้ามรอบที่ภารกิจใช้ตรวจ (เก็บใน SaveData.stats) */
+export interface SaveStats {
+  dashes: number;
+  ults: number;
+  reactions: number;
+  altars: number;
+  mimics: number;
+  /** จำนวนสกิลที่ปลุกพลังได้มากที่สุดในรอบเดียว */
+  bestEvos: number;
+  /** จำนวนคำสาปมากที่สุดที่ชนะได้ */
+  bestCurseWin: number;
+  /** เวลารอดนานที่สุดในโหมดไม่สิ้นสุด (วินาที) */
+  endlessBest: number;
+  /** จำนวนวันที่เล่นด่านประจำวัน */
+  dailyDays: number;
+}
+
+export interface QuestView {
+  totalKills: number;
+  stats: SaveStats;
+  bestiary: Record<string, number>;
+  masteryTop: number;
+}
+
+export interface QuestDef {
+  id: string;
+  name: L;
+  desc: L;
+  goal: number;
+  value: (s: QuestView) => number;
+  /** รางวัล: ปลดล็อกไอเทมเข้ากองสุ่ม หรือฉายา */
+  item?: string;
+  title?: L;
+}
+
+/**
+ * ภารกิจ: เป้าหมายข้ามรอบ รางวัลเป็นของใหม่ในกองสุ่มและฉายา (ไม่มีการอัปค่าพลังถาวร)
+ */
+export const QUESTS: QuestDef[] = [
+  {
+    id: 'slayer', name: { th: 'มือสังหารสุสาน', en: 'Grave Slayer' }, desc: { th: 'กำจัดศัตรูรวม 1,500 ตัว', en: 'Slay 1,500 enemies in total' },
+    goal: 1500, value: (s) => s.totalKills, item: 'corpse_fuse',
+  },
+  {
+    id: 'dasher', name: { th: 'เงาที่จับไม่ได้', en: 'Untouchable Shade' }, desc: { th: 'พุ่งหลบรวม 80 ครั้ง', en: 'Dash 80 times in total' },
+    goal: 80, value: (s) => s.stats.dashes, item: 'shade_feather',
+  },
+  {
+    id: 'caster', name: { th: 'เสียงก้องในสุสาน', en: 'Echo in the Crypt' }, desc: { th: 'ใช้ท่าไม้ตายรวม 25 ครั้ง', en: 'Use your ability 25 times in total' },
+    goal: 25, value: (s) => s.stats.ults, item: 'echo_bell',
+  },
+  {
+    id: 'alchemist', name: { th: 'นักเล่นแร่', en: 'Alchemist' }, desc: { th: 'ก่อปฏิกิริยาธาตุรวม 400 ครั้ง', en: 'Trigger 400 elemental reactions' },
+    goal: 400, value: (s) => s.stats.reactions, title: { th: 'นักเล่นแร่แปรธาตุ', en: 'Alchemist' },
+  },
+  {
+    id: 'pilgrim', name: { th: 'ผู้แสวงบุญ', en: 'Pilgrim' }, desc: { th: 'ทำพิธีที่แท่นบูชาสำเร็จ 5 ครั้ง', en: 'Complete 5 altar rites' },
+    goal: 5, value: (s) => s.stats.altars, title: { th: 'ผู้แสวงบุญยามวิกาล', en: 'Night Pilgrim' },
+  },
+  {
+    id: 'hunter', name: { th: 'นักล่าหีบ', en: 'Mimic Hunter' }, desc: { th: 'ล่าหีบเดินได้ 5 ตัว', en: 'Catch 5 runaway mimics' },
+    goal: 5, value: (s) => s.stats.mimics, title: { th: 'นักล่าหีบ', en: 'Mimic Hunter' },
+  },
+  {
+    id: 'awakener', name: { th: 'ผู้ปลุกพลัง', en: 'Awakener' }, desc: { th: 'ปลุกพลังสกิล 3 สกิลในรอบเดียว', en: 'Awaken 3 skills in a single run' },
+    goal: 3, value: (s) => s.stats.bestEvos, title: { th: 'ผู้ปลุกพลัง', en: 'Awakener' },
+  },
+  {
+    id: 'cursed', name: { th: 'ผู้ท้าคำสาป', en: 'Cursebearer' }, desc: { th: 'ชนะโดยเปิดคำสาป 2 อย่างขึ้นไป', en: 'Win a run with 2 or more curses' },
+    goal: 2, value: (s) => s.stats.bestCurseWin, title: { th: 'ผู้ท้าคำสาป', en: 'Cursebearer' },
+  },
+  {
+    id: 'endless', name: { th: 'คืนที่ไม่จบ', en: 'Night Without End' }, desc: { th: 'รอด 15 นาทีในโหมดไม่สิ้นสุด', en: 'Survive 15 minutes in Endless' },
+    goal: 900, value: (s) => s.stats.endlessBest, title: { th: 'ผู้ไม่ยอมหลับ', en: 'The Sleepless' },
+  },
+  {
+    id: 'kingslayer', name: { th: 'ผู้ล้มราชันย์', en: 'Kingslayer' }, desc: { th: 'ล้มบอสใหญ่ครบทั้ง 4 ตัว', en: 'Defeat all 4 great bosses' },
+    goal: BOSS_IDS.length, value: (s) => BOSS_IDS.filter((id) => (s.bestiary[id] ?? 0) > 0).length, title: { th: 'ผู้ล้มราชันย์', en: 'Kingslayer' },
+  },
+  {
+    id: 'adept', name: { th: 'ชำนาญศึก', en: 'Adept' }, desc: { th: 'ความชำนาญของฮีโร่ตัวใดก็ได้ถึงระดับ 3', en: 'Reach mastery 3 with any hero' },
+    goal: 3, value: (s) => s.masteryTop, title: { th: 'ผู้ชำนาญศึก', en: 'Adept' },
+  },
+  {
+    id: 'regular', name: { th: 'ขาประจำ', en: 'Regular' }, desc: { th: 'เล่นด่านประจำวันครบ 3 วัน', en: 'Play the Daily on 3 different days' },
+    goal: 3, value: (s) => s.stats.dailyDays, title: { th: 'ขาประจำสุสาน', en: 'Graveyard Regular' },
+  },
+];
+
+export const QUEST_MAP: Record<string, QuestDef> = Object.fromEntries(QUESTS.map((q) => [q.id, q]));

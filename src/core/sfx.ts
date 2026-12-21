@@ -4,11 +4,11 @@ import { settings } from './settings';
  * เสียงเอฟเฟกต์สังเคราะห์ด้วย WebAudio (ไม่ต้องใช้ไฟล์เสียง)
  * เปลี่ยนเป็นไฟล์จริง (Kenney Audio / freesound CC0) ได้ภายหลัง
  */
-type SfxName = 'hit' | 'xp' | 'levelup' | 'hurt' | 'chest' | 'boss' | 'evolve' | 'nova' | 'zap' | 'death' | 'click';
+type SfxName = 'hit' | 'xp' | 'levelup' | 'hurt' | 'chest' | 'boss' | 'evolve' | 'nova' | 'zap' | 'death' | 'click' | 'dash' | 'react' | 'block';
 
 let ctx: AudioContext | null = null;
 const last: Partial<Record<SfxName, number>> = {};
-const THROTTLE: Partial<Record<SfxName, number>> = { hit: 0.045, xp: 0.03, zap: 0.08, nova: 0.1 };
+const THROTTLE: Partial<Record<SfxName, number>> = { hit: 0.045, xp: 0.03, zap: 0.08, nova: 0.1, react: 0.09 };
 
 export function unlockAudio(): void {
   if (!ctx) {
@@ -52,5 +52,8 @@ export function sfx(name: SfxName): void {
     case 'zap': tone('square', 1400, 300, 0.08, 0.05); break;
     case 'death': tone('triangle', 300, 40, 1.0, 0.18); break;
     case 'click': tone('sine', 660, 660, 0.04, 0.06); break;
+    case 'dash': tone('sine', 420, 980, 0.09, 0.07); break;
+    case 'react': tone('triangle', 880, 1760, 0.07, 0.05); break;
+    case 'block': tone('square', 240, 480, 0.1, 0.08); break;
   }
 }
