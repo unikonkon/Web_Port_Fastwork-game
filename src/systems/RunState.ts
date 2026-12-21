@@ -1,18 +1,27 @@
-import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, REROLLS_PER_RUN, SKILL_MAX_LEVEL } from '../config';
+import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, REROLLS_PER_RUN, SKILL_MAX_LEVEL, START_SKILL_SLOTS } from '../config';
 import type { Rng } from '../core/rng';
 import type { Element, Stats } from '../core/types';
 import type { CurseId } from '../data/curses';
 import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
-import { BASE_STATS, type HeroDef } from '../data/heroes';
-import { BASE_ITEMS, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, type ItemDef, type ItemFx } from '../data/items';
+import { BASE_STATS, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
+import { BASE_ITEMS, baseParts, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, type ItemDef, type ItemFx } from '../data/items';
+import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
+import { applyMutations, mergeFlags, MUT_LEVELS, MUT_MAP, mutationsFor, type MutationDef, type MutFlags } from '../data/mutations';
+import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
 import { SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
+import { TWISTS, type TwistId } from '../data/stages';
 
 export interface OwnedSkill {
   def: SkillDef;
   level: number;
   evolved: boolean;
   timer: number;
+  /** การกลายพันธุ์ที่เลือกไว้ (สูงสุด 2: กิ่งที่ 1 และกิ่งที่ 2) */
+  muts: MutationDef[];
+  flags: MutFlags;
+  /** ค่าสกิลปัจจุบัน = ค่าของเลเวล/ร่างปลุกพลัง ปรับด้วยการกลายพันธุ์ */
+  st: SkillStats;
 }
 
 export type OfferKind = 'skill_new' | 'skill_up' | 'item' | 'heal' | 'might';
@@ -22,28 +31,56 @@ export interface Offer {
   id: string;
 }
 
+export type ShopKind = 'item' | 'heal' | 'reroll' | 'banish' | 'core';
+
+export interface ShopEntry {
+  kind: ShopKind;
+  id: string;
+  price: number;
+  sold: boolean;
+}
+
 export interface RunOptions {
   curses?: readonly string[];
   /** ตัวสุ่มของการ์ด/หีบ (ด่านประจำวันใช้แบบมี seed) */
   rng?: Rng;
   /** ไอเทมนี้สุ่มเจอได้หรือไม่ (ยังไม่ปลดล็อก = ไม่ได้) */
   itemOk?: (it: ItemDef) => boolean;
+  /** ชุดเตรียมก่อนรอบ (ตรวจสิทธิ์ปลดล็อกมาแล้ว) */
+  loadout?: Loadout;
+}
+
+/** ตัวคูณของโลกในรอบนี้ (จากพันธสัญญา + ตัวปรับด่าน) */
+export interface WorldMods {
+  spawn: number;
+  enemySpeed: number;
+  enemyHp: number;
+  taken: number;
+  elite: number;
+  dark: number;
 }
 
 /** โบนัสดาเมจจากการ์ด "พรแห่งความมืด" */
 const MIGHT_STEP = 0.04;
+const SHOP_BASE: Record<ShopKind, number> = { item: 55, heal: 30, reroll: 25, banish: 25, core: 140 };
 
 /**
  * สถานะของรอบที่กำลังเล่น — logic ล้วน ไม่พึ่ง Phaser
- * (ฮีโร่, ค่าพลัง, เลเวล, สกิล, ไอเทม, การ์ดเลเวลอัป, ธาตุ, คำสาป)
+ * (ฮีโร่, ค่าพลัง, เลเวล, สกิล + การกลายพันธุ์, ไอเทม, การ์ดเลเวลอัป, ธาตุ, คำสาป, เหรียญและร้านค้า, พันธสัญญา, ด่าน)
  */
 export class RunState {
   readonly hero: HeroDef;
   readonly tier: TierDef;
   readonly curses: ReadonlySet<string>;
+  readonly loadout: Loadout;
+  /** ท่าไม้ตายและการพุ่งหลบที่เลือกในชุดเตรียม */
+  readonly ability: AbilityDef;
+  readonly dashDef: DashDef;
+  readonly charm: CharmDef;
   stats: Stats = { ...BASE_STATS };
-  /** ผลพิเศษรวมจากไอเทมทุกชิ้น */
+  /** ผลพิเศษรวมจากไอเทม เครื่องราง และพันธสัญญา */
   fx: ItemFx = { ...NO_FX };
+  world: WorldMods = { spawn: 1, enemySpeed: 1, enemyHp: 1, taken: 1, elite: 1, dark: 0 };
   /** ธาตุที่สั่นพ้องอยู่ (มีแหล่งธาตุเดียวกัน 2 อย่างขึ้นไป) */
   reso: Record<Element, boolean> = { fire: false, frost: false, shock: false, poison: false };
   hp = 0;
@@ -53,15 +90,28 @@ export class RunState {
   time = 0;
   kills = 0;
   readonly skills: OwnedSkill[] = [];
+  /** ช่องสกิลที่เปิดอยู่ — เพิ่มด้วยภาชนะวิญญาณจากบอสปิดด่าน */
+  skillSlots = START_SKILL_SLOTS;
   readonly items: string[] = [];
   /** ไอเทมพื้นฐานที่เคยได้ในรอบนี้ (รวมที่ถูกผสมไปแล้ว) — จะไม่สุ่มซ้ำ */
   private readonly itemHistory = new Set<string>();
   cores = 0;
+  coins = 0;
   rerolls = REROLLS_PER_RUN;
   banishes = BANISHES_PER_RUN;
   readonly banned = new Set<string>();
   might = 0;
-  // ── ตัวนับของรอบ (ใช้กับภารกิจและสรุปผล)
+  // ── ด่าน / พันธสัญญา / พรชั่วคราว
+  /** ด่านปัจจุบัน (0–2) */
+  stage = 0;
+  twist: TwistId = 'calm';
+  readonly pacts: PactDef[] = [];
+  /** พรจากศาลเจ้า (หมดเวลาแล้ว GameScene ล้างออก) */
+  buff: { id: string; mods: Partial<Stats>; t: number } | null = null;
+  // ── ร้านพ่อค้า
+  shop: ShopEntry[] = [];
+  shopRerolls = 0;
+  // ── ตัวนับของรอบ (ใช้กับภารกิจ ค่าหัว และสรุปผล)
   readonly killsBy: Record<string, number> = {};
   dashes = 0;
   ults = 0;
@@ -69,6 +119,12 @@ export class RunState {
   altars = 0;
   mimics = 0;
   evos = 0;
+  buys = 0;
+  bounties = 0;
+  mutations = 0;
+  graves = 0;
+  eliteKills = 0;
+  hitsTaken = 0;
 
   private readonly rng: Rng;
   private readonly itemOk: (it: ItemDef) => boolean;
@@ -79,6 +135,12 @@ export class RunState {
     this.curses = new Set(opts.curses ?? []);
     this.rng = opts.rng ?? Math.random;
     this.itemOk = opts.itemOk ?? (() => true);
+    this.loadout = opts.loadout ?? DEFAULT_LOADOUT;
+    this.ability = this.loadout.ult === 1 ? hero.ability2 : hero.ability;
+    this.dashDef = DASH_MAP[this.loadout.dash];
+    this.charm = CHARM_MAP[this.loadout.charm] ?? CHARM_MAP.none;
+    this.rerolls = Math.max(0, this.rerolls + (this.charm.rerolls ?? 0));
+    this.banishes = Math.max(0, this.banishes + (this.charm.banishes ?? 0));
     if (this.cursed('blind')) this.rerolls = this.banishes = 0;
     this.addSkill(hero.startSkill);
     this.hp = this.stats.maxHp;
@@ -106,6 +168,13 @@ export class RunState {
     return ups;
   }
 
+  /** เก็บเหรียญ (คูณโบนัสเหรียญ) — คืนจำนวนที่ได้จริง */
+  addCoins(v: number): number {
+    const n = Math.max(1, Math.round(v * (1 + this.fx.coinGain)));
+    this.coins += n;
+    return n;
+  }
+
   /** ฟื้น HP (คำสาป "แผ่นดินแล้ง" = ฟื้นไม่ได้) — คืนค่าที่ฟื้นได้จริง */
   heal(amount: number): number {
     if (this.cursed('famine') || this.hp <= 0) return 0;
@@ -118,70 +187,126 @@ export class RunState {
     const prevMax = this.stats.maxHp;
     const s: Stats = { ...BASE_STATS, ...this.hero.stats };
     const fx: ItemFx = { ...NO_FX };
-    for (const id of this.items) {
-      const it = ITEM_MAP[id];
-      for (const k of Object.keys(it.mods) as (keyof Stats)[]) s[k] += it.mods[k] ?? 0;
-      if (it.fx) {
-        for (const k of Object.keys(it.fx) as (keyof ItemFx)[]) {
-          // โล่: ใช้ตัวที่ชาร์จเร็วที่สุด, อย่างอื่นบวกรวม
-          if (k === 'ward') fx.ward = fx.ward > 0 ? Math.min(fx.ward, it.fx.ward ?? 0) : (it.fx.ward ?? 0);
-          else fx[k] += it.fx[k] ?? 0;
-        }
+    let hpMul = 1;
+    const addMods = (mods?: Partial<Stats>) => {
+      for (const k of Object.keys(mods ?? {}) as (keyof Stats)[]) s[k] += mods![k] ?? 0;
+    };
+    const addFx = (f?: Partial<ItemFx>) => {
+      for (const k of Object.keys(f ?? {}) as (keyof ItemFx)[]) {
+        // โล่: ใช้ตัวที่ชาร์จเร็วที่สุด, อย่างอื่นบวกรวม
+        if (k === 'ward') fx.ward = fx.ward > 0 ? Math.min(fx.ward, f!.ward ?? 0) : (f!.ward ?? 0);
+        else fx[k] += f![k] ?? 0;
       }
+    };
+    for (const id of this.items) {
+      addMods(ITEM_MAP[id].mods);
+      addFx(ITEM_MAP[id].fx);
+    }
+    for (const src of [this.charm, ...this.pacts]) {
+      addMods(src.mods);
+      addFx(src.fx);
+      hpMul *= src.hpMul ?? 1;
+    }
+    addMods(this.buff?.mods);
+    if (this.hero.passive === 'legion') {
+      fx.minions += LEGION_MINIONS;
+      fx.minionDmg += LEGION_DMG;
     }
     s.physDmg += this.might;
     s.magicDmg += this.might;
     s.cooldown = Math.max(0.35, s.cooldown);
     s.critChance = Math.min(1, s.critChance);
-    if (this.cursed('frail')) s.maxHp = Math.round(s.maxHp * 0.7);
+    s.armor = Math.max(0, s.armor);
+    s.speed = Math.max(0.5, s.speed);
+    if (this.cursed('frail')) hpMul *= 0.7;
+    s.maxHp = Math.max(10, Math.round(s.maxHp * hpMul));
     if (this.cursed('famine')) s.regen = 0;
+    fx.discount = Math.min(0.6, fx.discount);
     this.stats = s;
     this.fx = fx;
     if (this.hp > 0 && s.maxHp > prevMax) this.hp += s.maxHp - prevMax;
     this.hp = Math.min(this.hp, s.maxHp);
 
+    const tw = TWISTS[this.twist];
+    const w: WorldMods = { spawn: tw.spawn ?? 1, enemySpeed: tw.speed ?? 1, enemyHp: tw.hp ?? 1, taken: 1, elite: tw.elite ?? 1, dark: tw.dark ?? 0 };
+    for (const p of this.pacts) {
+      w.spawn *= p.spawn ?? 1;
+      w.enemySpeed *= p.enemySpeed ?? 1;
+      w.taken *= p.taken ?? 1;
+      w.elite *= p.elite ?? 1;
+    }
+    this.world = w;
+
     const src = this.elementSources();
     for (const el of ELEMENT_IDS) this.reso[el] = src[el] >= RESO_NEED;
+  }
+
+  /** ธาตุของสกิล (การกลายพันธุ์เปลี่ยน/เพิ่มธาตุได้) */
+  elementOf(s: OwnedSkill): Element | undefined {
+    return s.flags.element ?? s.def.element;
   }
 
   /** จำนวนแหล่งธาตุแต่ละชนิด: สกิลที่มีธาตุ + ไอเทมที่ทำให้ติดพิษ */
   elementSources(): Record<Element, number> {
     const n: Record<Element, number> = { fire: 0, frost: 0, shock: 0, poison: 0 };
-    for (const s of this.skills) if (s.def.element) n[s.def.element]++;
+    for (const s of this.skills) {
+      const el = this.elementOf(s);
+      if (el) n[el]++;
+    }
     if (this.fx.venom > 0) n.poison++;
     return n;
   }
 
+  // ═══════════════════════════ สกิล ═══════════════════════════
+  /** คำนวณค่าสกิลใหม่หลังเลเวล/ร่าง/การกลายพันธุ์เปลี่ยน */
+  private refresh(o: OwnedSkill): void {
+    o.st = applyMutations(o.evolved ? o.def.evolved : o.def.levels[o.level - 1], o.muts);
+    o.flags = mergeFlags(o.muts);
+  }
+
   skillStats(o: OwnedSkill): SkillStats {
-    return o.evolved ? o.def.evolved : o.def.levels[o.level - 1];
+    return o.st;
   }
 
   getSkill(id: string): OwnedSkill | undefined {
     return this.skills.find((s) => s.def.id === id);
   }
 
+  /** จำนวนกระสุน/ลูกสมุนจริง (รวมโบนัสจากค่าพลังและไอเทมสายอัญเชิญ) */
+  countOf(o: OwnedSkill): number {
+    const k = o.def.kind;
+    return o.st.count + (k === 'projectile' ? this.stats.projectiles : k === 'summon' ? this.fx.minions : 0);
+  }
+
   addSkill(id: string): OwnedSkill {
-    const o: OwnedSkill = { def: SKILL_MAP[id], level: 1, evolved: false, timer: 0.3 };
+    const def = SKILL_MAP[id];
+    const o: OwnedSkill = { def, level: 1, evolved: false, timer: 0.3, muts: [], flags: {}, st: def.levels[0] };
     this.skills.push(o);
     this.recompute();
     return o;
   }
 
-  /** ใส่ไอเทม แล้วผสมอัตโนมัติถ้ามีสูตรครบ — คืนไอเทมที่ผสมได้ (ถ้ามี) */
-  addItem(id: string): ItemDef | undefined {
-    this.items.push(id);
-    this.itemHistory.add(id);
-    let combined: ItemDef | undefined;
-    for (const r of RECIPES) {
-      if (this.items.includes(r.a) && this.items.includes(r.b)) {
-        this.items.splice(this.items.indexOf(r.a), 1);
-        this.items.splice(this.items.indexOf(r.b), 1);
-        this.items.push(r.result);
-        combined = ITEM_MAP[r.result];
+  /** กิ่งกลายพันธุ์ที่รอให้เลือก: สกิลถึงเลเวลของกิ่งแล้วแต่ยังไม่ได้เลือก */
+  pendingMutation(): { skill: OwnedSkill; tier: 1 | 2; options: MutationDef[] } | null {
+    for (const s of this.skills) {
+      for (const tier of [1, 2] as const) {
+        if (s.level < MUT_LEVELS[tier - 1] || s.muts.some((x) => x.tier === tier)) continue;
+        const options = mutationsFor(s.def.id, tier);
+        if (options.length) return { skill: s, tier, options };
       }
     }
+    return null;
+  }
+
+  addMutation(skillId: string, mutId: string): boolean {
+    const s = this.getSkill(skillId);
+    const x = MUT_MAP[mutId];
+    if (!s || !x || x.skill !== skillId || s.muts.some((y) => y.tier === x.tier)) return false;
+    s.muts.push(x);
+    this.mutations++;
+    this.refresh(s);
     this.recompute();
-    return combined;
+    return true;
   }
 
   /** ถือไอเทมคู่ปลุกพลังของสกิลนี้อยู่หรือไม่ */
@@ -205,17 +330,54 @@ export class RunState {
     if (s.evolved) return;
     s.evolved = true;
     this.evos++;
+    this.refresh(s);
+  }
+
+  /** เปิดช่องสกิลเพิ่ม 1 ช่อง — คืน false ถ้าเต็มแล้ว */
+  addSlot(): boolean {
+    if (this.skillSlots >= MAX_SKILL_SLOTS) return false;
+    this.skillSlots++;
+    return true;
+  }
+
+  // ═══════════════════════════ ไอเทม ═══════════════════════════
+  /** ใส่ไอเทม แล้วผสมอัตโนมัติจนสุดสาย — คืนไอเทมขั้นสูงสุดที่ผสมได้ (ถ้ามี) */
+  addItem(id: string): ItemDef | undefined {
+    this.items.push(id);
+    for (const part of baseParts(id)) this.itemHistory.add(part);
+    let combined: ItemDef | undefined;
+    for (let again = true; again; ) {
+      again = false;
+      for (const r of RECIPES) {
+        if (!this.items.includes(r.a) || !this.items.includes(r.b)) continue;
+        this.items.splice(this.items.indexOf(r.a), 1);
+        this.items.splice(this.items.indexOf(r.b), 1);
+        this.items.push(r.result);
+        combined = ITEM_MAP[r.result];
+        again = true;
+      }
+    }
+    this.recompute();
+    return combined;
+  }
+
+  /** ไอเทมที่ถืออยู่ซึ่งผสมกับไอเทมนี้ได้ทันที (ถ้ามี) */
+  partnerHeld(itemId: string): string | undefined {
+    const r = recipeFor(itemId);
+    if (!r) return undefined;
+    const other = r.a === itemId ? r.b : r.a;
+    return this.items.includes(other) ? other : undefined;
   }
 
   private eligibleItems(): ItemDef[] {
-    if (this.items.length >= MAX_ITEM_SLOTS) return [];
-    return BASE_ITEMS.filter((i) => !this.itemHistory.has(i.id) && !this.banned.has(i.id) && this.itemOk(i));
+    const full = this.items.length >= MAX_ITEM_SLOTS;
+    // ช่องเต็ม: ยังรับชิ้นที่ผสมกับของที่ถืออยู่ได้ทันที (ผสมแล้วจำนวนช่องเท่าเดิม)
+    return BASE_ITEMS.filter((i) => !this.itemHistory.has(i.id) && !this.banned.has(i.id) && this.itemOk(i) && (!full || !!this.partnerHeld(i.id)));
   }
 
   /** ไอเทมนี้เข้าคู่กับของที่มี: ผสมได้ หรือเป็นไอเทมคู่ปลุกพลังของสกิลที่ถืออยู่ */
-  private wanted(i: ItemDef): boolean {
-    const r = recipeFor(i.id);
-    if (r && this.items.includes(r.a === i.id ? r.b : r.a)) return true;
+  wanted(i: ItemDef): boolean {
+    if (this.partnerHeld(i.id)) return true;
     return this.skills.some((s) => !s.evolved && s.def.catalyst === i.id);
   }
 
@@ -228,17 +390,122 @@ export class RunState {
     return from[Math.floor(rng() * from.length)].id;
   }
 
+  // ═══════════════════════════ ร้านพ่อค้า ═══════════════════════════
+  private priceOf(kind: ShopKind): number {
+    return Math.max(5, Math.round((SHOP_BASE[kind] * (1 + 0.2 * this.stage) * (1 - this.fx.discount)) / 5) * 5);
+  }
+
+  get shopRerollCost(): number {
+    return 15 + this.shopRerolls * 10;
+  }
+
+  /** จัดของขึ้นร้าน: ไอเทม 3 ชิ้น (เอียงไปทางชิ้นที่เข้าคู่) + บริการ */
+  rollShop(rng: Rng = this.rng): void {
+    const pool = this.eligibleItems();
+    const entry = (kind: ShopKind, id: string): ShopEntry => ({ kind, id, price: this.priceOf(kind), sold: false });
+    const out: ShopEntry[] = [];
+    for (let n = 0; n < 3 && pool.length; n++) {
+      const partners = pool.filter((i) => this.wanted(i));
+      const from = partners.length && rng() < 0.6 ? partners : pool;
+      const it = from[Math.floor(rng() * from.length)];
+      pool.splice(pool.indexOf(it), 1);
+      out.push(entry('item', it.id));
+    }
+    if (!this.cursed('famine')) out.push(entry('heal', 'heal'));
+    if (!this.cursed('blind')) out.push(entry('reroll', 'reroll'), entry('banish', 'banish'));
+    out.push(entry('core', 'core'));
+    this.shop = out;
+  }
+
+  /** ซื้อของชิ้นที่ i — คืน { ok, combined } */
+  buy(i: number): { ok: boolean; combined?: ItemDef } {
+    const e = this.shop[i];
+    if (!e || e.sold || this.coins < e.price) return { ok: false };
+    if (e.kind === 'item' && this.items.length >= MAX_ITEM_SLOTS && !this.partnerHeld(e.id)) return { ok: false };
+    this.coins -= e.price;
+    e.sold = true;
+    this.buys++;
+    let combined: ItemDef | undefined;
+    switch (e.kind) {
+      case 'item':
+        combined = this.addItem(e.id);
+        break;
+      case 'heal':
+        this.heal(this.stats.maxHp * 0.5);
+        break;
+      case 'reroll':
+        this.rerolls++;
+        break;
+      case 'banish':
+        this.banishes++;
+        break;
+      case 'core':
+        this.cores++;
+        break;
+    }
+    return { ok: true, combined };
+  }
+
+  /** ขายไอเทมคืน: ได้เหรียญ และชิ้นส่วนของมันกลับเข้ากองสุ่ม */
+  sell(itemId: string): number {
+    const i = this.items.indexOf(itemId);
+    if (i < 0) return 0;
+    this.items.splice(i, 1);
+    for (const part of baseParts(itemId)) this.itemHistory.delete(part);
+    const price = SELL_PRICE[ITEM_MAP[itemId].tier];
+    this.coins += price;
+    this.recompute();
+    return price;
+  }
+
+  rerollShop(): boolean {
+    if (this.coins < this.shopRerollCost) return false;
+    this.coins -= this.shopRerollCost;
+    this.shopRerolls++;
+    this.rollShop();
+    return true;
+  }
+
+  // ═══════════════════════════ พันธสัญญา / ด่าน ═══════════════════════════
+  /** พันธสัญญา 3 ข้อที่ยังไม่ได้รับ */
+  rollPacts(rng: Rng = this.rng): PactDef[] {
+    const pool = PACTS.filter((p) => !this.pacts.includes(p));
+    const out: PactDef[] = [];
+    while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+    return out;
+  }
+
+  addPact(id: string): boolean {
+    const p = PACT_MAP[id];
+    if (!p || this.pacts.includes(p)) return false;
+    this.pacts.push(p);
+    this.recompute();
+    return true;
+  }
+
+  setStage(stage: number, twist: TwistId): void {
+    this.stage = stage;
+    this.twist = twist;
+    this.recompute();
+  }
+
+  setBuff(buff: RunState['buff']): void {
+    this.buff = buff;
+    this.recompute();
+  }
+
+  // ═══════════════════════════ การ์ดเลเวลอัป ═══════════════════════════
   generateOffer(n = 3, rng: Rng = this.rng): Offer[] {
     const pool: { o: Offer; w: number }[] = [];
     for (const s of this.skills) {
       if (!s.evolved && s.level < SKILL_MAX_LEVEL) pool.push({ o: { kind: 'skill_up', id: s.def.id }, w: 3 });
     }
-    if (this.skills.length < MAX_SKILL_SLOTS) {
+    if (this.skills.length < this.skillSlots) {
       for (const d of SKILLS) {
-        if (!this.getSkill(d.id) && !this.banned.has(d.id)) pool.push({ o: { kind: 'skill_new', id: d.id }, w: 1.6 });
+        if (!this.getSkill(d.id) && !this.banned.has(d.id)) pool.push({ o: { kind: 'skill_new', id: d.id }, w: 1 });
       }
     }
-    for (const i of this.eligibleItems()) pool.push({ o: { kind: 'item', id: i.id }, w: this.wanted(i) ? 2 : 1 });
+    for (const i of this.eligibleItems()) pool.push({ o: { kind: 'item', id: i.id }, w: this.wanted(i) ? 1.6 : 0.7 });
 
     const out: Offer[] = [];
     while (out.length < n && pool.length) {
@@ -266,7 +533,10 @@ export class RunState {
         return undefined;
       case 'skill_up': {
         const s = this.getSkill(o.id);
-        if (s) s.level = Math.min(SKILL_MAX_LEVEL, s.level + 1);
+        if (s) {
+          s.level = Math.min(SKILL_MAX_LEVEL, s.level + 1);
+          this.refresh(s);
+        }
         return undefined;
       }
       case 'item':

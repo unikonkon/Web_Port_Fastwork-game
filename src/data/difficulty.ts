@@ -10,7 +10,7 @@ export interface TierDef {
   speed: number;
   /** ผู้คุมวิญญาณออกหลังบอสปรากฏกี่วินาที */
   wardenAfterBoss: number;
-  /** ผู้คุมวิญญาณออกตรวจตรากลางรอบ (วินาที) — เฉพาะระดับสูง */
+  /** ผู้คุมวิญญาณออกตรวจตรากลางรอบ (วินาทีของนาฬิการอบ จูนไว้กับด่านละ 3 นาที) — เฉพาะระดับสูง */
   wardenPatrols: number[];
   reward?: { title?: L; skin?: boolean };
 }
@@ -24,12 +24,12 @@ export const TIERS: TierDef[] = [
   },
   { tier: 4, theme: 'crypt', hp: 2.4, dmg: 1.5, spawn: 1.45, speed: 1.09, wardenAfterBoss: 50, wardenPatrols: [] },
   {
-    tier: 5, theme: 'bone_marsh', hp: 3.2, dmg: 1.75, spawn: 1.6, speed: 1.12, wardenAfterBoss: 40, wardenPatrols: [420],
+    tier: 5, theme: 'bone_marsh', hp: 3.2, dmg: 1.75, spawn: 1.6, speed: 1.12, wardenAfterBoss: 40, wardenPatrols: [315],
     reward: { title: { th: 'ผู้หักกระดูกอสูร', en: 'Bonebreaker' } },
   },
-  { tier: 6, theme: 'bone_marsh', hp: 4.2, dmg: 2.0, spawn: 1.8, speed: 1.15, wardenAfterBoss: 30, wardenPatrols: [300, 540] },
+  { tier: 6, theme: 'bone_marsh', hp: 4.2, dmg: 2.0, spawn: 1.8, speed: 1.15, wardenAfterBoss: 30, wardenPatrols: [225, 405] },
   {
-    tier: 7, theme: 'necropolis', hp: 5.5, dmg: 2.4, spawn: 2.0, speed: 1.2, wardenAfterBoss: 20, wardenPatrols: [180, 360, 540],
+    tier: 7, theme: 'necropolis', hp: 5.5, dmg: 2.4, spawn: 2.0, speed: 1.2, wardenAfterBoss: 20, wardenPatrols: [135, 270, 405],
     reward: { title: { th: 'ผู้พิทักษ์นิรันดร์', en: 'Eternal Keeper' }, skin: true },
   },
 ];

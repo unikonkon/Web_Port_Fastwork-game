@@ -23,6 +23,12 @@ export interface ProjectileSpec {
   spin?: number;
   maxDist?: number;
   target?: Enemy | null;
+  /** เศษที่แตกออกมา: ไม่แตกซ้ำ */
+  child?: boolean;
+  /** จำนวนครั้งที่เด้งไปหาศัตรูตัวถัดไป */
+  bounces?: number;
+  /** boomerang: หมุนค้างที่ปลายทาง (วินาที) */
+  linger?: number;
 }
 
 /** กระสุนของผู้เล่น (pool) */
@@ -48,6 +54,9 @@ export class Projectile {
   returning = false;
   target: Enemy | null = null;
   targetId = 0;
+  child = false;
+  bounces = 0;
+  linger = 0;
   readonly hit = new Set<number>();
 
   constructor(scene: Phaser.Scene) {
@@ -75,6 +84,9 @@ export class Projectile {
     this.returning = false;
     this.target = s.target ?? null;
     this.targetId = s.target?.id ?? 0;
+    this.child = !!s.child;
+    this.bounces = s.bounces ?? 0;
+    this.linger = s.linger ?? 0;
     this.hit.clear();
     this.sprite.setTexture(s.texture).setPosition(s.x, s.y).setRotation(s.angle).setScale(s.scale).setTint(s.color).setVisible(true);
     this.glow

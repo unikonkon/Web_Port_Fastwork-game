@@ -14,7 +14,13 @@ export type SkillBehaviour =
   | 'orbit' // หมุนรอบตัว
   | 'aura' // ดาเมจรอบตัวต่อเนื่อง
   | 'nova' // คลื่นระเบิดรอบตัว
-  | 'smite'; // ฟ้าผ่าจุดสุ่ม
+  | 'smite' // ฟ้าผ่าจุดสุ่ม
+  | 'minion' // ลูกสมุนเดินไล่ตีศัตรูใกล้ตัว
+  | 'familiar' // ภูตลอยข้างตัว ยิงศัตรูเอง
+  | 'totem' // ปักเสาที่ยืนอยู่ ปล่อยคลื่นรอบเสา
+  | 'trail' // ทิ้งทางเพลิงตามรอยเท้า
+  | 'sweep' // ฟันเป็นวงโค้งด้านหน้า
+  | 'mine'; // วางกับดัก ระเบิดเมื่อศัตรูเข้าใกล้
 
 export interface SkillStats {
   damage: number;
@@ -40,7 +46,8 @@ export interface SkillDef {
   evoDesc: L;
   color: number;
   dmgType: DamageType;
-  kind: 'projectile' | 'other';
+  /** projectile = ได้กระสุนเพิ่มจากค่าพลัง, summon = ได้ลูกสมุนเพิ่มจากไอเทมสายอัญเชิญ */
+  kind: 'projectile' | 'other' | 'summon';
   behaviour: SkillBehaviour;
   /** ธาตุ (ไม่มี = กายภาพล้วน ไม่ติดสถานะ) */
   element?: Element;
@@ -258,6 +265,124 @@ export const SKILLS: SkillDef[] = [
       cooldown: 1.8,
     }),
   },
+  // ───────────── สายอัญเชิญ (summon) ─────────────
+  {
+    id: 'bone_servant',
+    catalyst: 'grave_bell',
+    name: { th: 'ศพรับใช้', en: 'Bone Servants' },
+    desc: { th: 'ปลุกศพรับใช้เดินไล่ฟันศัตรูรอบตัว', en: 'Raises servants that hunt enemies near you' },
+    evoName: { th: 'กองพันสุสาน', en: 'Grave Legion' },
+    evoDesc: { th: 'ศพรับใช้ตัวใหญ่จำนวนมาก ตีแรงและผลักศัตรู', en: 'A legion of large servants that hit hard and knock back' },
+    color: 0x9ff5dd,
+    dmgType: 'phys',
+    kind: 'summon',
+    behaviour: 'minion',
+    // count = จำนวนลูกสมุน, cooldown = ช่วงห่างการฟัน, speed = ความเร็วเดิน
+    ...lv(S(9, 0.9, 2, 1, 0, 185, 0), [{ damage: 12 }, { count: 3 }, { damage: 15, cooldown: 0.8 }, { count: 4, damage: 18 }], {
+      damage: 26,
+      count: 6,
+      area: 1.35,
+      cooldown: 0.65,
+    }),
+  },
+  {
+    id: 'frost_sprite',
+    element: 'frost',
+    catalyst: 'marrow_charm',
+    name: { th: 'ภูตเหมันต์', en: 'Frost Sprites' },
+    desc: { th: 'ภูตน้ำแข็งลอยข้างตัว ยิงศัตรูที่ใกล้ที่สุดเอง', en: 'Ice sprites float beside you and shoot the nearest enemy' },
+    evoName: { th: 'ราชสำนักเหมันต์', en: 'Winter Court' },
+    evoDesc: { th: 'ภูต 4 ตน ยิงถี่และทะลุศัตรู', en: 'Four sprites firing fast, piercing shots' },
+    color: 0x9fe8ff,
+    dmgType: 'magic',
+    kind: 'summon',
+    behaviour: 'familiar',
+    ...lv(S(11, 1.5, 1, 1, 0, 420, 1.4), [{ damage: 14 }, { count: 2 }, { damage: 17, cooldown: 1.3 }, { damage: 21, pierce: 1 }], {
+      damage: 28,
+      count: 4,
+      cooldown: 0.9,
+      pierce: 2,
+    }),
+  },
+  {
+    id: 'storm_totem',
+    element: 'shock',
+    catalyst: 'bone_ward',
+    name: { th: 'เสาอสนี', en: 'Storm Totem' },
+    desc: { th: 'ปักเสาไว้ตรงที่ยืน เสาช็อตศัตรูรอบตัวมันเป็นจังหวะ', en: 'Plants a totem where you stand that shocks enemies around it' },
+    evoName: { th: 'ป่าเสาพายุ', en: 'Thunder Grove' },
+    evoDesc: { th: 'ปักทีละ 3 เสา วงกว้างและอยู่นานขึ้น', en: 'Three totems at once, wider and longer-lasting' },
+    color: 0xfff27a,
+    dmgType: 'magic',
+    kind: 'summon',
+    behaviour: 'totem',
+    // cooldown = ช่วงห่างการปัก, duration = อายุเสา, count = จำนวนเสาต่อครั้ง
+    ...lv(S(9, 6.5, 1, 1, 0, 0, 5), [{ damage: 12 }, { area: 1.2, duration: 6 }, { damage: 15, cooldown: 5.8 }, { count: 2, damage: 18 }], {
+      damage: 24,
+      count: 3,
+      area: 1.5,
+      duration: 8,
+      cooldown: 5,
+    }),
+  },
+  // ───────────── สายพื้นที่ (other) ─────────────
+  {
+    id: 'ember_trail',
+    element: 'fire',
+    catalyst: 'blood_vial',
+    name: { th: 'ทางเพลิง', en: 'Ember Trail' },
+    desc: { th: 'เดินแล้วทิ้งกองไฟไว้ตามรอยเท้า เผาศัตรูที่เดินตาม', en: 'Leaves burning ground behind you as you move' },
+    evoName: { th: 'ทางนรก', en: 'Hellpath' },
+    evoDesc: { th: 'กองไฟใหญ่ อยู่นาน และระเบิดเมื่อมอด', en: 'Huge, long-lasting fires that burst when they die out' },
+    color: 0xff8a3c,
+    dmgType: 'magic',
+    kind: 'other',
+    behaviour: 'trail',
+    // cooldown = ช่วงห่างการโดนซ้ำ, duration = อายุกองไฟ
+    ...lv(S(6, 0.5, 1, 1, 0, 0, 2.2), [{ damage: 8 }, { duration: 2.8, area: 1.15 }, { damage: 11 }, { damage: 14, duration: 3.4, area: 1.3 }], {
+      damage: 20,
+      area: 1.6,
+      duration: 4.5,
+    }),
+  },
+  {
+    id: 'grave_cleaver',
+    catalyst: 'venom_vial',
+    name: { th: 'มีดสับสุสาน', en: 'Grave Cleaver' },
+    desc: { th: 'ฟันเป็นวงโค้งกว้างไปทางที่หัน ผลักศัตรูถอย', en: 'A wide cleaving arc where you face that knocks enemies back' },
+    evoName: { th: 'พายุมีดสับ', en: 'Butcher’s Whirl' },
+    evoDesc: { th: 'หมุนฟันรอบตัว 2 รอบ วงกว้างมาก', en: 'Two full spins with a huge reach' },
+    color: 0xe8e0c8,
+    dmgType: 'phys',
+    kind: 'other',
+    behaviour: 'sweep',
+    ...lv(S(20, 1.7, 1, 1, 0, 0, 0), [{ damage: 26 }, { area: 1.2 }, { damage: 32, cooldown: 1.5 }, { damage: 40, area: 1.35 }], {
+      damage: 52,
+      area: 1.7,
+      cooldown: 1.2,
+    }),
+    evoFlags: { doublePulse: true },
+  },
+  {
+    id: 'plague_mine',
+    element: 'poison',
+    catalyst: 'corpse_fuse',
+    name: { th: 'กับดักหมอกพิษ', en: 'Plague Mines' },
+    desc: { th: 'วางกับดักรอบตัว ระเบิดพิษเมื่อศัตรูเข้าใกล้', en: 'Drops mines around you that burst into poison when enemies approach' },
+    evoName: { th: 'ทุ่งกับดักมรณะ', en: 'Killing Field' },
+    evoDesc: { th: 'วางทีละ 5 ลูก ระเบิดวงกว้าง', en: 'Five mines at a time with a wide blast' },
+    color: 0x9be36b,
+    dmgType: 'magic',
+    kind: 'other',
+    behaviour: 'mine',
+    // duration = อายุกับดัก
+    ...lv(S(26, 3.2, 2, 1, 0, 0, 9), [{ damage: 32 }, { count: 3 }, { damage: 40, area: 1.2 }, { damage: 48, cooldown: 2.8 }], {
+      damage: 62,
+      count: 5,
+      area: 1.5,
+      cooldown: 2.3,
+    }),
+  },
 ];
 
 export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
@@ -304,4 +429,31 @@ export const BEHAVIOUR_INFO: Record<SkillBehaviour, L> = {
     th: 'ฟ้าผ่าลงศัตรูแบบสุ่มบนจอ แล้วระเบิดเป็นวงเล็ก',
     en: 'Lightning strikes random on-screen enemies with a small blast',
   },
+  minion: {
+    th: 'ลูกสมุนเดินตามตัว ไล่ฟันศัตรูที่เข้ามาในระยะ ศัตรูทำร้ายลูกสมุนไม่ได้ (คูลดาวน์ = ช่วงห่างการฟัน)',
+    en: 'Minions follow you and attack enemies in range; they cannot be hurt (cooldown = time between strikes)',
+  },
+  familiar: {
+    th: 'ภูตลอยตามตัว เล็งและยิงศัตรูที่ใกล้ที่สุดเอง ไม่ได้กระสุนเพิ่มจากค่าพลัง แต่ได้จากไอเทมสายอัญเชิญ',
+    en: 'Sprites hover beside you and auto-fire; they gain from summon items, not from bonus projectiles',
+  },
+  totem: {
+    th: 'เสาอยู่กับที่ ช็อตทุกตัวในวงรอบเสาเป็นจังหวะ — ปักแล้วล่อศัตรูเข้ามา',
+    en: 'A stationary totem that shocks everything around it — plant it, then lure enemies in',
+  },
+  trail: {
+    th: 'กองไฟเกิดเฉพาะตอนเดิน ต้องเดินวนให้ศัตรูเหยียบ (คูลดาวน์ = ช่วงห่างการโดนซ้ำ)',
+    en: 'Fires only appear while you move — kite enemies through them (cooldown = re-hit delay)',
+  },
+  sweep: {
+    th: 'ฟันระยะประชิดเป็นวงโค้งไปทางที่ฮีโร่หัน โดนทุกตัวในวง',
+    en: 'A close-range arc toward where you face that hits everything inside',
+  },
+  mine: {
+    th: 'กับดักวางรอบตัวและรอจนศัตรูเข้ามาใกล้จึงระเบิดเป็นวง',
+    en: 'Mines land around you and wait for enemies to come close before bursting',
+  },
 };
+
+/** ป้ายประเภทสกิล (key ใน i18n/strings.ts) */
+export const KIND_KEY = { projectile: 'projectileKind', other: 'otherKind', summon: 'summonKind' } as const;

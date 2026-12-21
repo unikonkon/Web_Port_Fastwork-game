@@ -32,6 +32,7 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   hero_aster: td(84, 32), // พ่อมดหมวกม่วง
   hero_morrow: td(99, 32), // หญิงชุดม่วง
   hero_vex: td(112, 32), // นักล่าคาดผ้าเขียว
+  hero_sable: td(88, 32), // ผู้ปลุกศพ
   // ศัตรู
   en_zombie: td(108, 32), // ผีดิบเขียว
   en_bat: td(120, 32),
@@ -45,6 +46,9 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   en_mite: td(123, 32), // หนูสุสาน
   en_witch: td(100, 32), // แม่มดปลุกศพ
   en_mimic: td(92, 32), // หีบเดินได้
+  en_bulwark: td(97, 32), // ทหารโล่ (ย้อมเหล็ก)
+  en_mender: td(100, 32), // หมอผีสมานศพ (ย้อมเขียว)
+  en_drummer: td(111, 32), // มือกลองศึก (ย้อมส้ม)
   // มินิบอส / บอส (ขยายใหญ่)
   en_golem: td(110, 80), // ปีศาจก้ามแดง
   en_banshee: td(121, 80), // แม่นางโหยหวน
@@ -61,7 +65,29 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   chest: td(89, 32),
   heal: td(115, 32),
   altar: td(74, 48), // แท่นบูชา (ทั่ง)
-  // ของประดับฉาก
+  vessel: td(116, 32), // ภาชนะวิญญาณ (+1 ช่องสกิล)
+  // ตัวละครและของในเหตุการณ์
+  npc_merchant: td(85, 32), // พ่อค้าเร่
+  npc_stall: td(72, 32), // โต๊ะขายของ
+  obelisk: td(55, 48), // ศิลาพันธะ
+  casket: td(54, 48), // โลงวิญญาณ (ค่าหัว: ปกป้อง)
+  shrine: td(56, 48), // ศาลเจ้า (บ่อศักดิ์สิทธิ์)
+  // ลูกสมุนของผู้เล่น
+  mn_servant: td(98, 32), // ศพรับใช้
+  mn_totem: td(130, 32), // เสาอสนี
+  mn_mine: td(125, 32), // กับดักหมอกพิษ
+  // ของในฉากที่ทำลายได้ / สิ่งกีดขวาง / พื้นที่อันตราย
+  pp_grave: td(65, 32),
+  pp_barrel: td(82, 32),
+  sd_cross: td(64, 32),
+  sd_rock: td(66, 32),
+  sd_pillar: td(40, 32),
+  sd_stump: td(73, 32),
+  sd_fence_l: td(76, 32),
+  sd_fence_m: td(77, 32),
+  sd_fence_r: td(78, 32),
+  zn_spikes: td(41, 48),
+  // ของประดับฉากในหน้าเมนู (ในสนามใช้ของประดับแบนที่วาดด้วยโค้ด เพื่อไม่ให้สับสนกับสิ่งกีดขวาง)
   deco_tomb: td(65, 32),
   deco_cross: td(64, 32),
   deco_pillar: td(82, 32), // ถัง

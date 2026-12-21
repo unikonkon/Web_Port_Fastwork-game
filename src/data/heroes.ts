@@ -1,7 +1,7 @@
 import type { L, Stats } from '../core/types';
 
-export type HeroId = 'aster' | 'morrow' | 'vex';
-export type Passive = 'multishot' | 'hex' | 'mark';
+export type HeroId = 'aster' | 'morrow' | 'vex' | 'sable';
+export type Passive = 'multishot' | 'hex' | 'mark' | 'legion';
 
 export interface HeroDef {
   id: HeroId;
@@ -20,9 +20,11 @@ export interface HeroDef {
   unlockTier: number;
   /** ท่าไม้ตายที่กดใช้เอง (ปุ่ม E / ปุ่มบนจอ) */
   ability: AbilityDef;
+  /** ท่าไม้ตายแบบที่สอง — ปลดล็อกด้วยความชำนาญ แล้วเลือกในชุดเตรียมก่อนเริ่มรอบ (data/loadout.ts) */
+  ability2: AbilityDef;
 }
 
-export type AbilityId = 'starfall' | 'hexsnare' | 'shadowform';
+export type AbilityId = 'starfall' | 'hexsnare' | 'shadowform' | 'legion' | 'comet' | 'souldrain' | 'bladestorm' | 'detonate';
 
 export interface AbilityDef {
   id: AbilityId;
@@ -58,6 +60,9 @@ export const HEX_DURATION = 4;
 /** Mark (Vex): โอกาส 15% ติดเครื่องหมาย — การโจมตีครั้งถัดไปคริติคอลแน่นอน + ดาเมจคริ +50% */
 export const MARK_CHANCE = 0.15;
 export const MARK_CRIT_BONUS = 0.5;
+/** Legion (Sable): สกิลสายอัญเชิญได้ลูกสมุน +1 และลูกสมุนแรงขึ้น 20% */
+export const LEGION_MINIONS = 1;
+export const LEGION_DMG = 0.2;
 
 export const HEROES: HeroDef[] = [
   {
@@ -85,6 +90,12 @@ export const HEROES: HeroDef[] = [
       desc: { th: 'ดาวตก 12 ลูกถล่มศัตรูบนจอ ระเบิดเป็นวงและติดเผาไหม้', en: 'Twelve meteors crash onto on-screen enemies, exploding and burning' },
       cooldown: 26,
     },
+    ability2: {
+      id: 'comet',
+      name: { th: 'ดาวหางผ่าฟ้า', en: 'Comet Lance' },
+      desc: { th: 'ดาวหางลูกเดียวพุ่งไปทางที่หัน ทะลุทุกอย่างและระเบิดไปตลอดทาง', en: 'One comet tears forward where you face, piercing everything and exploding along its path' },
+      cooldown: 20,
+    },
   },
   {
     id: 'morrow',
@@ -111,6 +122,12 @@ export const HEROES: HeroDef[] = [
       desc: { th: 'ศัตรูรอบตัวหยุดนิ่ง 2.2 วิ ติดคำสาปเต็มสแตกและหนาวสั่น', en: 'Nearby enemies are frozen for 2.2s, fully hexed and chilled' },
       cooldown: 24,
     },
+    ability2: {
+      id: 'souldrain',
+      name: { th: 'สูบวิญญาณ', en: 'Soul Drain' },
+      desc: { th: '3 วิ: สูบเลือดศัตรูรอบตัวต่อเนื่อง ฟื้น HP ตามจำนวนที่โดน', en: '3s: drain nearby enemies continuously, healing for each one hit' },
+      cooldown: 28,
+    },
   },
   {
     id: 'vex',
@@ -136,6 +153,44 @@ export const HEROES: HeroDef[] = [
       name: { th: 'ร่างเงา', en: 'Shadow Form' },
       desc: { th: '2.5 วิ: ไม่รับดาเมจ เร็ว +50% และติดตราศัตรูรอบตัวทั้งหมด', en: '2.5s: take no damage, +50% speed, and mark every nearby enemy' },
       cooldown: 22,
+    },
+    ability2: {
+      id: 'bladestorm',
+      name: { th: 'พายุใบมีด', en: 'Blade Storm' },
+      desc: { th: 'ขว้างมีดรอบทิศ 3 ระลอก ทุกเล่มทะลุศัตรู', en: 'Three rings of piercing knives in every direction' },
+      cooldown: 18,
+    },
+  },
+  {
+    id: 'sable',
+    name: { th: 'เซเบิล', en: 'Sable' },
+    role: { th: 'ผู้ปลุกศพ', en: 'Gravecaller' },
+    passiveName: { th: 'กองทัพไม่หลับ', en: 'Sleepless Legion' },
+    passiveDesc: {
+      th: 'สกิลสายอัญเชิญได้ลูกสมุน +1 และลูกสมุนแรงขึ้น 20% แต่ HP สูงสุดลดลง 10%',
+      en: '+1 minion on summon skills and minions deal +20% damage, but −10% max HP',
+    },
+    playstyle: {
+      th: 'ให้ลูกสมุนสู้แทน ตัวเองเดินนำฝูงศัตรูเข้าหาศพรับใช้ เก็บสกิลสายอัญเชิญและไอเทมเสริมลูกสมุน',
+      en: 'Let the dead fight for you — lead the horde into your servants and stack summon skills and minion items',
+    },
+    color: 0x3f6f6a,
+    accent: 0x9ff5dd,
+    stats: { maxHp: 90 },
+    startSkill: 'bone_servant',
+    passive: 'legion',
+    unlockTier: 2,
+    ability: {
+      id: 'legion',
+      name: { th: 'ปลุกกองทัพ', en: 'Raise the Legion' },
+      desc: { th: 'ปลุกศพรับใช้ชั่วคราว 6 ตัว อยู่ 10 วิ', en: 'Raise six temporary servants for 10s' },
+      cooldown: 30,
+    },
+    ability2: {
+      id: 'detonate',
+      name: { th: 'จุดระเบิดซากศพ', en: 'Corpse Detonation' },
+      desc: { th: 'ลูกสมุนทุกตัวระเบิดเป็นวงกว้างพร้อมกัน แล้วลุกขึ้นมาใหม่', en: 'Every minion explodes in a wide blast at once, then rises again' },
+      cooldown: 20,
     },
   },
 ];

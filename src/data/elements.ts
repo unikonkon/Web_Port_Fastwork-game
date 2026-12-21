@@ -41,6 +41,10 @@ export const SPREAD_RADIUS = 95;
 /** หน่วงระหว่างปฏิกิริยาของศัตรูตัวเดียวกัน (วินาที) */
 export const REACT_CD = 0.6;
 
+/** จุดอ่อน/ต้านทานธาตุของศัตรู (data/enemies.ts → weak / resist): ตัวคูณดาเมจของการโจมตีธาตุนั้น */
+export const WEAK_MULT = 1.5;
+export const RESIST_MULT = 0.5;
+
 /** โบนัสสั่นพ้อง */
 export const RESO = { burnRate: 1.5, chillSlow: 0.45, shockAmp: 0.25, poisonMax: 8 };
 export const RESO_NEED = 2;

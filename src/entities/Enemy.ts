@@ -54,6 +54,21 @@ export class Enemy {
   /** บอส: เฟสปัจจุบัน และลำดับท่าถัดไป */
   phaseIdx = 0;
   atkIdx = 0;
+  // ── ทำงานเป็นทีม / คุณสมบัติอีลิตชุดใหม่
+  /** ได้บัฟจากมือกลองศึก (วินาทีที่เหลือ) */
+  buffT = 0;
+  /** ม่านกั้นของอีลิต "มีม่านกั้น": รับดาเมจแทน HP */
+  wardHp = 0;
+  wardMax = 0;
+  /** เวลาที่โดนตีล่าสุด (ใช้กับ ฟื้นตัว / ม่านกั้น) */
+  lastHit = -99;
+  /** รับดาเมจเพิ่มชั่วคราว (กัดกร่อน) */
+  vuln = 0;
+  vulnT = 0;
+  /** ค่าหัว: อีลิตที่ถูกหมายหัว */
+  bounty = false;
+  /** ของในฉาก: รหัสตำแหน่งในระบบภูมิประเทศ */
+  propKey = '';
   /** อายุ (วินาที) -1 = ไม่จำกัด */
   life = -1;
   phase = 0;
@@ -90,6 +105,11 @@ export class Enemy {
     this.aiT = def.shot ? def.shot.every * (0.4 + Math.random() * 0.6) : def.summon ? def.summon.every * 0.6 : 0.5 + Math.random();
     this.phaseIdx = this.atkIdx = 0;
     this.life = -1;
+    this.buffT = this.vuln = this.vulnT = 0;
+    this.wardMax = this.wardHp = affix === 'warded' ? hp * 0.35 : 0;
+    this.lastHit = -99;
+    this.bounty = false;
+    this.propKey = '';
     this.phase = Math.random() * Math.PI * 2;
     this.baseTint = affix ? AFFIXES[affix].tint : elite ? 0xffd36b : (def.tint ?? tint);
     this.tintKey = -1;

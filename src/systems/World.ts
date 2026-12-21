@@ -1,10 +1,13 @@
-import type { DamageType } from '../core/types';
+import type { DamageType, Element } from '../core/types';
 import type { EnemyDef } from '../data/enemies';
+import type { ThemeDef } from '../data/themes';
 import type { Enemy } from '../entities/Enemy';
-import type { ProjectileSpec } from '../entities/Projectile';
+import type { Projectile, ProjectileSpec } from '../entities/Projectile';
 import type { Effects } from './Effects';
 import type { Hazards } from './Hazards';
 import type { RunState } from './RunState';
+import type { Summons } from './Summons';
+import type { Terrain } from './Terrain';
 
 export interface SpawnOpts {
   elite?: boolean;
@@ -20,24 +23,37 @@ export interface World {
   readonly player: { x: number; y: number; facing: number };
   readonly fx: Effects;
   readonly hazards: Hazards;
+  readonly terrain: Terrain;
+  readonly summons: Summons;
+  /** ฉากของด่านปัจจุบัน */
+  readonly theme: ThemeDef;
   /** เวลาในรอบ (วินาที) */
   readonly now: number;
   readonly enemyCount: number;
-  /** ศัตรูที่ใกล้ที่สุด n ตัวในรัศมี r */
+  /** กระสุนของผู้เล่นที่ยังบินอยู่ (ระบบภูมิประเทศใช้ตรวจ) */
+  readonly shots: readonly Projectile[];
+  /** ศัตรูที่ใกล้ที่สุด n ตัวในรัศมี r (ไม่รวมผู้คุมวิญญาณและของในฉาก) */
   nearest(x: number, y: number, r: number, n: number): Enemy[];
-  /** ศัตรูที่ทับวงกลม (คืน array ใหม่) */
+  /** ศัตรูที่ทับวงกลม (คืน array ใหม่ รวมของในฉากที่ทำลายได้) */
   inRadius(x: number, y: number, r: number): Enemy[];
   /** สุ่มศัตรูที่อยู่บนจอ */
   randomVisible(n: number): Enemy[];
+  /** ศัตรูบนจอที่ HP มากที่สุด n ตัว */
+  strongestVisible(n: number): Enemy[];
   fire(spec: ProjectileSpec): void;
   damage(e: Enemy, base: number, dtype: DamageType, skillId: string, knock?: number, fromX?: number, fromY?: number): void;
   /** ดาเมจตรง ๆ ไม่คิดคริ/ธาตุ (ดาเมจต่อเนื่อง ระเบิดจากปฏิกิริยา) */
   rawDamage(e: Enemy, amount: number): void;
+  /** ติดสถานะธาตุให้ศัตรูโดยไม่ทำดาเมจ (บ่อพิษในฉาก) */
+  afflict(e: Enemy, el: Element, dmg: number): void;
   delay(sec: number, fn: () => void): void;
   /** กระสุนของศัตรู */
   shoot(x: number, y: number, angle: number, speed: number, damage: number): void;
   /** เกิดศัตรูที่ตำแหน่งที่กำหนด (คืน null ถ้าศัตรูเต็มจอ) */
   spawnAt(def: EnemyDef, x: number, y: number, opts?: SpawnOpts): Enemy | null;
+  /** เอาศัตรูออกจากสนามเงียบ ๆ (ไม่นับเป็นการกำจัด ไม่ดรอปของ) */
+  despawn(e: Enemy): void;
   hurtPlayer(amount: number): void;
+  dropCoins(x: number, y: number, n: number): void;
   toast(msg: string, kind?: string): void;
 }

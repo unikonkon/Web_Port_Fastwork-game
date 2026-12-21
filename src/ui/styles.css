@@ -105,6 +105,10 @@ body {
 .acc {
   color: var(--sand);
 }
+.loss {
+  color: var(--red-text);
+  font-weight: 800;
+}
 .up {
   color: var(--teal);
 }
@@ -1790,6 +1794,332 @@ ul.plain li > .ic.s:last-child {
   }
 }
 
+/* ───────── เส้นทางผสมไอเทม: ชิ้นนี้ + คู่ → ผล (ต่อได้ถึงวัตถุโบราณ) ───────── */
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--pale);
+}
+.path .pc {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--navy);
+  border: 2px solid var(--out);
+}
+.path .pc .ic {
+  opacity: 0.7;
+}
+.path .pc.new,
+.path .pc.own,
+.path .pc.part {
+  border-color: var(--teal);
+}
+.path .pc.own {
+  border-color: var(--gold);
+}
+.path .pc.part {
+  border-color: var(--sand);
+  border-style: dashed;
+}
+.path .pc.new .ic,
+.path .pc.own .ic {
+  opacity: 1;
+}
+.path .plus {
+  font-style: normal;
+  font-weight: 800;
+}
+.path b {
+  margin-left: 3px;
+  font-weight: 600;
+  color: var(--sand);
+}
+
+/* ───────── การ์ดกลางรอบ: กลายพันธุ์ / เส้นทาง / พันธสัญญา ───────── */
+.c-mut {
+  border-color: var(--teal);
+}
+.c-pact {
+  border-color: var(--red);
+}
+.card .spr {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.card .tag.risk {
+  color: var(--red-text);
+}
+.card .tag .ic.s {
+  margin-right: 1px;
+}
+.wk {
+  display: block;
+  font-size: 13px;
+  color: var(--pale);
+}
+.card li + li {
+  margin-top: 4px;
+}
+.card .boon small,
+.card .cost small {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.card .boon small {
+  color: var(--teal);
+}
+.card .cost small {
+  color: var(--red-text);
+}
+
+/* ───────── ร้านพ่อค้า ───────── */
+.shop-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 8px 20px;
+}
+.shop-grid h3 {
+  margin-bottom: 4px;
+}
+.shop-grid h3 small,
+.pause-grid h3 small {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--pale);
+  font-variant-numeric: tabular-nums;
+}
+.shop-list {
+  padding: 0;
+  gap: 2px;
+}
+.list > .shop-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 5px 10px 5px 34px;
+  font-size: 16px;
+}
+.shop-row .cell {
+  width: 40px;
+  height: 40px;
+}
+.sr-main {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.sr-main b {
+  font-weight: 600;
+}
+.sr-main small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--pale);
+}
+.sr-price {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.sr-price.gain {
+  color: var(--teal);
+}
+.sr-price.poor {
+  color: var(--red-text);
+}
+.list > .shop-row[disabled] {
+  cursor: default;
+  background: none;
+}
+.shop-row.sold .cell,
+.shop-row.sold .sr-main {
+  opacity: 0.45;
+}
+.shop-row.sold .sr-price {
+  color: var(--pale);
+}
+.list > .shop-row.arm {
+  background: var(--maroon);
+}
+/* ในร้าน: ข้อความแจ้ง "ได้รับ/ขาย" ซ้ำกับสิ่งที่เห็นในหน้าต่างอยู่แล้ว และจะบังรายการ */
+body[data-screen='shop'] #toasts {
+  display: none;
+}
+/* หน้าต่างการ์ดกลางรอบ: ข้อความแจ้งเหตุการณ์ (เช่น "ค่าหัวสำเร็จ") ต้องไม่ทับหัวข้อ — เลื่อนไปชิดขอบล่างจอ */
+body:is([data-screen='mutate'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty'], [data-screen='pause']) #toasts {
+  top: auto;
+  bottom: 14px;
+}
+.shop-row.arm small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.purse {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.cmd > button .ic.s {
+  vertical-align: -3px;
+}
+.cmd > button[disabled] {
+  cursor: default;
+  color: var(--win-hi);
+}
+
+/* ───────── ชุดเตรียมก่อนรอบ ───────── */
+.loadout {
+  padding: 4px 0 2px;
+}
+.loadout .list {
+  padding: 2px 9px 6px;
+}
+.loadout .list > .tier {
+  grid-template-columns: 34px minmax(0, 1.05fr) minmax(0, 1.7fr) minmax(0, 1fr);
+  min-height: 46px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 17px;
+}
+.loadout .tier-no {
+  width: 34px;
+  height: 34px;
+}
+.list-h {
+  padding: 6px 14px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sand);
+}
+.tier-n .ic.s {
+  margin-right: 4px;
+}
+.lockline {
+  color: var(--sand);
+  white-space: nowrap;
+}
+
+/* ───────── รายละเอียดย่อย: การกลายพันธุ์ / บรรทัดรองในรายการ / จุดอ่อน ───────── */
+.muts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.muts dt {
+  font-weight: 600;
+  color: var(--sand);
+  white-space: nowrap;
+}
+.muts dd {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  color: var(--pale);
+}
+.muts dd b {
+  font-weight: 600;
+  color: var(--ink);
+}
+ul.plain li.sub-li {
+  display: block;
+  margin: -4px 0 2px;
+  padding-left: 24px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pale);
+}
+ul.plain li.sub-li .path {
+  margin-top: 0;
+}
+.pause-grid .note {
+  font-size: 13px;
+}
+.beast small.wk {
+  color: var(--ink);
+}
+.affixes {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 4px 18px;
+  font-size: 14px;
+}
+.affixes li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 0 8px;
+  align-items: center;
+}
+.affixes .swatch {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--out);
+}
+.affixes b {
+  font-weight: 600;
+}
+.affixes small {
+  grid-column: 2;
+  font-size: 13px;
+  color: var(--pale);
+}
+.rp {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.recipe-row .cell .ic {
+  opacity: 1 !important;
+}
+.recipe-row.t3 .cell {
+  box-shadow:
+    inset 2px 2px 0 var(--out),
+    inset -2px -2px 0 var(--gold);
+}
+.panel > .note {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+/* ปุ่มพุ่งหลบแบบเก็บได้หลายครั้ง: จำนวนที่เหลือมุมซ้ายบน */
+.act .n {
+  position: absolute;
+  left: -3px;
+  top: -9px;
+  min-width: 18px;
+  padding: 0 4px;
+  font: 800 12px/16px Kanit, sans-serif;
+  text-align: center;
+  color: var(--out);
+  background: var(--teal);
+}
+.act .n[hidden] {
+  display: none;
+}
+
 /* ───────── ระบบใหม่: จอสัมผัสและจอเตี้ย (ต้องอยู่หลังกฎพื้นฐานด้านบน) ───────── */
 /* คำใบ้ใต้รายการ: ชิดซ้ายแนวเดียวกับหน้าต่างเมื่อมีฉากด้านข้าง */
 @media (min-width: 1100px) and (min-height: 560px) {
@@ -1829,5 +2159,57 @@ ul.plain li > .ic.s:last-child {
     grid-column: 2;
     align-items: flex-start;
     text-align: left;
+  }
+}
+
+/* ระบบรอบหลายด่าน: หน้าต่างใหม่บนจอเตี้ย/จอแคบ */
+@media (max-height: 520px) {
+  .shop-grid {
+    gap: 4px 14px;
+  }
+  .list > .shop-row {
+    min-height: 44px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    font-size: 15px;
+  }
+  .shop-row .cell {
+    width: 34px;
+    height: 34px;
+  }
+  .shop .bar h2 {
+    font-size: 20px;
+  }
+  .card .spr {
+    width: 32px;
+    height: 32px;
+  }
+  .card li + li {
+    margin-top: 2px;
+  }
+  .wk,
+  .path {
+    font-size: 12px;
+  }
+  .loadout .list > .tier {
+    min-height: 44px;
+  }
+  .full:has(> .loadout) {
+    padding-block: 8px;
+    gap: 6px;
+  }
+  /* จอเตี้ย: การ์ดสูงจนถึงขอบล่าง ข้อความแจ้งจึงย้ายไปชิดขอบบน (เหนือหัวข้อ) และตัวเล็กลง */
+  body:is([data-screen='mutate'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty']) #toasts {
+    top: 2px;
+    bottom: auto;
+  }
+  body:is([data-screen='mutate'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty']) .toast {
+    padding: 1px 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 700px) {
+  .shop-grid {
+    grid-template-columns: 1fr;
   }
 }

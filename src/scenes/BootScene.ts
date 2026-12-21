@@ -252,6 +252,52 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xbbbbbb).fillCircle(6, 9, 5).fillCircle(12, 6, 6).fillCircle(18, 9, 5);
     });
 
+    // ── ของประดับแบน (เดินทับได้) และพื้นที่อันตราย
+    gfx('deco_grass', 18, 10, (g) => {
+      g.fillStyle(0xdddddd).fillRect(2, 4, 2, 6).fillRect(6, 1, 2, 9).fillRect(10, 3, 2, 7).fillRect(14, 5, 2, 5);
+    });
+    gfx('deco_stones', 20, 10, (g) => {
+      g.fillStyle(0xcccccc).fillRect(1, 5, 5, 4).fillRect(9, 2, 4, 3).fillRect(14, 6, 5, 3);
+      g.fillStyle(0x999999).fillRect(1, 8, 5, 1).fillRect(14, 8, 5, 1);
+    });
+    gfx('coin', 12, 12, (g) => {
+      g.fillStyle(0x3f2631).fillRect(3, 0, 6, 12).fillRect(1, 2, 10, 8).fillRect(0, 3, 12, 6);
+      g.fillStyle(0xfeae34).fillRect(3, 2, 6, 8).fillRect(2, 3, 8, 6);
+      g.fillStyle(0xfee761).fillRect(4, 3, 3, 2).fillRect(3, 4, 2, 3);
+      g.fillStyle(0xbd6c4a).fillRect(6, 8, 3, 1).fillRect(8, 6, 1, 2);
+    });
+    // บ่อ/ปล่อง: วาดสีขาว แล้วย้อมสีตามชนิดตอนใช้
+    this.canvas('zn_pool', 96, 96, (c) => {
+      c.fillStyle = 'rgba(255,255,255,0.55)';
+      for (const [x, y, r] of [[48, 48, 40], [30, 38, 22], [66, 58, 24], [58, 30, 18], [36, 64, 18]]) {
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = 'rgba(255,255,255,0.35)';
+      for (const [x, y] of [[34, 40], [56, 52], [44, 66], [64, 36]]) c.fillRect(x, y, 6, 3);
+    });
+    this.canvas('zn_vent', 64, 64, (c) => {
+      c.fillStyle = 'rgba(255,255,255,0.3)';
+      c.beginPath();
+      c.arc(32, 32, 30, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.9)';
+      c.fillRect(14, 30, 36, 4);
+      c.fillRect(28, 16, 4, 32);
+      c.fillRect(20, 22, 6, 3);
+      c.fillRect(38, 40, 8, 3);
+    });
+    // หมอก/ความมืด: กลางใส ขอบทึบ (ขยายให้คลุมทั้งจอ)
+    this.canvas('fog', 256, 256, (c) => {
+      const gr = c.createRadialGradient(128, 128, 34, 128, 128, 128);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.55, 'rgba(255,255,255,0.82)');
+      gr.addColorStop(1, 'rgba(255,255,255,1)');
+      c.fillStyle = gr;
+      c.fillRect(0, 0, 256, 256);
+    });
+
     // ── สำรอง: texture ที่มีเฉพาะในชีต (ศัตรูชุดใหม่ แท่นบูชา) ถ้าโหลดชีตไม่ได้ให้เป็นก้อนสีเรียบ ๆ
     for (const [key, o] of Object.entries(SPRITE_OVERRIDES)) {
       gfx(key, o.size, o.size, (g) => {

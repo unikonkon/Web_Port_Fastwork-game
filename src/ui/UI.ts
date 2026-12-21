@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
-import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, SKILL_MAX_LEVEL } from '../config';
+import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, SKILL_MAX_LEVEL, STAGES } from '../config';
 import { bus } from '../core/events';
 import { iconUrl } from '../core/icons';
 import { touchInput } from '../core/input';
 import {
   isHeroUnlocked,
   isTierUnlocked,
+  loadoutOf,
   masteryLevel,
   masteryProgress,
   modsUnlocked,
@@ -18,26 +19,37 @@ import {
 import { saveSettings, settings } from '../core/settings';
 import { sfx, unlockAudio } from '../core/sfx';
 import type { Element, Lang } from '../core/types';
+import { BOUNTY_REWARDS, type BountyRewardId } from '../data/bounties';
 import { CURSE_MAP, curseBonus, CURSES, type CurseId } from '../data/curses';
 import { dailyConfig } from '../data/daily';
 import { getTier, TIERS } from '../data/difficulty';
 import { ELEMENT_IDS, ELEMENTS, RESO_NEED } from '../data/elements';
-import { BESTIARY_ORDER, BOSS_BY_THEME, ENEMIES } from '../data/enemies';
-import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, type HeroDef, type HeroId } from '../data/heroes';
-import { ITEM_MAP, recipeFor } from '../data/items';
+import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, ENEMIES, MINIBOSS_ORDER, type EnemyDef } from '../data/enemies';
+import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
+import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
+import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
+import { applyMutations, MUT_LEVELS, MUT_MAP, mutationsFor, type MutationDef } from '../data/mutations';
+import { PACT_MAP } from '../data/pacts';
 import { QUESTS, type QuestDef } from '../data/quests';
-import { BEHAVIOUR_INFO, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
-import { THEMES } from '../data/themes';
+import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
+import { ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
+import { THEMES, type ThemeDef, type ThemeId } from '../data/themes';
 import { getLang, setLang, t } from '../i18n';
 import { STRINGS } from '../i18n/strings';
-import type { GameInit, RunEndPayload } from '../scenes/GameScene';
+import type { GameInit, MutatePayload, RoutePayload, RunEndPayload } from '../scenes/GameScene';
 import type { Actions } from '../systems/Actions';
-import type { Offer, RunState } from '../systems/RunState';
-import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, statLabel } from './format';
+import type { Offer, RunState, ShopEntry } from '../systems/RunState';
+import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, skillDiffRows, statLabel } from './format';
 import { SkillPreview } from './SkillPreview';
 
-type Screen = 'loading' | 'menu' | 'hero' | 'tier' | 'mods' | 'daily' | 'records' | 'settings' | 'run' | 'levelup' | 'core' | 'pause' | 'result';
-type RecTab = 'stats' | 'quests' | 'bestiary';
+type Screen =
+  | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
+  | 'run' | 'levelup' | 'core' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'pause' | 'result';
+type RecTab = 'stats' | 'quests' | 'bestiary' | 'recipes';
+/** หน้าต่างที่เด้งขึ้นกลางรอบ (เกมหยุดรอคำตอบ) — ใช้กันกดพลาดช่วงแรกและปุ่มลัดตัวเลข */
+const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'mutate', 'route', 'shop', 'pact', 'bounty']);
+/** สไปรต์ประจำฉาก (การ์ดเลือกเส้นทาง) */
+const THEME_ART: Record<ThemeId, string> = { graveyard: 'pp_grave', crypt: 'sd_pillar', bone_marsh: 'sd_stump', necropolis: 'pp_barrel' };
 /** จอสัมผัส: ซ่อนป้ายปุ่มคีย์บอร์ด และใช้คำแนะนำแบบแตะจอ */
 const TOUCH = window.matchMedia('(hover: none)').matches;
 
@@ -68,6 +80,12 @@ export class UI {
   private levelUp: LevelUpPayload | null = null;
   private banishMode = false;
   private coreOptions: string[] = [];
+  private mutate: MutatePayload | null = null;
+  private route: RoutePayload | null = null;
+  private pactIds: string[] = [];
+  private bountyIds: BountyRewardId[] = [];
+  /** ร้านพ่อค้า: ไอเทมที่กดขายครั้งแรกแล้ว รอกดซ้ำเพื่อยืนยัน */
+  private sellArm = '';
   private result: RunEndPayload | null = null;
   /** กันกดการ์ดโดยไม่ตั้งใจ (เช่นกำลังลากนิ้วเดินอยู่ตอนหน้าต่างเด้งขึ้น) */
   private modalShownAt = 0;
@@ -79,7 +97,7 @@ export class UI {
   constructor(private readonly game: Phaser.Game) {
     this.root = document.getElementById('ui')!;
     const actBtn = (id: string, key: string) =>
-      `<button id="${id}" class="act" tabindex="-1"><img class="ic" alt=""><i class="cd"></i>${TOUCH ? '' : `<kbd>${key}</kbd>`}</button>`;
+      `<button id="${id}" class="act" tabindex="-1"><img class="ic" alt=""><i class="cd"></i><b class="n" hidden></b>${TOUCH ? '' : `<kbd>${key}</kbd>`}</button>`;
     this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><div id="acts" hidden>${actBtn('act-ult', 'E')}${actBtn('act-dash', 'Space')}</div>`;
     this.screenEl = this.root.querySelector('#screen')!;
     this.toasts = this.root.querySelector('#toasts')!;
@@ -124,6 +142,24 @@ export class UI {
       this.coreOptions = opts;
       this.show('core');
     });
+    bus.on('ui:mutate', (p: MutatePayload) => {
+      this.mutate = p;
+      this.show('mutate');
+    });
+    bus.on('ui:route', (p: RoutePayload) => {
+      this.route = p;
+      this.show('route');
+    });
+    // ร้านเปิดค้างไว้: ทุกครั้งที่ซื้อ/ขาย/เปลี่ยนของ เกมส่งสัญญาณเดิมมาให้วาดใหม่จากสถานะล่าสุด
+    bus.on('ui:shop', () => this.show('shop'));
+    bus.on('ui:pact', (ids: string[]) => {
+      this.pactIds = ids;
+      this.show('pact');
+    });
+    bus.on('ui:bounty', (ids: BountyRewardId[]) => {
+      this.bountyIds = ids;
+      this.show('bounty');
+    });
     bus.on('ui:runEnd', (p: RunEndPayload) => {
       this.result = p;
       this.toasts.replaceChildren(); // ข้อความเหตุการณ์ที่ค้างอยู่จะไม่ทับหัวข้อสรุปผล
@@ -134,25 +170,33 @@ export class UI {
 
   // ═══════════════════════════ navigation ═══════════════════════════
   private show(s: Screen): void {
-    if ((s === 'levelup' || s === 'core') && this.screen !== s) this.modalShownAt = performance.now();
+    if (MODALS.has(s) && this.screen !== s) this.modalShownAt = performance.now();
     this.screen = s;
     this.render();
   }
 
+  private get scene(): { run?: RunState; actions?: Actions; theme?: ThemeDef } | null {
+    return this.game.scene.getScene('Game') as unknown as { run?: RunState; actions?: Actions; theme?: ThemeDef } | null;
+  }
+
   private get run(): RunState | undefined {
-    const g = this.game.scene.getScene('Game') as unknown as { run?: RunState } | null;
-    return g?.run;
+    return this.scene?.run;
   }
 
   private startRun(cfg: GameInit): void {
+    // ชุดเตรียม: รอบปกติใช้ชุดที่ผู้เล่นตั้งไว้ของฮีโร่นั้น (ด่านประจำวันส่งชุดมาตรฐานมาเอง ทุกคนจึงเล่นเงื่อนไขเดียวกัน)
+    const lo = cfg.loadout ?? loadoutOf(cfg.heroId);
+    cfg = { ...cfg, loadout: lo };
     this.lastRun = cfg;
     this.result = null;
     this.game.scene.start('Game', cfg);
     const h = HERO_MAP[cfg.heroId];
-    this.actDash.querySelector('img')!.src = iconUrl('dash');
-    this.actDash.setAttribute('aria-label', t('dash'));
-    this.actUlt.querySelector('img')!.src = iconUrl(`ult_${h.ability.id}`);
-    this.actUlt.setAttribute('aria-label', t(h.ability.name));
+    const ab = lo.ult === 1 ? h.ability2 : h.ability;
+    const dash = DASHES.find((d) => d.id === lo.dash) ?? DASHES[0];
+    this.actDash.querySelector('img')!.src = iconUrl(`dash_${dash.id}`);
+    this.actDash.setAttribute('aria-label', t(dash.name));
+    this.actUlt.querySelector('img')!.src = iconUrl(`ult_${ab.id}`);
+    this.actUlt.setAttribute('aria-label', t(ab.name));
     this.show('run');
   }
 
@@ -164,20 +208,25 @@ export class UI {
 
   private startDaily(): void {
     const d = dailyConfig();
-    this.startRun({ heroId: d.heroId, tier: d.tier, mode: 'daily', curses: d.curses, seed: d.seed, dailyDate: d.date });
+    this.startRun({ heroId: d.heroId, tier: d.tier, mode: 'daily', curses: d.curses, seed: d.seed, dailyDate: d.date, loadout: { ...DEFAULT_LOADOUT } });
   }
 
   /** เติมระดับคูลดาวน์ลงปุ่มพุ่งหลบ/ท่าไม้ตาย (อ่านจาก GameScene ทุก 80 มิลลิวินาทีระหว่างเล่น) */
   private tickActs(): void {
     if (this.screen !== 'run') return;
-    const a = (this.game.scene.getScene('Game') as unknown as { actions?: Actions } | null)?.actions;
+    const a = this.scene?.actions;
     if (!a) return;
     const set = (el: HTMLElement, left: number, max: number) => {
       const f = max > 0 ? Math.min(1, left / max) : 0;
       el.style.setProperty('--cd', f.toFixed(3));
       el.classList.toggle('ready', f <= 0);
     };
+    // พุ่งหลบแบบเก็บได้หลายครั้ง: ยังเหลือครั้งให้ใช้ = พร้อม (ม่านคูลดาวน์แสดงการชาร์จครั้งถัดไป) และมีตัวเลขบอกจำนวนที่เหลือ
     set(this.actDash, a.dashT, a.dashMax);
+    this.actDash.classList.toggle('ready', a.charges > 0);
+    const n = this.actDash.querySelector<HTMLElement>('.n')!;
+    n.hidden = a.maxCharges < 2;
+    if (!n.hidden && n.textContent !== String(a.charges)) n.textContent = String(a.charges);
     set(this.actUlt, a.ultT, a.ultMax);
   }
 
@@ -203,7 +252,7 @@ export class UI {
     if (!el || el.hasAttribute('disabled')) return;
     const act = el.dataset.act!;
     const arg = el.dataset.arg ?? '';
-    if ((act === 'card' || act === 'evolve') && performance.now() - this.modalShownAt < 350) return;
+    if (MODALS.has(this.screen) && performance.now() - this.modalShownAt < 350) return;
     sfx('click');
     switch (act) {
       case 'play':
@@ -214,6 +263,48 @@ export class UI {
       case 'start-daily': return this.startDaily();
       case 'mods': return this.show('mods');
       case 'back-tier': return this.show('tier');
+      case 'loadout': return this.show('loadout');
+      case 'set-loadout': {
+        const [k, v] = arg.split(':');
+        const lo: Loadout = { ...loadoutOf(this.hero) };
+        if (k === 'ult') lo.ult = v === '1' ? 1 : 0;
+        else if (k === 'dash') lo.dash = v as Loadout['dash'];
+        else lo.charm = v;
+        save.loadout[this.hero] = lo;
+        persist();
+        return this.render();
+      }
+      case 'mutate':
+        this.show('run');
+        bus.emit('mutate:choose', arg);
+        return;
+      case 'route':
+        this.show('run');
+        bus.emit('route:choose', Number(arg));
+        return;
+      case 'pact':
+        this.show('run');
+        bus.emit('pact:choose', arg);
+        return;
+      case 'bounty':
+        this.show('run');
+        bus.emit('bounty:choose', arg);
+        return;
+      case 'shop-buy':
+        this.sellArm = '';
+        return void bus.emit('shop:buy', Number(arg));
+      case 'shop-sell':
+        // ขายแล้วเอาคืนไม่ได้: กดครั้งแรก = ถามยืนยันในแถวเดิม, กดซ้ำ = ขาย
+        if (this.sellArm !== arg) {
+          this.sellArm = arg;
+          return this.render();
+        }
+        this.sellArm = '';
+        return void bus.emit('shop:sell', arg);
+      case 'shop-reroll':
+        this.sellArm = '';
+        return void bus.emit('shop:reroll');
+      case 'shop-close': return this.closeShop();
       case 'rec-tab':
         this.recTab = arg as RecTab;
         return this.render();
@@ -299,6 +390,12 @@ export class UI {
     }
   }
 
+  private closeShop(): void {
+    this.sellArm = '';
+    this.show('run');
+    bus.emit('shop:close');
+  }
+
   private viewHero(id: HeroId): void {
     this.hero = id;
     this.pvSkill = HERO_MAP[id].startSkill;
@@ -321,6 +418,10 @@ export class UI {
       if (this.screen === 'run') this.openPause();
       else if (this.screen === 'pause') this.resume();
       else if (this.screen === 'settings') this.show(this.settingsReturn);
+      // หน้าต่างกลางรอบ: Esc ออกจากร้าน / ปฏิเสธพันธสัญญา (หน้าต่างอื่นต้องเลือก)
+      else if (MODALS.has(this.screen)) {
+        if (k === 'Escape' && performance.now() - this.modalShownAt >= 350) this.screenEl.querySelector<HTMLElement>('[data-esc]')?.click();
+      }
       // หน้าที่มีปุ่ม "กลับ" (เลือกฮีโร่ / ระดับ / สถิติ): Esc = กลับ
       else if (k === 'Escape') this.screenEl.querySelector<HTMLElement>('.btn.back')?.click();
       return;
@@ -336,7 +437,8 @@ export class UI {
       ev.preventDefault();
       // ลูกศรเป็นปุ่มเดินด้วย: ปุ่มที่กดค้างมาจากตอนเล่น (หรือเพิ่งเด้งหน้าต่างขึ้นมา) ต้องไม่ทำให้ตัวชี้วิ่ง
       if (ev.repeat) return;
-      if ((this.screen === 'levelup' || this.screen === 'core') && performance.now() - this.modalShownAt < 350) return;
+      if (MODALS.has(this.screen) && performance.now() - this.modalShownAt < 350) return;
+      if (this.screen === 'shop') return this.shopNav(k, focused);
       const rowsOf = (g: HTMLElement) => [...g.querySelectorAll<HTMLElement>(':scope > button:not([disabled])')];
       const vertical = k === 'ArrowUp' || k === 'ArrowDown';
       // ขึ้น/ลง = รายการแนวตั้ง, ซ้าย/ขวา = การ์ด แถบคำสั่ง และแท็บฮีโร่
@@ -351,7 +453,8 @@ export class UI {
       const own = focused ? all.find((g) => g.contains(focused) && rowsOf(g).length > 1) : undefined;
       const group = own ?? all.find((g) => rowsOf(g).length > 1) ?? all[0];
       if (!group) return;
-      const rows = rowsOf(group);
+      // รายการแนวตั้งหลายกลุ่มในหน้าเดียว (ชุดเตรียม) = เลื่อนต่อเนื่องข้ามกลุ่มเหมือนเป็นรายการเดียว
+      const rows = vertical ? all.flatMap(rowsOf) : rowsOf(group);
       if (!rows.length) return;
       const i = focused ? rows.indexOf(focused) : -1;
       const d = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1;
@@ -368,11 +471,35 @@ export class UI {
       if (def) def.click();
       return;
     }
-    if (this.screen === 'levelup' && ['1', '2', '3'].includes(k)) {
-      (this.root.querySelector(`[data-act="card"][data-arg="${Number(k) - 1}"]`) as HTMLElement | null)?.click();
+    if (MODALS.has(this.screen) && ['1', '2', '3'].includes(k)) {
+      this.screenEl.querySelectorAll<HTMLElement>('.cards > .card')[Number(k) - 1]?.click();
     } else if (this.screen === 'levelup' && (k === 'r' || k === 'R')) {
       (this.root.querySelector('[data-act="reroll"]') as HTMLElement | null)?.click();
     }
+  }
+
+  /**
+   * ร้านพ่อค้ามีรายการ 2 คอลัมน์ (ของบนแผง / ของเรา) เหนือแถบคำสั่ง:
+   * ขึ้น-ลง = เลื่อนในคอลัมน์ (สุดล่าง → แถบคำสั่ง), ซ้าย-ขวา = สลับคอลัมน์ หรือเลื่อนในแถบคำสั่ง
+   */
+  private shopNav(k: string, focused: HTMLElement | null): void {
+    const rowsOf = (g: HTMLElement | null) => (g ? [...g.querySelectorAll<HTMLElement>(':scope > button:not([disabled])')] : []);
+    const lists = [...this.screenEl.querySelectorAll<HTMLElement>('.list')].map(rowsOf).filter((r) => r.length);
+    const cmd = rowsOf(this.screenEl.querySelector<HTMLElement>('.cmd'));
+    const vertical = k === 'ArrowUp' || k === 'ArrowDown';
+    const d = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1;
+    const li = focused ? lists.findIndex((r) => r.includes(focused)) : -1;
+    const ci = focused ? cmd.indexOf(focused) : -1;
+    let target: HTMLElement | undefined;
+    if (li >= 0) {
+      const i = lists[li].indexOf(focused!);
+      if (vertical) target = lists[li][i + d] ?? (d > 0 ? (cmd.find((b) => b.hasAttribute('data-default')) ?? cmd[0]) : undefined);
+      else target = lists[li + d]?.[Math.min(i, lists[li + d].length - 1)];
+    } else if (ci >= 0) {
+      if (vertical) target = d < 0 ? lists[0]?.[lists[0].length - 1] : undefined;
+      else target = cmd[(ci + d + cmd.length) % cmd.length];
+    } else target = lists[0]?.[0] ?? cmd[0];
+    target?.focus();
   }
 
   /** จอยสติ๊กลอย: แตะตรงไหนก็ได้บนจอแล้วลาก */
@@ -449,6 +576,7 @@ export class UI {
       menu: () => this.menuHtml(),
       hero: () => this.heroHtml(),
       tier: () => this.tierHtml(),
+      loadout: () => this.loadoutHtml(),
       mods: () => this.modsHtml(),
       daily: () => this.dailyHtml(),
       records: () => this.recordsHtml(),
@@ -456,6 +584,11 @@ export class UI {
       run: () => '',
       levelup: () => this.levelUpHtml(),
       core: () => this.coreHtml(),
+      mutate: () => this.mutateHtml(),
+      route: () => this.routeHtml(),
+      shop: () => this.shopHtml(),
+      pact: () => this.pactHtml(),
+      bounty: () => this.bountyHtml(),
       pause: () => this.pauseHtml(),
       result: () => this.resultHtml(),
     };
@@ -469,13 +602,18 @@ export class UI {
       act && act !== 'reroll' && act !== 'banish'
         ? `button[data-act="${act}"]${cur!.dataset.arg !== undefined ? `[data-arg="${cur!.dataset.arg}"]` : ''}:not([disabled])`
         : '';
+    // ร้านค้า: แถวที่เพิ่งซื้อ/ขายจะหายหรือกดไม่ได้ — ตัวชี้ต้องอยู่ในรายการเดิม (แถวลำดับเดียวกัน) ไม่กระโดดไปปุ่ม "ออกจากร้าน"
+    const shopRow = act === 'shop-buy' || act === 'shop-sell' ? act : '';
+    const shopIdx = shopRow ? [...this.screenEl.querySelectorAll(`button[data-act="${shopRow}"]:not([disabled])`)].indexOf(cur!) : -1;
     this.screenEl.classList.toggle('enter', !same);
     this.screenEl.innerHTML = html[s]();
     this.renderedScreen = s;
     if (scroll) this.screenEl.querySelector('.full')?.scrollTo(0, scroll);
     // ตัวชี้สีเขียวคือโฟกัสจริงของคีย์บอร์ด: Enter ต้องยิงตัวเลือกที่ตัวชี้อยู่เสมอ
+    const shopRows = shopRow ? [...this.screenEl.querySelectorAll<HTMLElement>(`button[data-act="${shopRow}"]:not([disabled])`)] : [];
     const target =
       (keep && this.screenEl.querySelector<HTMLElement>(keep)) ||
+      shopRows[Math.min(Math.max(shopIdx, 0), shopRows.length - 1)] ||
       this.screenEl.querySelector<HTMLElement>('[data-default]:not([disabled]), .cards > .card:not([disabled])');
     target?.focus({ preventScroll: true });
 
@@ -503,10 +641,10 @@ export class UI {
   }
 
   /** เน้นค่าที่จะเปลี่ยน: ส่วนหลัง "→" หรือค่า +/− ท้ายบรรทัด */
-  private hl(line: string): string {
+  private hl(line: string, worse = false): string {
     const s = esc(line);
     const arrow = s.lastIndexOf('→ ');
-    if (arrow >= 0) return `${s.slice(0, arrow + 2)}<b class="gain">${s.slice(arrow + 2)}</b>`;
+    if (arrow >= 0) return `${s.slice(0, arrow + 2)}<b class="${worse ? 'loss' : 'gain'}">${s.slice(arrow + 2)}</b>`;
     return s.replace(/ ([+-]\S+)$/, ' <b class="gain">$1</b>');
   }
 
@@ -593,6 +731,10 @@ export class UI {
           <p class="hd-text">${esc(t(h.passiveDesc))}</p>
           <h4>${t('ability')}: <span class="acc">${this.icon(`ult_${h.ability.id}`, 's')} ${esc(t(h.ability.name))}</span></h4>
           <p class="hd-text">${esc(t(h.ability.desc))} (${t('abilityCd', { n: h.ability.cooldown })})</p>
+          <h4>${t('ability2')}: <span class="acc">${this.icon(`ult_${h.ability2.id}`, 's')} ${esc(t(h.ability2.name))}</span></h4>
+          <p class="hd-text">${esc(t(h.ability2.desc))} (${t('abilityCd', { n: h.ability2.cooldown })})${
+            masteryLevel(save.mastery[h.id] ?? 0) >= ULT2_UNLOCK ? '' : ` <span class="lockline">${this.icon('lock', 's')} ${t('needMastery', { n: ULT2_UNLOCK })}</span>`
+          }</p>
           <p class="note">${this.icon('dash', 's')} ${t('dashNote', { n: DASH.cooldown })}</p>
           ${this.masteryHtml(h)}
           <h4>${t('howAttacks')}</h4>
@@ -643,24 +785,42 @@ export class UI {
   private attackLine(h: HeroDef): string {
     const d = SKILL_MAP[h.startSkill];
     const st = d.levels[0];
-    const bonus = d.kind === 'projectile' ? h.stats.projectiles ?? 0 : 0;
+    const bonus = this.bonusCount(h, d);
     const type = ` (${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')})`;
     const vars = { skill: t(d.name), cd: `${st.cooldown}`, n: st.count + bonus, dmg: st.damage, type };
     return `${t(d.kind === 'projectile' ? 'attackLine' : 'attackLineOther', vars)} — ${t(BEHAVIOUR_INFO[d.behaviour])}`;
+  }
+
+  /** จำนวนที่ฮีโร่ได้เพิ่มเองตั้งแต่เริ่ม: กระสุนของสายยิง / ลูกสมุนของสายอัญเชิญ */
+  private bonusCount(h: HeroDef, d: SkillDef): number {
+    if (d.kind === 'projectile') return h.stats.projectiles ?? 0;
+    return d.kind === 'summon' && h.passive === 'legion' ? LEGION_MINIONS : 0;
+  }
+
+  /** การกลายพันธุ์ทั้ง 2 กิ่งของสกิล (หน้าเลือกฮีโร่) */
+  private mutListHtml(d: SkillDef): string {
+    const rows = ([1, 2] as const)
+      .map((tier) => {
+        const opts = mutationsFor(d.id, tier);
+        if (!opts.length) return '';
+        return `<dt>Lv ${MUT_LEVELS[tier - 1]}</dt><dd>${opts.map((m) => `<span><b>${esc(t(m.name))}</b> ${esc(t(m.desc))}</span>`).join('')}</dd>`;
+      })
+      .join('');
+    return rows ? `<h4>${this.icon('mutate', 's')} ${t('mutations')}</h4><dl class="muts inset">${rows}</dl>` : '';
   }
 
   /** จำนวนครั้ง/วิ โดยประมาณ สำหรับคอลัมน์ ดาเมจ/วิ≈ */
   private dpsOf(d: SkillDef, st: SkillStats, bonus: number): number {
     const n = st.count + bonus;
     if (d.behaviour === 'orbit') return (st.damage * n * st.speed) / (Math.PI * 2);
-    if (d.behaviour === 'aura') return st.damage / st.cooldown;
+    if (d.behaviour === 'aura' || d.behaviour === 'trail') return st.damage / st.cooldown;
     return (st.damage * n) / st.cooldown;
   }
 
   /** ตารางค่าสกิล Lv1–5 + ★ ของสกิลที่กำลังดู (กดแถวเพื่อดูตัวอย่างเลเวลนั้น) */
   private skillTableHtml(h: HeroDef): string {
     const d = SKILL_MAP[this.pvSkill] ?? SKILL_MAP[h.startSkill];
-    const bonus = d.kind === 'projectile' ? h.stats.projectiles ?? 0 : 0;
+    const bonus = this.bonusCount(h, d);
     const rows = [...d.levels, d.evolved]
       .map((st, i) => {
         const lvl = i + 1;
@@ -690,6 +850,7 @@ export class UI {
     if (h.passive === 'hex' && d.dmgType === 'magic') bonuses.push(t('bonusHex', { name: t(h.passiveName) }));
     if (h.passive === 'hex' && d.dmgType === 'phys') bonuses.push(t('bonusHexPhys', { name: t(h.passiveName), n: Math.round(HEX_PER_STACK * HEX_MAX_STACKS * 100) }));
     if (h.passive === 'mark') bonuses.push(t('bonusMark', { name: t(h.passiveName) }));
+    if (h.passive === 'legion' && d.kind === 'summon') bonuses.push(t('bonusLegion', { name: t(h.passiveName), n: LEGION_MINIONS, pct: Math.round(LEGION_DMG * 100) }));
 
     const lvTabs = [1, 2, 3, 4, 5, 6]
       .map((l) => `<button class="lv-tab ${l === this.pvLevel ? 'on' : ''} ${l > 5 ? 'evo' : ''}" data-act="pv-level" data-arg="${l}" aria-pressed="${l === this.pvLevel}">${l > 5 ? this.icon('evo') : `Lv ${l}`}</button>`)
@@ -705,7 +866,7 @@ export class UI {
         <div class="ico cell">${this.icon(d.id)}</div>
         <div>
           <h3>${esc(t(evo ? d.evoName : d.name))} ${isStart ? `<span class="badge-start">${t('startBadge')}</span>` : ''}</h3>
-          <p class="tag">${t(d.kind === 'projectile' ? 'projectileKind' : 'otherKind')} · ${this.icon(d.dmgType === 'phys' ? 'phys' : 'magic', 's')} ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}</p>
+          <p class="tag">${t(KIND_KEY[d.kind])} · ${this.icon(d.dmgType === 'phys' ? 'phys' : 'magic', 's')} ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}</p>
         </div>
       </div>
       <p class="hd-text">${esc(t(evo ? d.evoDesc : d.desc))} — ${esc(t(BEHAVIOUR_INFO[d.behaviour]))}</p>
@@ -715,6 +876,7 @@ export class UI {
       <h4>${t('livePreview')}</h4>
       <canvas id="skill-preview" class="pv-canvas"></canvas>
       <div class="lv-tabs">${lvTabs}</div>
+      ${this.mutListHtml(d)}
       <h4>${t('otherSkills')}</h4>
       <div class="sk-chips">${others}</div>`;
   }
@@ -728,17 +890,48 @@ export class UI {
       return `<button class="tier pick ${tr.tier === top ? 'primary' : ''}" ${tr.tier === top ? 'data-default' : ''} data-act="pick-tier" data-arg="${tr.tier}" aria-label="${t('tier', { n: tr.tier })}" ${ok ? '' : 'disabled'}>
         <span class="tier-no cell">${tr.tier}</span>
         <span class="tier-n">${esc(t(THEMES[tr.theme].name))} ${cleared ? this.icon('check', 's') : ''}</span>
-        <span class="tier-mult">HP ×${tr.hp} · DMG ×${tr.dmg} · ${esc(t(ENEMIES[BOSS_BY_THEME[tr.theme]].name))}</span>
+        <span class="tier-mult">HP ×${tr.hp} · DMG ×${tr.dmg} · ${t('tierStages', { n: STAGES })}</span>
         <span class="tier-reward">${ok ? reward : `${this.icon('lock', 's')} ${t('unlockByTier', { n: tr.tier - 1 })}`}</span>
       </button>`;
     }).join('');
     const h = HERO_MAP[this.hero];
     return `<div class="full field col has-scene">
       ${this.sceneHtml('side', [this.hero])}
-      <header class="bar"><button class="btn small back" data-act="back-hero">${t('back')}</button><h2>${t('chooseTier')}</h2><span class="bar-end">${
+      <header class="bar"><button class="btn small back" data-act="back-hero">${t('back')}</button><h2>${t('chooseTier')}</h2><span class="bar-end"><button class="btn small" data-act="loadout">${this.icon('scroll')}${t('loadout')}</button>${
         modsUnlocked() ? `<button class="btn small ${this.modCount() ? 'toggle on' : ''}" data-act="mods">${this.icon('skull')}${t('modsCount', { n: this.modCount() })}</button>` : ''
       }<span class="chip win">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))}</span></span></header>
       <div class="tiers list win">${rows}</div>
+    </div>`;
+  }
+
+  /** ชุดเตรียมก่อนรอบ: ท่าไม้ตาย / การพุ่ง / เครื่องราง — ปลดล็อกด้วยความชำนาญของฮีโร่ตัวนั้น */
+  private loadoutHtml(): string {
+    const h = HERO_MAP[this.hero];
+    const lv = masteryLevel(save.mastery[h.id] ?? 0);
+    const lo = loadoutOf(h.id);
+    const row = (arg: string, on: boolean, need: number, icon: string, name: string, desc: string, extra: string, def = false) => {
+      const ok = lv >= need;
+      const side = ok ? extra : `${this.icon('lock', 's')} ${t('needMastery', { n: need })}`;
+      return `<button class="tier pick ${side ? '' : 'span'}" ${def ? 'data-default' : ''} data-act="set-loadout" data-arg="${arg}" role="radio" aria-checked="${on}" ${ok ? '' : 'disabled'}>
+        <span class="tier-no cell">${on ? this.icon('check') : ''}</span>
+        <span class="tier-n">${this.icon(icon, 's')} ${esc(name)}</span>
+        <span class="tier-mult">${esc(desc)}</span>
+        ${side ? `<span class="tier-reward">${side}</span>` : ''}
+      </button>`;
+    };
+    const ults = [h.ability, h.ability2]
+      .map((a, i) => row(`ult:${i}`, lo.ult === i, i ? ULT2_UNLOCK : 1, `ult_${a.id}`, t(a.name), t(a.desc), t('abilityCd', { n: a.cooldown }), lo.ult === i))
+      .join('');
+    const dashes = DASHES.map((d) =>
+      row(`dash:${d.id}`, lo.dash === d.id, d.unlock, `dash_${d.id}`, t(d.name), t(d.desc), `${t('dashCd', { n: +(DASH.cooldown * d.cdMul).toFixed(1) })}${d.charges > 1 ? ` · ${t('dashCharges', { n: d.charges })}` : ''}`),
+    ).join('');
+    const charms = CHARMS.map((c) => row(`charm:${c.id}`, lo.charm === c.id, c.unlock, `charm_${c.id}`, t(c.name), t(c.desc), '')).join('');
+    const group = (key: string, label: string, rows: string) => `<h4 class="list-h" id="lo-${key}">${esc(label)}</h4><div class="list" role="radiogroup" aria-labelledby="lo-${key}">${rows}</div>`;
+    return `<div class="full field col has-scene">
+      ${this.sceneHtml('side', [this.hero])}
+      <header class="bar"><button class="btn small back" data-act="back-tier">${t('back')}</button><h2>${t('loadout')}</h2><span class="chip win">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))} · ${t('masteryLv', { n: lv })}</span></header>
+      <div class="tiers win loadout">${group('ult', t('loAbility'), ults)}${group('dash', t('loDash'), dashes)}${group('charm', t('loCharm'), charms)}</div>
+      <p class="hint">${t('loadoutHint')}</p>
     </div>`;
   }
 
@@ -798,14 +991,14 @@ export class UI {
 
   private recordsHtml(): string {
     const tab = this.recTab;
-    const tabs = (['stats', 'quests', 'bestiary'] as const)
+    const tabs = (['stats', 'quests', 'bestiary', 'recipes'] as const)
       .map((k) => {
-        const label = t(k === 'stats' ? 'tabStats' : k === 'quests' ? 'tabQuests' : 'tabBestiary');
+        const label = t(k === 'stats' ? 'tabStats' : k === 'quests' ? 'tabQuests' : k === 'bestiary' ? 'tabBestiary' : 'tabRecipes');
         const n = k === 'quests' ? ` ${save.quests.length}/${QUESTS.length}` : '';
         return `<button class="pick ${k === tab ? 'on' : ''}" ${k === tab ? 'data-default' : ''} data-act="rec-tab" data-arg="${k}" aria-pressed="${k === tab}">${label}${n}</button>`;
       })
       .join('');
-    const body = tab === 'stats' ? this.recStatsHtml() : tab === 'quests' ? this.questsHtml() : this.bestiaryHtml();
+    const body = tab === 'stats' ? this.recStatsHtml() : tab === 'quests' ? this.questsHtml() : tab === 'bestiary' ? this.bestiaryHtml() : this.recipesHtml();
     return `<div class="full field col ${tab === 'bestiary' ? '' : 'has-scene'}">
       ${tab === 'bestiary' ? '' : this.sceneHtml('side', HEROES.filter((h) => isHeroUnlocked(h)).map((h) => h.id))}
       <header class="bar"><button class="btn small back" data-act="back-menu">${t('back')}</button><h2>${t('records')}</h2><span></span></header>
@@ -868,9 +1061,36 @@ export class UI {
       const src = this.game.textures.exists(d.texture) ? this.game.textures.getBase64(d.texture) : '';
       const img = src ? `<img src="${src}" alt="">` : '';
       if (!n) return `<li class="beast unknown"><span class="cell">${img}</span><span><b>???</b><small>${t('unknownFoe')}</small></span></li>`;
-      return `<li class="beast"><span class="cell">${img}</span><span><b>${esc(t(d.name))}</b><small class="acc">${t(d.kind === 'warden' ? 'seenTimes' : 'slain', { n })}</small><small>${esc(t(d.tip))}</small></span></li>`;
+      const wk = this.weakHtml(d);
+      return `<li class="beast"><span class="cell">${img}</span><span><b>${esc(t(d.name))}</b><small class="acc">${t(d.kind === 'warden' ? 'seenTimes' : 'slain', { n })}</small>${wk ? `<small class="wk">${wk}</small>` : ''}<small>${esc(t(d.tip))}</small></span></li>`;
     }).join('');
-    return `<ul class="beasts">${cards}</ul>`;
+    // คุณสมบัติของอีลิต: สีของกรอบ = สีที่ตัวอีลิตถูกย้อมในสนาม
+    const affixes = AFFIX_IDS.map((id) => {
+      const a = AFFIXES[id];
+      return `<li><i class="swatch" style="background:#${a.tint.toString(16).padStart(6, '0')}"></i><b>${esc(t(a.name))}</b><small>${esc(t(a.desc))}</small></li>`;
+    }).join('');
+    return `<ul class="beasts">${cards}</ul><h3>${t('affixes')}</h3><ul class="affixes">${affixes}</ul>`;
+  }
+
+  /** "แพ้ ไฟ · ต้าน พิษ" ของศัตรู (ว่าง = ไม่มีทั้งคู่) */
+  private weakHtml(d: EnemyDef): string {
+    const part = (label: string, el?: Element) => (el ? `${label} ${this.icon(el, 's')} ${esc(t(ELEMENTS[el].name))}` : '');
+    return [part(t('weakTo'), d.weak), part(t('resists'), d.resist)].filter(Boolean).join(' · ');
+  }
+
+  /** สูตรผสมทั้งหมด: ผล ← วัตถุดิบ 2 ชิ้น (ขั้น 2 ก่อน แล้วตามด้วยวัตถุโบราณ) */
+  private recipesHtml(): string {
+    const part = (id: string) => `<span class="rp">${this.icon(id, 's')} ${esc(t(ITEM_MAP[id].name))}</span>`;
+    const rows = RECIPES.map((r: Recipe) => {
+      const res = ITEM_MAP[r.result];
+      const fx = [...formatMods(res.mods), ...(res.desc ? [t(res.desc)] : [])].join(' · ');
+      return `<li class="quest recipe-row t${res.tier}">
+        <span class="cell">${this.icon(res.id)}</span>
+        <span class="q-main"><b>${esc(t(res.name))} <small class="acc">${t('itemTier', { n: res.tier })}</small></b><small>${esc(fx)}</small></span>
+        <span class="q-side">${part(r.a)}<span class="rp">+ ${this.icon(r.b, 's')} ${esc(t(ITEM_MAP[r.b].name))}</span></span>
+      </li>`;
+    }).join('');
+    return `<p class="note">${t('recipesHint')}</p><ul class="quests">${rows}</ul>`;
   }
 
   private settingsHtml(): string {
@@ -913,7 +1133,7 @@ export class UI {
         const d = SKILL_MAP[o.id];
         icon = this.icon(d.id);
         name = t(d.name);
-        tag = `${t(d.kind === 'projectile' ? 'projectileKind' : 'otherKind')} · ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}`;
+        tag = `${t(KIND_KEY[d.kind])} · ${t(d.dmgType === 'phys' ? 'dmgPhys' : 'dmgMagic')}`;
         cls = 'c-skill';
         if (o.kind === 'skill_new') {
           isNew = true;
@@ -922,9 +1142,14 @@ export class UI {
           lines.push(this.catalystLine(d.catalyst, !!run?.hasCatalyst(d)));
           pips = this.pips(0, 1);
         } else {
-          const cur = run?.getSkill(d.id)?.level ?? 1;
+          const own = run?.getSkill(d.id);
+          const cur = own?.level ?? 1;
+          const muts = own?.muts ?? [];
           tag = `${t('lv', { n: cur })} → ${cur + 1 >= SKILL_MAX_LEVEL ? t('lvMax') : t('lv', { n: cur + 1 })}`;
-          lines = formatSkillDiff(d.levels[cur - 1], d.levels[cur]).map((l) => this.hl(l));
+          // ค่าที่แสดงรวมการกลายพันธุ์ที่เลือกไว้แล้ว = ตัวเลขจริงในสนาม
+          lines = formatSkillDiff(applyMutations(d.levels[cur - 1], muts), applyMutations(d.levels[cur], muts)).map((l) => this.hl(l));
+          const branch = MUT_LEVELS.indexOf(cur + 1 as 3 | 5);
+          if (branch >= 0 && mutationsFor(d.id, (branch + 1) as 1 | 2).length) lines.push(`<span class="recipe ready">${this.icon('mutate', 's')} ${esc(t('mutNext'))}</span>`);
           // ใบที่ทำให้เลเวลเต็ม: บอกไอเทมคู่ที่จะปลุกพลังให้ทันที
           if (cur + 1 >= SKILL_MAX_LEVEL) lines.push(this.catalystLine(d.catalyst, !!run?.hasCatalyst(d)));
           pips = this.pips(cur, cur + 1);
@@ -943,11 +1168,11 @@ export class UI {
         // ไอเทมคู่ของสกิลที่ถืออยู่: ถือไว้แล้วสกิลจะปลุกพลังเองเมื่อเลเวลเต็ม
         const pair = run?.skills.find((sk) => !sk.evolved && sk.def.catalyst === it.id);
         if (pair) lines.push(`<span class="recipe ready">${esc(t('catalystFor', { skill: t(pair.def.name) }))}</span>`);
-        const r = recipeFor(it.id);
+        const r = buildPath(it.id)[0];
         if (r) {
           const partner = ITEM_MAP[r.a === it.id ? r.b : r.a];
           const owned = run?.items.includes(partner.id);
-          lines.push(`<span class="recipe ${owned ? 'ready' : ''}">${esc(t('combinesWith', { a: t(partner.name), b: t(ITEM_MAP[r.result].name) }))}</span>`);
+          lines.push(`<span class="recipe ${owned ? 'ready' : ''}">${esc(t('combinesWith', { a: t(partner.name), b: t(ITEM_MAP[r.result].name) }))}</span>${this.pathHtml(it.id, run?.items ?? [], false)}`);
         }
         break;
       }
@@ -975,6 +1200,28 @@ export class UI {
       <ul>${lines.map((l) => `<li>${this.ar(l)}</li>`).join('')}</ul>
       ${pips}
     </button>`;
+  }
+
+  /**
+   * เส้นทางผสมของไอเทมจนสุดสาย: ชิ้นนี้ + คู่ → ผล (+ คู่ → วัตถุโบราณ)
+   * กรอบทอง = ถืออยู่, กรอบส้ม = ถือวัตถุดิบของมันอยู่บางส่วน, กรอบเขียว = ชิ้นที่กำลังเสนอ
+   */
+  private pathHtml(itemId: string, held: readonly string[], own: boolean): string {
+    const steps = buildPath(itemId);
+    if (!steps.length) return '';
+    const chip = (id: string, cls: string) => `<i class="pc ${cls}"><img class="ic s" src="${iconUrl(id)}" alt=""></i>`;
+    const state = (id: string) => (held.includes(id) ? 'own' : baseParts(id).some((p) => holdsItem(held, p)) ? 'part' : '');
+    const words: string[] = [];
+    let cur = itemId;
+    let h = chip(cur, own ? 'own' : 'new');
+    for (const r of steps) {
+      const partner = r.a === cur ? r.b : r.a;
+      h += `<i class="plus">+</i>${chip(partner, state(partner))}<i class="arr"></i>${chip(r.result, '')}`;
+      words.push(t('pathStep', { a: t(ITEM_MAP[partner].name), b: t(ITEM_MAP[r.result].name) }));
+      cur = r.result;
+    }
+    const label = `${t('buildPath')}: ${t(ITEM_MAP[itemId].name)} ${words.join(' ')}`;
+    return `<span class="path" role="img" aria-label="${esc(label)}" title="${esc(label)}">${h}<b>${esc(t(ITEM_MAP[cur].name))}</b></span>`;
   }
 
   private elementLine(el: Element, run: RunState | undefined): string {
@@ -1028,14 +1275,173 @@ export class UI {
     </div>`;
   }
 
+  /** โครงหน้าต่างการ์ดกลางรอบ (หัวข้อ + คำอธิบาย + การ์ด + ปุ่มใต้การ์ด) */
+  private cardsModal(icon: string, title: string, sub: string, cards: string, actions = ''): string {
+    return `<div class="full dim center">
+      <div class="levelup">
+        <h2>${this.icon(icon)}${title}</h2>
+        <p class="sub">${sub}</p>
+        <div class="cards">${cards}</div>
+        ${actions ? `<div class="actions">${actions}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  private mutateHtml(): string {
+    const p = this.mutate;
+    if (!p) return '';
+    const run = this.run;
+    const d = SKILL_MAP[p.skillId];
+    const own = run?.getSkill(d.id);
+    const lvl = MUT_LEVELS[p.tier - 1];
+    const base = own ? (own.evolved ? d.evolved : d.levels[own.level - 1]) : d.levels[lvl - 1];
+    const have: MutationDef[] = own?.muts ?? [];
+    const before = applyMutations(base, have);
+    const cards = p.options
+      .map((id, i) => {
+        const m = MUT_MAP[id];
+        const lines = [esc(t(m.desc)), ...skillDiffRows(before, applyMutations(base, [...have, m])).map((r) => this.hl(r.text, r.worse))];
+        const el = m.flags?.element;
+        if (el) lines.push(`<span class="elem">${this.icon(el, 's')} ${esc(t('elementLine', { el: t(ELEMENTS[el].name), fx: t(ELEMENTS[el].effect) }))}</span>`);
+        return `<button class="card offer win pick above pop c-mut" data-act="mutate" data-arg="${id}">
+          <span class="key" aria-hidden="true">${i + 1}</span>
+          <span class="ico cell">${this.icon(d.id)}</span>
+          <h3>${esc(t(m.name))}</h3>
+          <p class="tag">${esc(t(own?.evolved ? d.evoName : d.name))} · ${t('mutBranch', { n: p.tier, lv: lvl })}</p>
+          <ul>${lines.map((l) => `<li>${this.ar(l)}</li>`).join('')}</ul>
+        </button>`;
+      })
+      .join('');
+    return this.cardsModal('mutate', t('mutateTitle'), esc(t('mutateSub', { skill: t(d.name), n: lvl })), cards);
+  }
+
+  private routeHtml(): string {
+    const p = this.route;
+    if (!p) return '';
+    const final = p.stage >= STAGES;
+    const card = (o: RouteOption, i: number) => {
+      const th = THEMES[o.theme];
+      const tw = TWISTS[o.twist];
+      const boss = ENEMIES[final ? BOSS_BY_THEME[o.theme] : MINIBOSS_ORDER[(p.stage - 1) % MINIBOSS_ORDER.length]];
+      const rw = ROUTE_REWARDS[o.reward];
+      const wk = this.weakHtml(boss);
+      const art = this.game.textures.exists(THEME_ART[o.theme]) ? `<img class="spr" src="${this.game.textures.getBase64(THEME_ART[o.theme])}" alt="">` : '';
+      return `<button class="card offer win pick above pop c-route" data-act="route" data-arg="${i}">
+        <span class="key" aria-hidden="true">${i + 1}</span>
+        <span class="ico cell">${art}</span>
+        <h3>${esc(t(th.name))}</h3>
+        <p class="tag ${tw.danger ? 'risk' : ''}">${this.icon('skull', 's').repeat(tw.danger)} ${esc(t(tw.name))}${tw.danger ? ` — ${esc(t(tw.desc))}` : ''}</p>
+        <ul>
+          <li>${esc(t(th.mechanic))}</li>
+          <li>${esc(t(final ? 'routeBossFinal' : 'routeBossStage', { name: t(boss.name) }))}${wk ? `<small class="wk">${wk}</small>` : ''}</li>
+          <li><span class="recipe ready">${this.icon(rw.icon, 's')} ${esc(t('routeReward', { name: t(rw.name) }))}</span></li>
+        </ul>
+      </button>`;
+    };
+    return this.cardsModal('scroll', t('routeTitle'), esc(t('routeSub', { stage: t('stageOf', { n: p.stage, max: STAGES }) })), p.options.map(card).join(''));
+  }
+
+  private shopRow(e: ShopEntry, i: number, run: RunState): string {
+    let icon: string;
+    let name: string;
+    let info: string;
+    let path = '';
+    if (e.kind === 'item') {
+      const it = ITEM_MAP[e.id];
+      icon = this.icon(it.id);
+      name = t(it.name);
+      info = [...formatMods(it.mods), ...(it.desc ? [t(it.desc)] : [])].join(' · ');
+      path = this.pathHtml(it.id, run.items, false);
+    } else {
+      const k = e.kind;
+      icon = this.icon(k === 'reroll' ? 'dice' : k === 'banish' ? 'xmark' : k);
+      name = t(k === 'heal' ? 'shop_heal' : k === 'reroll' ? 'shop_reroll' : k === 'banish' ? 'shop_banish' : 'shop_core');
+      info = t(k === 'heal' ? 'shop_heal_d' : k === 'reroll' ? 'shop_reroll_d' : k === 'banish' ? 'shop_banish_d' : 'shop_core_d');
+    }
+    // ช่องเต็มยังซื้อได้ ถ้าชิ้นนี้ผสมกับของที่ถืออยู่ทันที
+    const full = e.kind === 'item' && run.items.length >= MAX_ITEM_SLOTS && !run.partnerHeld(e.id);
+    const poor = run.coins < e.price;
+    const side = e.sold ? t('shopSoldOut') : full ? t('shopFull') : `${e.price} ${this.icon('coin', 's')}`;
+    return `<button class="shop-row pick ${e.sold ? 'sold' : ''}" data-act="shop-buy" data-arg="${i}" ${e.sold || full || poor ? 'disabled' : ''}>
+      <span class="cell">${icon}</span>
+      <span class="sr-main"><b>${esc(name)}</b><small>${esc(info)}</small>${path}</span>
+      <span class="sr-price ${!e.sold && (full || poor) ? 'poor' : ''}">${side}</span>
+    </button>`;
+  }
+
+  private shopHtml(): string {
+    const run = this.run;
+    if (!run) return '';
+    const stock = run.shop.map((e, i) => this.shopRow(e, i, run)).join('');
+    const mine = run.items
+      .map((id) => {
+        const it = ITEM_MAP[id];
+        const arm = this.sellArm === id;
+        return `<button class="shop-row pick ${arm ? 'arm' : ''}" data-act="shop-sell" data-arg="${id}">
+          <span class="cell">${this.icon(id)}</span>
+          <span class="sr-main"><b>${esc(t(it.name))}</b><small>${arm ? esc(t('shopConfirm')) : t('itemTier', { n: it.tier })}</small>${arm ? '' : this.pathHtml(id, run.items, true)}</span>
+          <span class="sr-price gain">+${SELL_PRICE[it.tier]} ${this.icon('coin', 's')}</span>
+        </button>`;
+      })
+      .join('');
+    const cost = run.shopRerollCost;
+    return `<div class="full dim center">
+      <div class="panel win modal wide pop shop">
+        <header class="bar"><span></span><h2>${this.icon('merchant')}${t('shopTitle')}</h2><span class="chip win pad purse" aria-label="${t('coins')} ${run.coins}">${this.icon('coin', 's')} ${run.coins}</span></header>
+        <div class="shop-grid">
+          <section><h3>${t('shopStock')}</h3><div class="list shop-list">${stock}</div></section>
+          <section><h3>${t('shopYours')} <small>${run.items.length}/${MAX_ITEM_SLOTS}</small></h3>${mine ? `<div class="list shop-list">${mine}</div>` : `<p class="muted">${t('shopNoItems')}</p>`}</section>
+        </div>
+        <div class="cmd">
+          <button class="pick" data-act="shop-reroll" ${run.coins >= cost ? '' : 'disabled'}>${t('shopReroll')} · ${cost} ${this.icon('coin', 's')}</button>
+          <button class="pick primary" data-default data-esc data-act="shop-close">${t('shopLeave')}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  private pactHtml(): string {
+    const cards = this.pactIds
+      .map((id, i) => {
+        const p = PACT_MAP[id];
+        return `<button class="card offer win pick above pop c-pact" data-act="pact" data-arg="${id}">
+          <span class="key" aria-hidden="true">${i + 1}</span>
+          <span class="ico cell">${this.icon('pact')}</span>
+          <h3>${esc(t(p.name))}</h3>
+          <ul>
+            <li class="boon"><small>${t('pactBoon')}</small>${esc(t(p.boon))}</li>
+            <li class="cost"><small>${t('pactCost')}</small>${esc(t(p.cost))}</li>
+          </ul>
+        </button>`;
+      })
+      .join('');
+    return this.cardsModal('pact', t('pactTitle'), t('pactSub'), cards, `<button class="btn small" data-esc data-act="pact" data-arg="">${t('pactDecline')}</button>`);
+  }
+
+  private bountyHtml(): string {
+    const cards = this.bountyIds
+      .map((id, i) => {
+        const r = BOUNTY_REWARDS[id];
+        return `<button class="card offer win pick above pop c-misc" data-act="bounty" data-arg="${id}">
+          <span class="key" aria-hidden="true">${i + 1}</span>
+          <span class="ico cell">${this.icon(r.icon)}</span>
+          <h3>${esc(t(r.name))}</h3>
+          <ul><li>${esc(t(r.desc))}</li></ul>
+        </button>`;
+      })
+      .join('');
+    return this.cardsModal('trophy', t('bountyTitle'), t('bountySub'), cards);
+  }
+
   private pauseHtml(): string {
     const run = this.run;
     const skills = run
       ? run.skills
-          .map(
-            (s) =>
-              `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}</small>${s.def.element ? this.elIcon(s.def.element) : ''}</li>`,
-          )
+          .map((s) => {
+            const el = run.elementOf(s);
+            const muts = s.muts.length ? `<li class="sub-li">${this.icon('mutate', 's')} ${s.muts.map((m) => esc(t(m.name))).join(' · ')}</li>` : '';
+            return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}</small>${el ? this.elIcon(el) : ''}</li>${muts}`;
+          })
           .join('')
       : '';
     // ธาตุที่มีในบิลด์: จำนวนแหล่ง / จำนวนที่ต้องใช้เพื่อสั่นพ้อง
@@ -1046,7 +1452,23 @@ export class UI {
           .join('')
       : '';
     const curses = run && run.curses.size ? `<p class="note">${this.icon('skull', 's')} ${esc(this.curseNames([...run.curses]))}</p>` : '';
-    const items = run ? run.items.map((id) => `<li>${this.icon(id)} ${esc(t(ITEM_MAP[id].name))}</li>`).join('') : '';
+    // ไอเทม: บรรทัดล่างของแต่ละชิ้น = เส้นทางผสมที่ยังไปต่อได้ (ชิ้นขั้นสูงสุดบอกว่าสุดสายแล้ว)
+    const items = run
+      ? run.items
+          .map((id) => {
+            const path = this.pathHtml(id, run.items, true);
+            return `<li>${this.icon(id)} ${esc(t(ITEM_MAP[id].name))} <small>${t('itemTier', { n: ITEM_MAP[id].tier })}</small></li>${path ? `<li class="sub-li">${path}</li>` : ''}`;
+          })
+          .join('')
+      : '';
+    const pacts = run?.pacts.length
+      ? `<h3>${t('pacts')}</h3><ul class="plain">${run.pacts.map((p) => `<li>${this.icon('pact')} ${esc(t(p.name))}</li><li class="sub-li">${esc(t(p.boon))} / <span class="down">${esc(t(p.cost))}</span></li>`).join('')}</ul>`
+      : '';
+    const charm = run && run.charm.id !== 'none' ? `<p class="note">${this.icon(`charm_${run.charm.id}`, 's')} ${esc(t('charmOf', { name: t(run.charm.name), desc: t(run.charm.desc) }))}</p>` : '';
+    const theme = this.scene?.theme;
+    const where = run
+      ? `${t('stageOf', { n: run.stage + 1, max: STAGES })}${theme ? ` · ${esc(t(theme.name))}` : ''}${run.twist !== 'calm' ? ` · ${esc(t(TWISTS[run.twist].name))}` : ''} · ${this.icon('coin', 's')} ${run.coins}`
+      : '';
     const stats = run
       ? formatStats(run.stats)
           .map((s) => {
@@ -1058,9 +1480,10 @@ export class UI {
     return `<div class="full dim center">
       <div class="panel win modal wide pop">
         <h2>${t('paused')}</h2>
+        ${where ? `<p class="sub">${where}</p>` : ''}
         <div class="pause-grid">
-          <div><h3>${t('skill')}</h3><ul class="plain">${skills}</ul>${elems ? `<p class="elems"><b>${t('resonance')}</b>${elems}</p>` : ''}</div>
-          <div><h3>${t('item')}</h3><ul class="plain">${items || `<li class="muted">${t('none')}</li>`}</ul>${curses}</div>
+          <div><h3>${t('skill')} <small>${run ? `${run.skills.length}/${run.skillSlots}` : ''}${run && run.skillSlots < MAX_SKILL_SLOTS ? ` ${this.icon('lock', 's')}${MAX_SKILL_SLOTS - run.skillSlots}` : ''}</small></h3><ul class="plain">${skills}</ul>${elems ? `<p class="elems"><b>${t('resonance')}</b>${elems}</p>` : ''}</div>
+          <div><h3>${t('item')} <small>${run ? `${run.items.length}/${MAX_ITEM_SLOTS}` : ''}</small></h3><ul class="plain">${items || `<li class="muted">${t('none')}</li>`}</ul>${pacts}${charm}${curses}</div>
           <div><h3>${t('stats')}</h3><dl class="stats compact inset">${stats}</dl></div>
         </div>
         <div class="cmd">
@@ -1083,7 +1506,12 @@ export class UI {
     for (const ti of rw.titles) rewards.push(t('unlockedTitle', { name: t(ti) }));
     if (rw.skin) rewards.push(t('unlockedSkin'));
     for (const q of rw.quests) rewards.push(`${t('questDone', { name: t(q.name) })} — ${this.questReward(q)}`);
-    if (rw.masteryUp) rewards.push(t('masteryUp', { name: t(HERO_MAP[r.heroId].name), n: rw.masteryUp }));
+    if (rw.masteryUp) {
+      rewards.push(t('masteryUp', { name: t(HERO_MAP[r.heroId].name), n: rw.masteryUp }));
+      // ระดับความชำนาญใหม่เปิดตัวเลือกในชุดเตรียม
+      const opened = [...unlocksAt(rw.masteryUp), ...(rw.masteryUp === ULT2_UNLOCK ? [HERO_MAP[r.heroId].ability2.name] : [])];
+      for (const n of opened) rewards.push(t('unlockedLoadout', { name: t(n) }));
+    }
     if (rw.dailyBest) rewards.push(t('newBest'));
     if (rw.endlessBest) rewards.push(t('newEndlessBest'));
     const canNext = r.victory && r.mode !== 'daily' && r.tier < TIERS.length && isTierUnlocked(r.tier + 1);
@@ -1097,6 +1525,7 @@ export class UI {
         ${r.curses.length ? `<p class="note center-text">${this.icon('skull', 's')} ${esc(this.curseNames(r.curses))}</p>` : ''}
         <dl class="stats inset">
           <dt>${t('time')}</dt><dd>${fmtTime(r.time)}</dd>
+          <dt>${t('stageReached')}</dt><dd>${Math.min(r.stage, STAGES)}/${STAGES}</dd>
           <dt>${t('kills')}</dt><dd>${r.kills}</dd>
           <dt>${t('level')}</dt><dd>${r.level}</dd>
           ${rw.score !== undefined ? `<dt>${t('score')}</dt><dd class="gain">${rw.score}</dd>` : ''}

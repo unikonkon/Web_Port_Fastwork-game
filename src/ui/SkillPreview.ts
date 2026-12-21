@@ -5,6 +5,8 @@ import {
   HEX_DURATION,
   HEX_MAX_STACKS,
   HEX_PER_STACK,
+  LEGION_DMG,
+  LEGION_MINIONS,
   MARK_CHANCE,
   MARK_CRIT_BONUS,
   type HeroDef,
@@ -37,7 +39,38 @@ const PROJ_TEX: Record<string, string> = {
   lance: 'pr_lance',
   boomerang: 'pr_scythe',
   homing: 'pr_wisp',
+  familiar: 'pr_bolt',
 };
+
+/** ของที่สกิลสายอัญเชิญ/วางกับดักทิ้งไว้ในสนาม */
+interface PMinion {
+  x: number;
+  y: number;
+  atk: number;
+  punch: number;
+  left: boolean;
+}
+interface PTotem {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  t: number;
+}
+interface PPatch {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  max: number;
+}
+interface PMine {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  arm: number;
+}
 
 interface PEnemy {
   id: number;
@@ -83,6 +116,7 @@ type PFx =
   | { kind: 'bolt'; pts: { x: number; y: number }[]; t: number; life: number }
   | { kind: 'beam'; x: number; y: number; t: number; life: number }
   | { kind: 'glow'; x: number; y: number; r: number; t: number; life: number }
+  | { kind: 'slash'; x: number; y: number; r: number; dir: number; span: number; t: number; life: number }
   | { kind: 'spark'; x: number; y: number; vx: number; vy: number; t: number; life: number; color: string };
 
 interface PNum {
@@ -122,6 +156,16 @@ export class SkillPreview {
   private dmgLog: { t: number; d: number }[] = [];
   private delays: { t: number; fn: () => void }[] = [];
   private auraTick = 0;
+  /** ตำแหน่งฮีโร่: อยู่กลางจอเสมอ ยกเว้นสกิลทางเพลิงที่ต้องเดินจึงจะทำงาน (เดินวนเป็นวง) */
+  private hx = 0;
+  private hy = 0;
+  private minions: PMinion[] = [];
+  private famT: number[] = [];
+  private totems: PTotem[] = [];
+  private patches: PPatch[] = [];
+  private mines: PMine[] = [];
+  private trailX = 0;
+  private trailY = 0;
   private halfW = VIEW_W / 2;
   private halfH = (VIEW_W * ASPECT) / 2;
 
@@ -174,6 +218,12 @@ export class SkillPreview {
     this.dmgLog = [];
     this.delays = [];
     this.auraTick = 0.2;
+    this.hx = this.hy = this.trailX = this.trailY = 0;
+    this.minions = [];
+    this.famT = [];
+    this.totems = [];
+    this.patches = [];
+    this.mines = [];
     for (let i = 0; i < ENEMY_N; i++) {
       const e = this.makeEnemy();
       // เริ่มแบบกระจายระยะ ให้เห็นการยิงตั้งแต่วินาทีแรก
@@ -236,11 +286,13 @@ export class SkillPreview {
         }
         continue;
       }
-      const d = Math.hypot(e.x, e.y) || 1;
+      const ex = e.x - this.hx;
+      const ey = e.y - this.hy;
+      const d = Math.hypot(ex, ey) || 1;
       const slow = e.slowT > 0 ? 0.6 : 1;
       if (d > 34) {
-        e.x -= (e.x / d) * ENEMY_SPEED * slow * dt;
-        e.y -= (e.y / d) * ENEMY_SPEED * slow * dt;
+        e.x -= (ex / d) * ENEMY_SPEED * slow * dt;
+        e.y -= (ey / d) * ENEMY_SPEED * slow * dt;
       }
       e.x += e.kx * dt * 8;
       e.y += e.ky * dt * 8;
@@ -284,6 +336,9 @@ export class SkillPreview {
     const b = this.cfg.skill.behaviour;
     if (b === 'orbit') this.updateOrbit();
     else if (b === 'aura') this.updateAura(dt);
+    else if (b === 'minion') this.updateMinions(dt);
+    else if (b === 'familiar') this.updateFamiliars(dt);
+    else if (b === 'trail') this.updateTrail();
     else {
       this.timer -= dt;
       if (this.timer <= 0) {
@@ -294,6 +349,7 @@ export class SkillPreview {
     }
 
     this.updateProjectiles(dt);
+    this.updateField(dt);
 
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i];
@@ -320,7 +376,14 @@ export class SkillPreview {
   }
 
   private get count(): number {
-    return this.st.count + (this.cfg.skill.kind === 'projectile' ? this.stats.projectiles : 0);
+    const { skill, hero } = this.cfg;
+    if (skill.kind === 'summon') return this.st.count + (hero.passive === 'legion' ? LEGION_MINIONS : 0);
+    return this.st.count + (skill.kind === 'projectile' ? this.stats.projectiles : 0);
+  }
+
+  /** ตัวคูณดาเมจของสิ่งที่อัญเชิญ (พรสวรรค์ของฮีโร่สายอัญเชิญ) */
+  private get summonMul(): number {
+    return this.cfg.hero.passive === 'legion' ? 1 + LEGION_DMG : 1;
   }
 
   private nearest(x: number, y: number, r: number, n: number): PEnemy[] {
@@ -453,8 +516,162 @@ export class SkillPreview {
         }
         return true;
       }
+      case 'totem': {
+        // ในเกมเสาปักตรงที่ยืน — ฮีโร่ในจอตัวอย่างไม่เดิน จึงปักเยื้องไปทางศัตรูให้เห็นวงของเสา
+        const r = 95 * area;
+        for (let i = 0; i < n; i++) {
+          const a = this.facing + (i * Math.PI * 2) / n;
+          const off = i === 0 ? 60 : 84;
+          const x = Math.cos(a) * off;
+          const y = Math.sin(a) * off * 0.8;
+          if (this.totems.length >= 4) this.totems.shift();
+          this.totems.push({ x, y, r, life: st.duration, t: 0.3 });
+          this.fx.push({ kind: 'ring', x, y, r, t: 0, life: 0.3 });
+        }
+        return true;
+      }
+      case 'sweep': {
+        if (!this.nearest(0, 0, 150 * area, 1).length) return false;
+        const r = 100 * area;
+        const cut = (dir: number, span: number) => {
+          this.fx.push({ kind: 'slash', x: 0, y: 0, r, dir, span, t: 0, life: 0.2 });
+          for (const e of this.inRadius(0, 0, r)) {
+            if (e.x * e.x + e.y * e.y > 26 * 26 && Math.abs(wrap(Math.atan2(e.y, e.x) - dir)) > span / 2) continue;
+            this.damage(e, st.damage, 150, 0, 0);
+          }
+        };
+        if (this.evolved && d.evoFlags?.doublePulse) {
+          cut(this.facing, Math.PI * 2);
+          this.delays.push({ t: this.now + 0.22, fn: () => cut(this.facing, Math.PI * 2) });
+        } else cut(this.facing, 2.3);
+        return true;
+      }
+      case 'mine': {
+        const r = 80 * area;
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const dist = 46 + Math.random() * 70;
+          if (this.mines.length >= 10) this.mines.shift();
+          this.mines.push({ x: Math.cos(a) * dist, y: Math.sin(a) * dist * 0.8, r, life: st.duration, arm: 0.4 });
+        }
+        return true;
+      }
       default:
         return false;
+    }
+  }
+
+  /** ลูกสมุน: เดินเข้าหาศัตรูที่ใกล้ฮีโร่ที่สุด (คนละตัว) แล้วฟันเป็นจังหวะ ไม่มีเป้าก็เดินวนรอบฮีโร่ */
+  private updateMinions(dt: number): void {
+    const n = this.count;
+    while (this.minions.length < n) {
+      const a = Math.random() * Math.PI * 2;
+      this.minions.push({ x: Math.cos(a) * 40, y: Math.sin(a) * 40, atk: 0.3, punch: 0, left: false });
+    }
+    this.minions.length = n;
+    const st = this.st;
+    const size = st.area;
+    const targets = this.nearest(0, 0, 300, n);
+    this.minions.forEach((m, i) => {
+      const tg = targets.length ? targets[i % targets.length] : null;
+      const a = (i / n) * Math.PI * 2 + this.now * 0.4;
+      const dx = (tg ? tg.x : Math.cos(a) * 46) - m.x;
+      const dy = (tg ? tg.y : Math.sin(a) * 46) - m.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const reach = tg ? 12 + 14 * size : 4;
+      if (d > reach) {
+        const step = Math.min(d - reach + 1, (st.speed || 185) * dt);
+        m.x += (dx / d) * step;
+        m.y += (dy / d) * step;
+      }
+      m.left = dx < 0;
+      m.atk -= dt;
+      m.punch = Math.max(0, m.punch - dt * 5);
+      if (tg && d <= reach + 6 && m.atk <= 0) {
+        m.atk = st.cooldown * this.stats.cooldown;
+        m.punch = 1;
+        this.damage(tg, st.damage * this.summonMul, this.evolved ? 90 : 30, m.x, m.y);
+      }
+    });
+  }
+
+  /** ตำแหน่งของภูตตนที่ i (ลอยวนข้างตัวฮีโร่) */
+  private familiarPos(i: number, n: number): { x: number; y: number } {
+    const a = this.now * 1.1 + (i * Math.PI * 2) / n;
+    return { x: Math.cos(a) * 40, y: -6 + Math.sin(a) * 26 };
+  }
+
+  private updateFamiliars(dt: number): void {
+    const n = this.count;
+    while (this.famT.length < n) this.famT.push(0.3 + Math.random() * 0.5);
+    this.famT.length = n;
+    for (let i = 0; i < n; i++) {
+      this.famT[i] -= dt;
+      if (this.famT[i] > 0) continue;
+      const { x, y } = this.familiarPos(i, n);
+      const tg = this.nearest(x, y, 440, 1)[0];
+      if (!tg) {
+        this.famT[i] = 0.2;
+        continue;
+      }
+      this.famT[i] = this.st.cooldown * this.stats.cooldown;
+      this.shoot(Math.atan2(tg.y - y, tg.x - x), { x, y });
+    }
+  }
+
+  /** ทางเพลิง: ฮีโร่เดินวนเป็นวง ทิ้งกองไฟไว้ตามรอยเท้า */
+  private updateTrail(): void {
+    const a = this.now * 1.15;
+    this.hx = Math.cos(a) * 78;
+    this.hy = Math.sin(a) * 52;
+    this.facing = a + Math.PI / 2;
+    const area = this.area;
+    const gap = 26 * area;
+    if ((this.hx - this.trailX) ** 2 + (this.hy - this.trailY) ** 2 >= gap * gap) {
+      this.patches.push({ x: this.trailX, y: this.trailY, r: 24 * area, life: this.st.duration, max: this.st.duration });
+      this.trailX = this.hx;
+      this.trailY = this.hy;
+    }
+  }
+
+  /** เสา / กองไฟ / กับดัก ที่วางไว้ในสนาม */
+  private updateField(dt: number): void {
+    const st = this.st;
+    for (let i = this.totems.length - 1; i >= 0; i--) {
+      const tm = this.totems[i];
+      if ((tm.life -= dt) <= 0) {
+        this.totems.splice(i, 1);
+        continue;
+      }
+      if ((tm.t -= dt) > 0) continue;
+      tm.t = 0.7;
+      const hit = this.inRadius(tm.x, tm.y, tm.r);
+      for (const e of hit) {
+        this.fx.push({ kind: 'bolt', pts: this.zigzag([{ x: tm.x, y: tm.y - 18 }, { x: e.x, y: e.y }]), t: 0, life: 0.18 });
+        this.damage(e, st.damage * this.summonMul);
+      }
+    }
+    for (let i = this.patches.length - 1; i >= 0; i--) {
+      const pt = this.patches[i];
+      if ((pt.life -= dt) <= 0) {
+        this.patches.splice(i, 1);
+        continue;
+      }
+      for (const e of this.inRadius(pt.x, pt.y, pt.r)) {
+        if (this.now < (e.hitCd.get('patch') ?? 0)) continue;
+        e.hitCd.set('patch', this.now + st.cooldown);
+        this.damage(e, st.damage);
+      }
+    }
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const mn = this.mines[i];
+      mn.life -= dt;
+      mn.arm -= dt;
+      if (mn.life > 0 && !(mn.arm <= 0 && this.inRadius(mn.x, mn.y, 12).length)) continue;
+      this.mines.splice(i, 1);
+      this.fx.push({ kind: 'ring', x: mn.x, y: mn.y, r: mn.r, t: 0, life: 0.3 }, { kind: 'glow', x: mn.x, y: mn.y, r: mn.r, t: 0, life: 0.3 });
+      this.sparks(mn.x, mn.y, hex(this.cfg.skill.color), 8);
+      for (const e of this.inRadius(mn.x, mn.y, mn.r)) this.damage(e, st.damage, 80, mn.x, mn.y);
     }
   }
 
@@ -680,11 +897,30 @@ export class SkillPreview {
       ctx.restore();
     }
 
+    // ของที่วางไว้บนพื้น: วงของเสา / กองไฟ / กับดัก
+    for (const tm of this.totems) {
+      ctx.fillStyle = `${color}14`;
+      ctx.strokeStyle = `${color}${tm.life < 1 ? '4d' : '99'}`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(tm.x, tm.y, tm.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    for (const pt of this.patches) this.glow(ctx, pt.x, pt.y, pt.r * 1.25, color, 0.75 * Math.min(1, pt.life / 0.5) * (0.85 + Math.sin(this.now * 9 + pt.x) * 0.15));
+    const mineTex = this.mines.length ? this.img('mn_mine') : null;
+    for (const mn of this.mines) {
+      ctx.globalAlpha = mn.arm > 0 ? 0.5 : 0.85 + Math.sin(this.now * 8 + mn.x) * 0.15;
+      this.glow(ctx, mn.x, mn.y, 14, color, 0.5);
+      if (mineTex) this.sprite(ctx, mineTex, mn.x, mn.y, 20, false);
+      ctx.globalAlpha = 1;
+    }
+
     // วงแสงใต้ฮีโร่
     const hero = this.cfg.hero;
     ctx.save();
     ctx.scale(1, 0.5);
-    this.glow(ctx, 0, 24, 26, hex(hero.accent), 0.5);
+    this.glow(ctx, this.hx, this.hy * 2 + 24, 26, hex(hero.accent), 0.5);
     ctx.restore();
 
     // ศัตรู (เรียงตาม y)
@@ -731,9 +967,26 @@ export class SkillPreview {
     if (him) {
       const sc = 1 + this.punch * 0.18;
       const bob = Math.sin(this.now * 6) * 1;
-      this.sprite(ctx, him, 0, bob, 32 * sc, Math.cos(this.facing) < 0);
+      this.sprite(ctx, him, this.hx, this.hy + bob, 32 * sc, Math.cos(this.facing) < 0);
     }
-    if (this.punch > 0) this.glow(ctx, Math.cos(this.facing) * 14, Math.sin(this.facing) * 14, 16, color, this.punch * 0.8);
+    if (this.punch > 0) this.glow(ctx, this.hx + Math.cos(this.facing) * 14, this.hy + Math.sin(this.facing) * 14, 16, color, this.punch * 0.8);
+
+    // เสา ลูกสมุน และภูต
+    const totemTex = this.totems.length ? this.tint('mn_totem', skill.color) : null;
+    for (const tm of this.totems) if (totemTex) this.sprite(ctx, totemTex, tm.x, tm.y - 8, 28, false);
+    const servant = this.minions.length ? this.tint('mn_servant', 0x9ff5dd) : null;
+    this.minions.forEach((m, i) => {
+      if (servant) this.sprite(ctx, servant, m.x, m.y + Math.sin(this.now * 9 + i) * 1.5, 26 * this.st.area * (1 + m.punch * 0.25), m.left);
+    });
+    if (b === 'familiar') {
+      const wisp = this.tint('pr_wisp', skill.color);
+      const n = this.count;
+      for (let i = 0; i < n; i++) {
+        const { x, y } = this.familiarPos(i, n);
+        this.glow(ctx, x, y, 15, color, 0.5 + Math.sin(this.now * 6 + i) * 0.12);
+        if (wisp) this.sprite(ctx, wisp, x, y, 18, false);
+      }
+    }
 
     // กะโหลกวนรอบ
     if (b === 'orbit') {
@@ -795,6 +1048,23 @@ export class SkillPreview {
           ctx.globalAlpha = 1;
           this.glow(ctx, f.x, f.y, f.r * 1.3, color, k);
           break;
+        case 'slash': {
+          // วงโค้งของดาบ: กวาดจากขอบหนึ่งไปอีกขอบ แล้วจางหาย
+          const p0 = f.dir - f.span / 2;
+          ctx.globalAlpha = k * 0.9;
+          ctx.lineCap = 'butt';
+          for (const [w, col, rr] of [
+            [f.r * 0.34, color, f.r * 0.8],
+            [3, '#ffffff', f.r * 0.96],
+          ] as const) {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, rr, p0, p0 + f.span * Math.min(1, (f.t / f.life) * 2.2));
+            ctx.stroke();
+          }
+          break;
+        }
         case 'spark':
           ctx.globalAlpha = k;
           ctx.fillStyle = f.color;

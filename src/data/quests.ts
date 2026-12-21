@@ -16,6 +16,11 @@ export interface SaveStats {
   endlessBest: number;
   /** จำนวนวันที่เล่นด่านประจำวัน */
   dailyDays: number;
+  /** ซื้อของจากพ่อค้า / ค่าหัวที่สำเร็จ / พันธสัญญาที่รับ / การกลายพันธุ์ที่เลือก (สะสม) */
+  buys: number;
+  bounties: number;
+  pacts: number;
+  mutations: number;
 }
 
 export interface QuestView {
@@ -73,8 +78,8 @@ export const QUESTS: QuestDef[] = [
     goal: 2, value: (s) => s.stats.bestCurseWin, title: { th: 'ผู้ท้าคำสาป', en: 'Cursebearer' },
   },
   {
-    id: 'endless', name: { th: 'คืนที่ไม่จบ', en: 'Night Without End' }, desc: { th: 'รอด 15 นาทีในโหมดไม่สิ้นสุด', en: 'Survive 15 minutes in Endless' },
-    goal: 900, value: (s) => s.stats.endlessBest, title: { th: 'ผู้ไม่ยอมหลับ', en: 'The Sleepless' },
+    id: 'endless', name: { th: 'คืนที่ไม่จบ', en: 'Night Without End' }, desc: { th: 'รอด 12 นาทีในโหมดไม่สิ้นสุด', en: 'Survive 12 minutes in Endless' },
+    goal: 720, value: (s) => s.stats.endlessBest, title: { th: 'ผู้ไม่ยอมหลับ', en: 'The Sleepless' },
   },
   {
     id: 'kingslayer', name: { th: 'ผู้ล้มราชันย์', en: 'Kingslayer' }, desc: { th: 'ล้มบอสใหญ่ครบทั้ง 4 ตัว', en: 'Defeat all 4 great bosses' },
@@ -87,6 +92,22 @@ export const QUESTS: QuestDef[] = [
   {
     id: 'regular', name: { th: 'ขาประจำ', en: 'Regular' }, desc: { th: 'เล่นด่านประจำวันครบ 3 วัน', en: 'Play the Daily on 3 different days' },
     goal: 3, value: (s) => s.stats.dailyDays, title: { th: 'ขาประจำสุสาน', en: 'Graveyard Regular' },
+  },
+  {
+    id: 'shopper', name: { th: 'ลูกค้าประจำ', en: 'Good Customer' }, desc: { th: 'ซื้อของจากพ่อค้าเร่รวม 6 ครั้ง', en: 'Buy from the merchant 6 times in total' },
+    goal: 6, value: (s) => s.stats.buys, item: 'lucky_die',
+  },
+  {
+    id: 'bounty', name: { th: 'นักล่าค่าหัว', en: 'Bounty Hunter' }, desc: { th: 'ทำค่าหัวสำเร็จ 6 ครั้ง', en: 'Complete 6 bounties' },
+    goal: 6, value: (s) => s.stats.bounties, title: { th: 'นักล่าค่าหัว', en: 'Bounty Hunter' },
+  },
+  {
+    id: 'pactbound', name: { th: 'ผู้ผูกพันธะ', en: 'Pactbound' }, desc: { th: 'รับพันธสัญญารวม 4 ครั้ง', en: 'Accept 4 pacts in total' },
+    goal: 4, value: (s) => s.stats.pacts, title: { th: 'ผู้ผูกพันธะ', en: 'Pactbound' },
+  },
+  {
+    id: 'mutant', name: { th: 'ช่างดัดแปลง', en: 'Tinkerer' }, desc: { th: 'เลือกการกลายพันธุ์ของสกิลรวม 20 ครั้ง', en: 'Choose 20 skill mutations in total' },
+    goal: 20, value: (s) => s.stats.mutations, title: { th: 'ช่างดัดแปลงวิญญาณ', en: 'Soul Tinkerer' },
   },
 ];
 

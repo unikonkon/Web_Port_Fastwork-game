@@ -18,14 +18,25 @@ export interface ItemFx {
   dashDmg: number;
   /** ตัวคูณคูลดาวน์ท่าไม้ตาย (บวกเพิ่ม เช่น -0.25) */
   ultCd: number;
+  /** จำนวนลูกสมุนเพิ่ม (สกิลสายอัญเชิญทุกสกิล) */
+  minions: number;
+  /** ดาเมจของลูกสมุนเพิ่ม (บวกเพิ่ม เช่น 0.3 = +30%) */
+  minionDmg: number;
+  /** เหรียญที่เก็บได้เพิ่ม (บวกเพิ่ม) */
+  coinGain: number;
+  /** ส่วนลดร้านพ่อค้า (0..1) */
+  discount: number;
 }
 
-export const NO_FX: ItemFx = { venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, ultCd: 0 };
+export const NO_FX: ItemFx = {
+  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0,
+};
 
 export interface ItemDef {
   id: string;
   name: L;
-  tier: 1 | 2;
+  /** 1 = พื้นฐาน, 2 = ผสมจากพื้นฐาน 2 ชิ้น, 3 = วัตถุโบราณ ผสมจากขั้น 2 สองชิ้น */
+  tier: 1 | 2 | 3;
   mods: Partial<Stats>; // บวกเพิ่มเข้าไปในค่าพลัง
   fx?: Partial<ItemFx>;
   /** คำอธิบายผลพิเศษ (แสดงบนการ์ด) */
@@ -40,7 +51,7 @@ export interface Recipe {
   result: string;
 }
 
-/** ไอเทมพื้นฐาน (tier 1) — ได้จากการ์ดเลเวลอัปและหีบสมบัติ */
+/** ไอเทมพื้นฐาน (tier 1) — ได้จากการ์ดเลเวลอัป หีบสมบัติ และร้านพ่อค้า */
 export const BASE_ITEMS: ItemDef[] = [
   { id: 'whetstone', name: { th: 'หินลับคม', en: 'Whetstone' }, tier: 1, mods: { physDmg: 0.12 } },
   { id: 'focus_gem', name: { th: 'อัญมณีสมาธิ', en: 'Focus Gem' }, tier: 1, mods: { magicDmg: 0.12 } },
@@ -77,9 +88,27 @@ export const BASE_ITEMS: ItemDef[] = [
     id: 'echo_bell', name: { th: 'ระฆังสะท้อน', en: 'Echo Bell' }, tier: 1, mods: {}, fx: { ultCd: -0.25 }, quest: 'caster',
     desc: { th: 'ท่าไม้ตายคูลดาวน์ −25%', en: 'Ability cooldown −25%' },
   },
+  // ── สายอัญเชิญ
+  {
+    id: 'grave_bell', name: { th: 'กระดิ่งปลุกศพ', en: 'Grave Bell' }, tier: 1, mods: {}, fx: { minions: 1 },
+    desc: { th: 'สกิลสายอัญเชิญทุกสกิลได้ลูกสมุน +1', en: '+1 minion on every summon skill' },
+  },
+  {
+    id: 'marrow_charm', name: { th: 'เครื่องรางไขกระดูก', en: 'Marrow Charm' }, tier: 1, mods: {}, fx: { minionDmg: 0.3 },
+    desc: { th: 'ลูกสมุนทำดาเมจ +30%', en: 'Minions deal +30% damage' },
+  },
+  // ── สายเหรียญ
+  {
+    id: 'coin_purse', name: { th: 'ถุงเหรียญเก่า', en: 'Old Coin Purse' }, tier: 1, mods: {}, fx: { coinGain: 0.4 },
+    desc: { th: 'เก็บเหรียญได้ +40%', en: '+40% coins collected' },
+  },
+  {
+    id: 'lucky_die', name: { th: 'ลูกเต๋านำโชค', en: 'Lucky Die' }, tier: 1, mods: { critChance: 0.04 }, fx: { discount: 0.15 }, quest: 'shopper',
+    desc: { th: 'ของในร้านพ่อค้าถูกลง 15%', en: 'Merchant prices −15%' },
+  },
 ];
 
-/** ไอเทมขั้นสูง (tier 2) — ผสมอัตโนมัติเมื่อมีวัตถุดิบครบ */
+/** ไอเทมขั้น 2 — ผสมอัตโนมัติเมื่อมีวัตถุดิบครบ */
 export const COMBINED_ITEMS: ItemDef[] = [
   { id: 'reapers_edge', name: { th: 'คมเคียวมรณะ', en: 'Reaper’s Edge' }, tier: 2, mods: { physDmg: 0.3, critChance: 0.15, critMult: 0.5 } },
   { id: 'astral_prism', name: { th: 'ปริซึมดวงดาว', en: 'Astral Prism' }, tier: 2, mods: { magicDmg: 0.3, cooldown: -0.15 } },
@@ -98,6 +127,28 @@ export const COMBINED_ITEMS: ItemDef[] = [
     id: 'phantom_chime', name: { th: 'กระดิ่งมายา', en: 'Phantom Chime' }, tier: 2, mods: {}, fx: { dashCd: -0.45, dashDmg: 70, ultCd: -0.4 },
     desc: { th: 'พุ่งหลบ −45% ท่าไม้ตาย −40% และพุ่งผ่านแรงขึ้นมาก', en: 'Dash −45%, ability −40%, and a much stronger dash strike' },
   },
+  {
+    id: 'lich_crown', name: { th: 'มงกุฎลิช', en: 'Lich Crown' }, tier: 2, mods: {}, fx: { minions: 2, minionDmg: 0.6 },
+    desc: { th: 'ลูกสมุน +2 และลูกสมุนทำดาเมจ +60%', en: '+2 minions and minions deal +60% damage' },
+  },
+  {
+    id: 'merchant_seal', name: { th: 'ตราพ่อค้าเร่', en: 'Peddler’s Seal' }, tier: 2, mods: { critChance: 0.08 }, fx: { coinGain: 0.9, discount: 0.3 },
+    desc: { th: 'เก็บเหรียญได้ +90% และของในร้านถูกลง 30%', en: '+90% coins and merchant prices −30%' },
+  },
+];
+
+/** วัตถุโบราณ (ขั้น 3) — ผสมจากไอเทมขั้น 2 สองชิ้น: ของ 4 ชิ้นยุบเหลือช่องเดียว */
+export const RELIC_ITEMS: ItemDef[] = [
+  {
+    id: 'nightreaver', name: { th: 'ดาบราตรีกาล', en: 'Nightreaver' }, tier: 3, mods: { physDmg: 0.5, critChance: 0.22, critMult: 0.8, maxHp: 40 }, fx: { siphon: 1.2, ward: 7 },
+    desc: { th: 'ฟื้น HP 1.2 ต่อการกำจัด และโล่กันดาเมจชาร์จทุก 7 วิ', en: 'Restore 1.2 HP per kill; ward recharges every 7s' },
+  },
+  { id: 'starforged_aegis', name: { th: 'โล่หลอมดาว', en: 'Starforged Aegis' }, tier: 3, mods: { magicDmg: 0.5, cooldown: -0.22, armor: 7, area: 0.4 } },
+  { id: 'pilgrim_soul', name: { th: 'วิญญาณผู้จาริก', en: 'Pilgrim Soul' }, tier: 3, mods: { maxHp: 130, regen: 3.2, speed: 0.28, pickup: 1.2, xpGain: 0.2 } },
+  {
+    id: 'pestilent_throne', name: { th: 'บัลลังก์โรคร้าย', en: 'Pestilent Throne' }, tier: 3, mods: {}, fx: { venom: 1, corpseBlast: 0.35, plague: 1, minions: 3, minionDmg: 0.9 },
+    desc: { th: 'กายภาพติดพิษ ศัตรูระเบิด 35% พิษแพร่ต่อ ลูกสมุน +3 และแรงขึ้น 90%', en: 'Physical hits poison, 35% corpse blast, contagion, +3 minions dealing +90%' },
+  },
 ];
 
 export const RECIPES: Recipe[] = [
@@ -109,17 +160,48 @@ export const RECIPES: Recipe[] = [
   { a: 'venom_vial', b: 'corpse_fuse', result: 'plague_censer' },
   { a: 'blood_vial', b: 'bone_ward', result: 'ghoul_mantle' },
   { a: 'shade_feather', b: 'echo_bell', result: 'phantom_chime' },
+  { a: 'grave_bell', b: 'marrow_charm', result: 'lich_crown' },
+  { a: 'coin_purse', b: 'lucky_die', result: 'merchant_seal' },
+  // ── วัตถุโบราณ
+  { a: 'reapers_edge', b: 'ghoul_mantle', result: 'nightreaver' },
+  { a: 'astral_prism', b: 'bulwark_sigil', result: 'starforged_aegis' },
+  { a: 'barrow_heart', b: 'wanderer_cloak', result: 'pilgrim_soul' },
+  { a: 'plague_censer', b: 'lich_crown', result: 'pestilent_throne' },
 ];
 
-export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries([...BASE_ITEMS, ...COMBINED_ITEMS].map((i) => [i.id, i]));
+export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries([...BASE_ITEMS, ...COMBINED_ITEMS, ...RELIC_ITEMS].map((i) => [i.id, i]));
 
+/** สูตรที่ใช้ไอเทมนี้เป็นวัตถุดิบ (ไอเทมหนึ่งชิ้นเป็นวัตถุดิบได้สูตรเดียว — เส้นทางผสมจึงเป็นสายเดียว) */
 export function recipeFor(itemId: string): Recipe | undefined {
   return RECIPES.find((r) => r.a === itemId || r.b === itemId);
 }
 
-/** ไอเทมที่ถืออยู่ "มี" วัตถุดิบนี้หรือไม่ (นับร่างผสมที่ใช้มันด้วย) — ใช้กับไอเทมคู่ปลุกพลัง */
-export function holdsItem(items: readonly string[], id: string): boolean {
-  if (items.includes(id)) return true;
-  const r = recipeFor(id);
-  return !!r && items.includes(r.result);
+/** สูตรที่ผสมออกมาเป็นไอเทมนี้ */
+export function recipeOf(itemId: string): Recipe | undefined {
+  return RECIPES.find((r) => r.result === itemId);
 }
+
+/** ไอเทมพื้นฐานทั้งหมดที่ถูกผสมอยู่ในไอเทมนี้ (ไอเทมพื้นฐาน = ตัวมันเอง) */
+export function baseParts(itemId: string): string[] {
+  const r = recipeOf(itemId);
+  return r ? [...baseParts(r.a), ...baseParts(r.b)] : [itemId];
+}
+
+/** ไอเทมที่ถืออยู่ "มี" วัตถุดิบนี้หรือไม่ (นับร่างผสมทุกขั้นที่ใช้มันด้วย) — ใช้กับไอเทมคู่ปลุกพลังและเส้นทางผสม */
+export function holdsItem(items: readonly string[], id: string): boolean {
+  return items.some((it) => it === id || baseParts(it).includes(id));
+}
+
+/** เส้นทางผสมจากไอเทมนี้ขึ้นไปจนสุดสาย เช่น หินลับคม → คมเคียวมรณะ → ดาบราตรีกาล */
+export function buildPath(itemId: string): Recipe[] {
+  const out: Recipe[] = [];
+  let cur = recipeFor(itemId);
+  while (cur) {
+    out.push(cur);
+    cur = recipeFor(cur.result);
+  }
+  return out;
+}
+
+/** ราคาขายคืนให้พ่อค้า */
+export const SELL_PRICE: Record<1 | 2 | 3, number> = { 1: 25, 2: 60, 3: 140 };

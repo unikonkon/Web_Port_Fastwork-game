@@ -2,13 +2,25 @@
 export const GAME_W = 1280;
 export const GAME_H = 720;
 
-/** ความยาวรอบ (วินาที) — บอสใหญ่ออกเมื่อครบเวลา */
-export const RUN_DURATION = 600;
-/** เวลาที่มินิบอสออก (วินาที) */
-export const MINIBOSS_TIMES = [240, 480] as const;
+/** รอบหนึ่งมี 3 ด่าน ด่านละ 3 นาที — ครบเวลาแล้วบอสปิดด่านออก (ด่านสุดท้าย = บอสใหญ่) */
+export const STAGE_LEN = 180;
+export const STAGES = 3;
+/** ความยาวรอบไม่นับเวลาสู้บอส (วินาที) — บอสออกเมื่อครบเวลาด่าน เวลาด่านถัดไปเริ่มนับหลังเลือกเส้นทาง */
+export const RUN_DURATION = STAGE_LEN * STAGES;
+/** แต่ละด่านแบ่งเป็น 4 ช่วงคลื่น (data/waves.ts) ช่วงละ STAGE_LEN / 4 วินาที */
+export const WAVE_STEPS = 4;
+export const WAVE_STEP = STAGE_LEN / WAVE_STEPS;
+/**
+ * อัตราเร่งของรอบ เทียบกับสมดุลต้นแบบที่จูนไว้ที่ด่านละ 240 วินาที
+ * ทุกอย่างที่ "สะสมตามเวลา" คูณค่านี้ (EXP และเหรียญต่อการกำจัด, HP ศัตรูที่โตต่อนาที, โอกาสหีบ/ขวดเลือด, ความชำนาญต่อรอบ)
+ * ผู้เล่นจึงมาถึงบอสแต่ละตัวด้วยบิลด์ระดับเดิม และบอสใช้ค่าพลังเดิมได้ — เปลี่ยนความยาวด่านที่ STAGE_LEN ที่เดียว ที่เหลือปรับตาม
+ */
+export const PACE = 240 / STAGE_LEN;
 
 export const MAX_ENEMIES = 500;
 export const MAX_GEMS = 350;
+/** ช่องสกิลตอนเริ่มรอบ — ล้มบอสปิดด่านแล้วได้ภาชนะวิญญาณ เพิ่มทีละช่องจนถึง MAX_SKILL_SLOTS */
+export const START_SKILL_SLOTS = 4;
 export const MAX_SKILL_SLOTS = 6;
 export const MAX_ITEM_SLOTS = 6;
 export const SKILL_MAX_LEVEL = 5;
@@ -27,11 +39,15 @@ export const DEPTH = {
   ground: 0,
   decor: 5,
   aura: 8,
+  zone: 6,
   pickup: 10,
   enemy: 20,
+  solid: 22,
+  ally: 26,
   player: 30,
   projectile: 40,
   fx: 50,
   dmgText: 60,
   vignette: 90,
+  fog: 91,
 } as const;

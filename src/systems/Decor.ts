@@ -15,8 +15,20 @@ export class Decor {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly theme: ThemeDef,
+    private theme: ThemeDef,
   ) {}
+
+  /** เข้าด่านใหม่: เก็บของประดับเดิมทั้งหมด รอบถัดไปของ update จะวางตามฉากใหม่ */
+  setTheme(theme: ThemeDef): void {
+    this.theme = theme;
+    for (const imgs of this.used.values()) {
+      for (const img of imgs) {
+        img.setVisible(false);
+        this.pool.push(img);
+      }
+    }
+    this.used.clear();
+  }
 
   private hash(cx: number, cy: number, i: number): number {
     let h = (cx * 374761393 + cy * 668265263 + i * 2147483647) | 0;

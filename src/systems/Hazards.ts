@@ -12,6 +12,8 @@ export interface HazardSpec {
   dmg: number;
   /** ดาเมจต่อศัตรูในวง (เช่นซากพองพิษระเบิดใส่พวกเดียวกัน) */
   enemyDmg?: number;
+  /** ดาเมจต่อศัตรูเป็นสัดส่วนของ HP สูงสุด (กับดักในฉาก — บอสโดนเพียง 5% ของค่านี้) */
+  enemyPct?: number;
   color?: number;
 }
 
@@ -62,6 +64,18 @@ export class Hazards {
     g.lineStyle(2, color, 0.85).strokeCircle(x, y, r);
   }
 
+  /** โล่ด้านหน้าของทหารโล่: เส้นโค้งหันไปทาง angle */
+  shield(x: number, y: number, r: number, angle: number): void {
+    const g = this.g;
+    g.lineStyle(4, 0x3f2631, 1).beginPath().arc(x, y, r + 5, angle - 1.05, angle + 1.05).strokePath();
+    g.lineStyle(2, 0xc0cbdc, 1).beginPath().arc(x, y, r + 5, angle - 1.0, angle + 1.0).strokePath();
+  }
+
+  /** วงออร่าของศัตรู (ตัวฮีล / ตัวบัฟ) และม่านกั้นของอีลิต */
+  aura(x: number, y: number, r: number, color: number, alpha = 0.5): void {
+    this.g.lineStyle(2, color, alpha).strokeCircle(x, y, r);
+  }
+
   /** ลูกศรชี้เป้าที่อยู่นอกจอ (แท่นบูชา / หีบเดินได้) */
   pointer(cam: Phaser.Cameras.Scene2D.Camera, tx: number, ty: number, color: number): void {
     const v = cam.worldView;
@@ -105,6 +119,9 @@ export class Hazards {
         if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 <= rr * rr) this.w.hurtPlayer(h.dmg);
       }
       if (h.enemyDmg) for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, h.enemyDmg);
+      if (h.enemyPct) {
+        for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, e.maxHp * h.enemyPct * (e.def.kind === 'normal' || e.def.kind === 'prop' ? 1 : 0.05));
+      }
     }
   }
 

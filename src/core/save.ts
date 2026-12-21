@@ -1,7 +1,9 @@
+import { PACE } from '../config';
 import { curseBonus } from '../data/curses';
 import { getTier, TIERS } from '../data/difficulty';
 import { HEROES, type HeroDef } from '../data/heroes';
 import type { ItemDef } from '../data/items';
+import { cleanLoadout, type Loadout } from '../data/loadout';
 import { QUEST_MAP, QUESTS, type QuestDef, type QuestView, type SaveStats } from '../data/quests';
 import type { L } from './types';
 
@@ -27,10 +29,14 @@ export interface SaveData {
   daily: { date: string; best: number; tries: number };
   /** ตัวปรับรอบที่เลือกไว้ล่าสุด */
   mods: { endless: boolean; curses: string[] };
+  /** id ฮีโร่ → ชุดเตรียมที่เลือกไว้ล่าสุด */
+  loadout: Record<string, Partial<Loadout>>;
 }
 
 const KEY = 'gravenight_save_v1';
-const STATS0: SaveStats = { dashes: 0, ults: 0, reactions: 0, altars: 0, mimics: 0, bestEvos: 0, bestCurseWin: 0, endlessBest: 0, dailyDays: 0 };
+const STATS0: SaveStats = {
+  dashes: 0, ults: 0, reactions: 0, altars: 0, mimics: 0, bestEvos: 0, bestCurseWin: 0, endlessBest: 0, dailyDays: 0, buys: 0, bounties: 0, pacts: 0, mutations: 0,
+};
 const DEFAULTS: SaveData = {
   highestCleared: 0,
   titles: [],
@@ -45,6 +51,7 @@ const DEFAULTS: SaveData = {
   stats: { ...STATS0 },
   daily: { date: '', best: 0, tries: 0 },
   mods: { endless: false, curses: [] },
+  loadout: {},
 };
 
 function load(): SaveData {
@@ -65,6 +72,7 @@ function load(): SaveData {
     stats: { ...STATS0, ...(raw.stats ?? {}) },
     daily: { ...DEFAULTS.daily, ...(raw.daily ?? {}) },
     mods: { endless: !!raw.mods?.endless, curses: [...(raw.mods?.curses ?? [])] },
+    loadout: { ...(raw.loadout ?? {}) },
   };
 }
 
@@ -120,6 +128,11 @@ export function masteryProgress(xp: number): [number, number] {
   return [xp - MASTERY_STEPS[lv - 1], MASTERY_STEPS[lv] - MASTERY_STEPS[lv - 1]];
 }
 
+/** ชุดเตรียมของฮีโร่ที่ใช้ได้จริงตามระดับความชำนาญ */
+export function loadoutOf(heroId: string): Loadout {
+  return cleanLoadout(save.loadout[heroId], masteryLevel(save.mastery[heroId] ?? 0));
+}
+
 // ───────────────────────── ภารกิจ ─────────────────────────
 export function questView(): QuestView {
   return {
@@ -171,6 +184,10 @@ export interface RunSummary {
   altars: number;
   mimics: number;
   evos: number;
+  buys: number;
+  bounties: number;
+  pacts: number;
+  mutations: number;
   /** ด่านประจำวัน: วันที่ของด่าน */
   dailyDate?: string;
   /** รางวัลผ่านระดับที่บันทึกไปแล้วตอนล้มบอส (โหมดไม่สิ้นสุด) */
@@ -220,6 +237,10 @@ export function recordRun(s: RunSummary): RunRewards {
   st.reactions += s.reactions;
   st.altars += s.altars;
   st.mimics += s.mimics;
+  st.buys += s.buys;
+  st.bounties += s.bounties;
+  st.pacts += s.pacts;
+  st.mutations += s.mutations;
   st.bestEvos = Math.max(st.bestEvos, s.evos);
   if (s.victory) st.bestCurseWin = Math.max(st.bestCurseWin, s.curses.length);
   if (s.mode === 'endless' && s.time > st.endlessBest) {
@@ -240,9 +261,9 @@ export function recordRun(s: RunSummary): RunRewards {
     }
   }
 
-  // ความชำนาญ: เวลา + จำนวนกำจัด + ชนะ คูณด้วยระดับความยากและคำสาป
+  // ความชำนาญ: เวลา + จำนวนกำจัด + ชนะ คูณด้วยระดับความยากและคำสาป (เวลา/กำจัด × PACE: รอบสั้นลงแต่ได้ความชำนาญต่อรอบเท่าเดิม)
   const before = save.mastery[s.heroId] ?? 0;
-  const gain = Math.round((s.time / 6 + s.kills / 20 + (s.victory ? 100 : 0)) * (1 + 0.25 * (s.tier - 1)) * (1 + curseBonus(s.curses)));
+  const gain = Math.round(((s.time / 6 + s.kills / 20) * PACE + (s.victory ? 100 : 0)) * (1 + 0.25 * (s.tier - 1)) * (1 + curseBonus(s.curses)));
   save.mastery[s.heroId] = before + gain;
   rewards.masteryGain = gain;
   if (masteryLevel(before + gain) > masteryLevel(before)) rewards.masteryUp = masteryLevel(before + gain);

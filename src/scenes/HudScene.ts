@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
-import { GAME_H, GAME_W, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, RUN_DURATION } from '../config';
+import { GAME_H, GAME_W, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, STAGES } from '../config';
 import { iconKey } from '../core/icons';
+import { ELEMENTS } from '../data/elements';
 import { ITEM_MAP } from '../data/items';
+import { fmtTime } from '../ui/format';
 import { t } from '../i18n';
 import type { GameScene } from './GameScene';
 
@@ -73,6 +75,13 @@ export class HudScene extends Phaser.Scene {
   private hpText!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
   private eventText!: Phaser.GameObjects.Text;
+  private stageText!: Phaser.GameObjects.Text;
+  private nextText!: Phaser.GameObjects.Text;
+  private bossInfo!: Phaser.GameObjects.Text;
+  private bountyText!: Phaser.GameObjects.Text;
+  private buffText!: Phaser.GameObjects.Text;
+  private coinText!: Phaser.GameObjects.Text;
+  private coinIcon!: Phaser.GameObjects.Image;
   private debug?: Phaser.GameObjects.Text;
   private slotIcons: Phaser.GameObjects.Image[] = [];
   private sig = '';
@@ -100,6 +109,13 @@ export class HudScene extends Phaser.Scene {
     this.hpText = txt().setOrigin(0, 0.5);
     this.bossText = txt('#ff706d').setOrigin(0.5, 0);
     this.eventText = txt('#feae34').setOrigin(0.5, 0);
+    this.stageText = txt('#eaa56c').setOrigin(1, 0);
+    this.nextText = txt('#c0cbdc').setOrigin(0, 0);
+    this.bossInfo = txt('#c0cbdc').setOrigin(0.5, 0);
+    this.bountyText = txt('#69ffd4').setOrigin(0.5, 0);
+    this.buffText = txt('#feae34').setOrigin(0, 1);
+    this.coinText = txt('#feae34').setOrigin(1, 0.5);
+    this.coinIcon = this.add.image(0, 0, iconKey('coin'));
     if (import.meta.env.DEV) {
       this.debug = this.add
         .text(GAME_W / 2, GAME_H - 10, '', { fontFamily: FONT, fontSize: '12px', color: '#8b9bb4', stroke: OUT, strokeThickness: 4 })
@@ -124,12 +140,27 @@ export class HudScene extends Phaser.Scene {
     size(this.levelText, 20).setPosition(GAME_W - r(12), m.xpH + r(4));
     size(this.bossText, 18).setPosition(GAME_W / 2, m.xpH + r(48));
     size(this.eventText, 17).setX(GAME_W / 2);
+    size(this.bountyText, 17).setX(GAME_W / 2);
+    size(this.bossInfo, 15);
+    // ด่านและเวลาก่อนบอสออก ขนาบสองข้างของนาฬิกา
+    // (HUD ขยายบนจอเล็กจนแถวช่องสกิลยื่นมาถึง → ย้ายทั้งคู่ไปซ้อนสองบรรทัดทางขวาของนาฬิกา)
+    const slotsRight = m.x0 + MAX_SKILL_SLOTS * (m.slot + m.gap);
+    if (GAME_W / 2 - r(62) - r(96) < slotsRight + r(8)) {
+      size(this.stageText, 17).setOrigin(0, 0).setPosition(GAME_W / 2 + r(62), m.xpH + r(1));
+      size(this.nextText, 17).setPosition(GAME_W / 2 + r(62), m.xpH + r(23));
+    } else {
+      size(this.stageText, 17).setOrigin(1, 0).setPosition(GAME_W / 2 - r(62), m.xpH + r(15));
+      size(this.nextText, 17).setPosition(GAME_W / 2 + r(62), m.xpH + r(15));
+    }
 
     // ปุ่มหยุดเกมเป็น HTML ที่มุมขวาบนของหน้าจอ: เว้นที่ให้เฉพาะเมื่อมันทับ canvas จริง (บนมือถือมันอยู่ในแถบดำข้างจอ)
     const pauseLeft = window.innerWidth - 56;
     this.killInset = rect.right > pauseLeft ? (rect.right - pauseLeft) / shown + r(8) : 0;
     size(this.killText, 18).setPosition(GAME_W - r(12) - this.killInset, m.xpH + r(46));
     this.killIcon.setScale(Math.round(u)).setY(this.killText.y);
+    size(this.coinText, 18).setPosition(this.killText.x, this.killText.y + r(28));
+    this.coinIcon.setScale(Math.round(u)).setY(this.coinText.y);
+    size(this.buffText, 16).setPosition(m.x0, GAME_H - r(12) - m.hpH - r(8));
 
     const coreY = m.y1 + m.slot + r(18);
     size(this.coreText, 17).setPosition(m.x0 + r(24), coreY);
@@ -167,13 +198,16 @@ export class HudScene extends Phaser.Scene {
     this.bar(0, m.edge, GAME_W, m.xpH - m.edge * 2, run.xp / run.xpNext, C.teal, C.tealHi, r(32));
     this.levelText.setText(t('lv', { n: run.level }));
 
-    // เวลา (หลังครบ 10 นาทีแสดงเป็นสีแดง = ช่วงบอส)
-    const tt = Math.floor(run.time);
-    const mm = String(Math.floor(tt / 60)).padStart(2, '0');
-    const ss = String(tt % 60).padStart(2, '0');
-    this.timer.setText(`${mm}:${ss}`).setColor(run.time >= RUN_DURATION && !g.cleared ? '#ff706d' : INK);
+    // เวลา (สีแดง = บอสของด่านออกแล้ว) ซ้าย = ด่าน, ขวา = นับถอยหลังจนบอสออก
+    this.timer.setText(fmtTime(run.time)).setColor(g.bossUp && !g.cleared ? '#ff706d' : INK);
+    this.stageText.setText(g.cleared ? '' : t('stageOf', { n: run.stage + 1, max: STAGES }));
+    this.nextText.setText(g.cleared || g.bossUp ? '' : t('bossIn', { t: fmtTime(Math.ceil(g.stageLeft)) }));
     this.killText.setText(String(run.kills));
     this.killIcon.setX(this.killText.x - this.killText.width - r(12));
+    this.coinText.setText(String(run.coins));
+    this.coinIcon.setX(this.coinText.x - this.coinText.width - r(12));
+    // พรจากศาลเจ้า: ชื่อ + เวลาที่เหลือ เหนือแถบ HP
+    this.buffText.setText(run.buff ? `${t(`shrine_${run.buff.id}` as 'shrine_fury')} ${Math.ceil(run.buff.t)}` : '');
     this.coreText.setText(run.cores > 0 ? `${t('coreTitle')} ×${run.cores}` : '');
     this.coreIcon.setVisible(run.cores > 0);
 
@@ -185,7 +219,7 @@ export class HudScene extends Phaser.Scene {
     this.hpText.setText(`HP ${hp} / ${Math.round(maxHp)}`);
 
     // ช่องสกิล/ไอเทม — วาดใหม่เฉพาะเมื่อมีการเปลี่ยนแปลง
-    const sig = run.skills.map((s) => `${s.def.id}:${s.level}:${s.evolved}`).join('|') + '#' + run.items.join('|');
+    const sig = run.skills.map((s) => `${s.def.id}:${s.level}:${s.evolved}:${s.muts.length}`).join('|') + '#' + run.items.join('|') + '#' + run.skillSlots;
     if (sig !== this.sig) {
       this.sig = sig;
       this.drawSlots();
@@ -198,22 +232,32 @@ export class HudScene extends Phaser.Scene {
       const y = this.bossText.y + r(30);
       this.bar(GAME_W / 2 - m.bossW / 2, y, m.bossW, r(10), boss.hp / boss.maxHp, big ? C.purple : C.red, big ? C.purpleHi : C.redHi, r(26));
       this.bossText.setText(t(boss.def.name));
-    } else this.bossText.setText('');
+      // จุดอ่อน/ต้านทานธาตุของบอส ใต้แถบ HP
+      const { weak, resist } = boss.def;
+      const info = [weak ? `${t('weakTo')} ${t(ELEMENTS[weak].name)}` : '', resist ? `${t('resists')} ${t(ELEMENTS[resist].name)}` : ''].filter(Boolean).join(' · ');
+      this.bossInfo.setText(info).setPosition(GAME_W / 2, y + r(16));
+    } else {
+      this.bossText.setText('');
+      this.bossInfo.setText('');
+    }
 
-    // เหตุการณ์กลางรอบ (จันทร์เลือด / แท่นบูชา / หีบเดินได้): ใต้นาฬิกา หรือใต้แถบบอสถ้ากำลังสู้บอส
+    // เหตุการณ์กลางรอบ (จันทร์เลือด / แท่นบูชา / พ่อค้า ฯลฯ) แล้วตามด้วยค่าหัว: ใต้นาฬิกา หรือใต้แถบบอสถ้ากำลังสู้บอส
     const label = g.director?.label ?? '';
-    this.eventText.setText(label);
-    if (label) this.eventText.setY(this.bossText.y + (boss && boss.alive ? r(48) : 0));
+    const bounty = g.director?.bountyLabel ?? '';
+    const top = this.bossText.y + (boss && boss.alive ? r(this.bossInfo.text ? 70 : 48) : 0);
+    this.eventText.setText(label).setY(top);
+    this.bountyText.setText(bounty).setY(top + (label ? r(26) : 0));
 
     if (this.debug) this.debug.setText(`FPS ${Math.round(this.game.loop.actualFps)} · enemies ${g.enemyCount}`);
   }
 
   /** ช่องหินบุ๋ม: ขอบนอก → พื้นใน → เงามุมบนซ้าย (ช่องว่างจางกว่าเพื่อไม่บังสนาม) */
-  private slot(x: number, y: number, filled: boolean, edge: number): void {
+  private slot(x: number, y: number, filled: boolean, edge: number, locked = false): void {
     const g = this.slots;
     const { slot, edge: e, r } = this.m;
-    g.fillStyle(edge, filled ? 1 : 0.7).fillRect(x, y, slot, slot);
-    g.fillStyle(filled ? C.navy : C.deep, filled ? 1 : 0.6).fillRect(x + e, y + e, slot - e * 2, slot - e * 2);
+    // ช่องที่ยังล็อก: จางกว่าช่องว่าง และมีไอคอนกุญแจ (วางใน drawSlots)
+    g.fillStyle(edge, filled ? 1 : locked ? 0.4 : 0.7).fillRect(x, y, slot, slot);
+    g.fillStyle(filled ? C.navy : C.deep, filled ? 1 : locked ? 0.35 : 0.6).fillRect(x + e, y + e, slot - e * 2, slot - e * 2);
     if (filled) {
       g.fillStyle(C.deep).fillRect(x + e, y + e, slot - e * 2, r(2));
       g.fillStyle(C.deep).fillRect(x + e, y + e, r(2), slot - e * 2);
@@ -234,22 +278,28 @@ export class HudScene extends Phaser.Scene {
       const x = x0 + i * (slot + gap);
       const s = run.skills[i];
       const img = this.slotIcons[n++];
-      this.slot(x, y0, !!s, s?.evolved ? C.gold : C.out);
-      img.setVisible(!!s);
-      if (!s) continue;
+      const locked = i >= run.skillSlots;
+      this.slot(x, y0, !!s, s?.evolved ? C.gold : C.out, locked);
+      img.setVisible(!!s || locked).setAlpha(s ? 1 : 0.5);
+      if (!s) {
+        if (locked) img.setTexture(iconKey('lock')).setPosition(x + slot / 2, y0 + slot / 2);
+        continue;
+      }
       img.setTexture(iconKey(s.def.id)).setPosition(x + slot / 2, y0 + slot / 2);
       for (let p = 0; p < 5; p++) {
         const px = x + p * (pipW + pipGap);
         g.fillStyle(C.out).fillRect(px, y0 + slot + pipEdge, pipW, pipH + pipEdge * 2);
-        // ร่างปลุกพลัง = ทองทั้งแถว
-        g.fillStyle(s.evolved ? C.gold : p < s.level ? C.pale : C.navy).fillRect(px + pipEdge, y0 + slot + pipEdge * 2, pipW - pipEdge * 2, pipH);
+        // ร่างปลุกพลัง = ทองทั้งแถว, จุดเลเวลที่เลือกการกลายพันธุ์แล้ว (Lv3 / Lv5) = เขียว
+        const mut = (p === 2 && s.muts.some((x) => x.tier === 1)) || (p === 4 && s.muts.some((x) => x.tier === 2));
+        g.fillStyle(s.evolved ? C.gold : p < s.level ? (mut ? C.teal : C.pale) : C.navy).fillRect(px + pipEdge, y0 + slot + pipEdge * 2, pipW - pipEdge * 2, pipH);
       }
     }
     for (let i = 0; i < MAX_ITEM_SLOTS; i++) {
       const x = x0 + i * (slot + gap);
       const id = run.items[i];
       const img = this.slotIcons[n++];
-      this.slot(x, y1, !!id, id && ITEM_MAP[id].tier === 2 ? C.purpleHi : C.out);
+      const tier = id ? ITEM_MAP[id].tier : 1;
+      this.slot(x, y1, !!id, tier === 3 ? C.gold : tier === 2 ? C.purpleHi : C.out);
       img.setVisible(!!id);
       if (id) img.setTexture(iconKey(id)).setPosition(x + slot / 2, y1 + slot / 2);
     }

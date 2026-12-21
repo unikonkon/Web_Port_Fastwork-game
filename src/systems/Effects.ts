@@ -17,6 +17,16 @@ interface Bolt {
   color: number;
 }
 
+interface Slash {
+  x: number;
+  y: number;
+  r: number;
+  a: number;
+  span: number;
+  t: number;
+  color: number;
+}
+
 /**
  * เอฟเฟกต์ที่สร้างด้วยโค้ดทั้งหมด (สไตล์ 5C): particle, วงแหวน, ลำแสง, สายฟ้า
  * ใช้ pool และอัปเดตเองทุกเฟรม (ไม่ใช้ tween จำนวนมาก เพื่อประสิทธิภาพ)
@@ -27,6 +37,7 @@ export class Effects {
   private readonly free: Phaser.GameObjects.Image[] = [];
   private readonly lightning: Phaser.GameObjects.Graphics;
   private readonly bolts: Bolt[] = [];
+  private readonly slashes: Slash[] = [];
 
   constructor(private readonly scene: Phaser.Scene) {
     this.emitter = scene.add.particles(0, 0, 'dot', {
@@ -94,6 +105,11 @@ export class Effects {
     this.bolts.push({ pts, t: 0.18, color });
   }
 
+  /** รอยฟันเป็นเส้นโค้ง (มีดสับสุสาน) */
+  slash(x: number, y: number, r: number, angle: number, span: number, color: number): void {
+    this.slashes.push({ x, y, r, a: angle, span, t: 0.2, color });
+  }
+
   update(dt: number): void {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const fx = this.active[i];
@@ -113,6 +129,20 @@ export class Effects {
 
     const g = this.lightning;
     g.clear();
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      const s = this.slashes[i];
+      s.t -= dt;
+      if (s.t <= 0) {
+        this.slashes.splice(i, 1);
+        continue;
+      }
+      const f = s.t / 0.2;
+      const sweep = s.span * (1 - f * 0.5);
+      g.lineStyle(s.r * 0.34 * f + 3, s.color, 0.55 * f);
+      g.beginPath().arc(s.x, s.y, s.r * 0.8, s.a - sweep / 2, s.a + sweep / 2).strokePath();
+      g.lineStyle(3, 0xffffff, f);
+      g.beginPath().arc(s.x, s.y, s.r, s.a - sweep / 2, s.a + sweep / 2).strokePath();
+    }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
       b.t -= dt;
