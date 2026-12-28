@@ -105,6 +105,26 @@ export class StageRules {
     return this.phase === 2 && this.theme.id === 'bone_marsh';
   }
 
+  /** วงหมอกที่กำลังบีบ (เรดาร์/แผนที่) */
+  get mist(): Readonly<Circle> | null {
+    return this.closing ? this.ring : null;
+  }
+
+  /** มองเห็นได้แคบ: ไฟดับ หรือด่านหมอกหนา — ยืนในแสงตะเกียงแล้วไม่นับ */
+  get dim(): boolean {
+    return this.lit < 0.5 && (this.black > 0.4 || this.w.run.world.dark > 0);
+  }
+
+  /** พื้นแห้งในกรอบที่กำหนด ระหว่างน้ำกำลังมา/ท่วมอยู่ — null = ไม่มีน้ำ */
+  isles(x0: number, y0: number, x1: number, y1: number): Circle[] | null {
+    if (this.theme.id !== 'bone_marsh' || (this.phase !== 1 && this.phase !== 2)) return null;
+    const out: Circle[] = this.dry ? [this.dry] : [];
+    for (let cx = Math.floor(x0 / ISLE_CELL); cx <= Math.floor(x1 / ISLE_CELL); cx++) {
+      for (let cy = Math.floor(y0 / ISLE_CELL); cy <= Math.floor(y1 / ISLE_CELL); cy++) out.push(this.isle(cx, cy));
+    }
+    return out;
+  }
+
   /** ตัวคูณสัดส่วนศัตรูประจำฉาก (ไฟดับ = ผู้ถือตะเกียงมาบ่อยขึ้น) */
   get foeMul(): number {
     return this.phase === 2 && this.theme.id === 'crypt' ? 4 : 1;

@@ -114,6 +114,16 @@ export class BossFight {
     return !!this.ring;
   }
 
+  /** วงลาน (เรดาร์เปลี่ยนเป็นแผนที่ลาน) */
+  get arena(): { x: number; y: number; r: number } | null {
+    return this.ring ? { x: this.ring.x, y: this.ring.y, r: this.radius } : null;
+  }
+
+  /** พื้นที่ที่บอสทิ้งไว้ (ไม่รวมคลื่นและวงเตือน — ต้องอ่านจากสนามเอง) */
+  get pools(): { kind: PatchKind; x: number; y: number; r: number }[] {
+    return this.patches.map((o) => ({ kind: o.kind, x: o.x, y: o.y, r: PATCH[o.kind].r }));
+  }
+
   /** กำลังสู้บอส */
   get on(): boolean {
     return !!this.boss;

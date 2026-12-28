@@ -23,6 +23,11 @@ export class BossAI {
 
   constructor(private readonly w: World) {}
 
+  /** ผู้คุ้มกันที่ยังอยู่ (เรดาร์/แผนที่): ต้องกำจัดก่อนบอสจึงรับดาเมจ */
+  get wards(): Enemy[] {
+    return this.guards.filter((o) => o.e.alive && o.e.id === o.id && o.e.hideT <= 0).map((o) => o.e);
+  }
+
   update(e: Enemy, dt: number, dist: number): void {
     const phases = e.def.phases;
     if (!phases) return;

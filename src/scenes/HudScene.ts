@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_H, GAME_W, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, STAGES } from '../config';
+import { bus } from '../core/events';
 import { iconKey } from '../core/icons';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_TRAITS } from '../data/enemies';
@@ -164,6 +165,8 @@ export class HudScene extends Phaser.Scene {
     this.killIcon.setScale(Math.round(u)).setY(this.killText.y);
     size(this.coinText, 18).setPosition(this.killText.x, this.killText.y + r(28));
     this.coinIcon.setScale(Math.round(u)).setY(this.coinText.y);
+    // เรดาร์เป็นปุ่ม HTML (แตะเพื่อเปิดแผนที่): บอกที่ว่างใต้จำนวนเหรียญเป็นพิกเซลจอ
+    bus.emit('hud:layout', { top: rect.top + (this.coinText.y + r(18)) * shown, right: window.innerWidth - rect.right + r(12) * shown, height: rect.height });
     size(this.buffText, 16).setPosition(m.x0, GAME_H - r(12) - m.hpH - r(8));
 
     const coreY = m.y1 + m.slot + r(18);

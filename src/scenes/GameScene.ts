@@ -86,6 +86,7 @@ import { DamageNumbers } from '../systems/DamageNumbers';
 import { Decor } from '../systems/Decor';
 import { Director } from '../systems/Director';
 import { Effects } from '../systems/Effects';
+import { FieldMap } from '../systems/FieldMap';
 import { Hazards } from '../systems/Hazards';
 import { Objectives } from '../systems/Objectives';
 import { RunState, type Offer, type OwnedSkill } from '../systems/RunState';
@@ -185,6 +186,8 @@ export class GameScene extends Phaser.Scene implements World {
   rules!: StageRules;
   objectives!: Objectives;
   fight!: BossFight;
+  /** ข้อมูลของเรดาร์และแผนที่ (วาดใน ui/MapView.ts) */
+  map!: FieldMap;
   theme!: ThemeDef;
   mode: RunMode = 'normal';
   /** โหมดไม่สิ้นสุด: ล้มบอสตัวแรกแล้ว */
@@ -395,6 +398,16 @@ export class GameScene extends Phaser.Scene implements World {
     this.rules = new StageRules(this, this);
     this.fight = new BossFight(this, this);
     this.objectives = new Objectives(this, this, () => this.queueModal('bounty'));
+    this.map = new FieldMap(this, {
+      enemies: () => this.enemies,
+      pickups: () => this.pickups,
+      marks: () => [
+        ...this.bossAI.wards.map((e) => ({ kind: 'elite' as const, x: e.x, y: e.y })),
+        ...this.director.marks(),
+        ...this.objectives.marks(),
+      ],
+      duel: () => this.director.duelRing,
+    });
     this.fogDark = -1;
     const seed = Math.floor(this.rng() * 1e9);
     this.terrain.setTheme(this.theme, seed, 0, 0);
@@ -495,6 +508,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.director.update(dt, this.cameras.main);
     this.objectives.update(dt, this.cameras.main, this.director.dueling);
     this.updateFog();
+    this.map.update(dt);
     this.updateSpawns(dt);
     this.updateEnemies(dt);
     this.fight.update(dt);
@@ -2145,6 +2159,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.vignette.setTint(this.theme.vignette);
     this.decor.setTheme(this.theme);
     this.terrain.setTheme(this.theme, seed, p.x, p.y);
+    this.map.beginStage();
     this.summons.clearField();
     this.hazards.clear();
     this.fogDark = -1; // สีหมอกเปลี่ยนตามฉาก: บังคับวาดใหม่

@@ -16,7 +16,7 @@ import {
   save,
   titleOf,
 } from '../core/save';
-import { saveSettings, settings } from '../core/settings';
+import { saveSettings, settings, type RadarSize } from '../core/settings';
 import { sfx, unlockAudio } from '../core/sfx';
 import type { Element, Lang } from '../core/types';
 import { BOUNTY_REWARDS, type BountyRewardId } from '../data/bounties';
@@ -29,6 +29,7 @@ import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, LEGI
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
 import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
 import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type MutationDef } from '../data/mutations';
+import { LEGEND, MARKS } from '../data/mapmarks';
 import { PACT_MAP } from '../data/pacts';
 import { QUESTS, type QuestDef } from '../data/quests';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
@@ -38,14 +39,16 @@ import { getLang, setLang, t } from '../i18n';
 import { STRINGS } from '../i18n/strings';
 import type { GameInit, MutatePayload, RoutePayload, RunEndPayload } from '../scenes/GameScene';
 import type { Actions } from '../systems/Actions';
+import { IN_DARK, type FieldMap } from '../systems/FieldMap';
 import type { Offer, OwnedSkill, RunState, ShopEntry } from '../systems/RunState';
 import { baseDps, skillDps, totalDps } from './estimate';
 import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, skillDiffRows, statDiffRows, statLabel, type DiffRow } from './format';
+import { drawMap, drawRadar, MAP_PX, markUrl } from './MapView';
 import { SkillPreview } from './SkillPreview';
 
 type Screen =
   | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
-  | 'run' | 'levelup' | 'core' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'pause' | 'result';
+  | 'run' | 'levelup' | 'core' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'pause' | 'map' | 'result';
 type RecTab = 'stats' | 'quests' | 'bestiary' | 'recipes';
 /** หน้าต่างที่เด้งขึ้นกลางรอบ (เกมหยุดรอคำตอบ) — ใช้กันกดพลาดช่วงแรกและปุ่มลัดตัวเลข */
 const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'mutate', 'route', 'shop', 'pact', 'bounty']);
@@ -55,6 +58,10 @@ const THEME_ART: Record<ThemeId, string> = { graveyard: 'pp_grave', crypt: 'sd_p
 const TOUCH = window.matchMedia('(hover: none)').matches;
 /** จอที่ไม่มีที่วางจอจำลองเหนือการ์ดเลเวลอัป — จอจำลองลอยทับการ์ดฝั่งตรงข้ามแทน (ต้องตรงกับ media query ใน styles.css) */
 const SIM_FLOAT = window.matchMedia('(max-height: 599px), (max-width: 899px)');
+/** ขนาดเรดาร์เป็นช่องพิกเซล (× MAP_PX = พิกเซลจอ) — จอเตี้ยใช้ชุดเล็กกว่า; เลขคี่ให้ผู้เล่นอยู่กลางพอดี */
+const RADAR_N: Record<'small' | 'large', [normal: number, short: number]> = { small: [55, 43], large: [75, 57] };
+/** สูงไม่เกินสัดส่วนนี้ของสนามที่เห็น (มือถือแนวตั้ง: สนามเหลือแถบเตี้ย ๆ กลางจอ) */
+const RADAR_MAX = 1 / 3;
 /** สัดส่วนจอจำลองในหน้าต่างเลเวลอัป (กว้าง 2 : สูง 1) */
 const SIM_ASPECT = 0.5;
 
@@ -81,6 +88,12 @@ export class UI {
   private readonly pauseBtn: HTMLButtonElement;
   private screen: Screen = 'loading';
   private settingsReturn: Screen = 'menu';
+  /** ปิดแผนที่แล้วกลับไปไหน (เปิดจากเรดาร์/M = เล่นต่อ, จากหน้าหยุดเกม = หน้าหยุดเกม) */
+  private mapReturn: 'run' | 'pause' = 'run';
+  private readonly radar: HTMLButtonElement;
+  private readonly radarCv: HTMLCanvasElement;
+  /** ที่ว่างใต้จำนวนเหรียญ (พิกเซลจอ) — HudScene คำนวณให้ */
+  private radarAt = { top: 104, right: 12, height: 720 };
   private hero: HeroId = 'aster';
   private lastRun: GameInit | null = null;
   private recTab: RecTab = 'stats';
@@ -115,10 +128,12 @@ export class UI {
     this.root = document.getElementById('ui')!;
     const actBtn = (id: string, key: string) =>
       `<button id="${id}" class="act" tabindex="-1"><img class="ic" alt=""><i class="cd"></i><b class="n" hidden></b>${TOUCH ? '' : `<kbd>${key}</kbd>`}</button>`;
-    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><div id="acts" hidden>${actBtn('act-ult', 'E')}${actBtn('act-dash', 'Space')}</div>`;
+    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><button id="radar" tabindex="-1" hidden><canvas></canvas>${TOUCH ? '' : '<kbd>M</kbd>'}</button><div id="acts" hidden>${actBtn('act-ult', 'E')}${actBtn('act-dash', 'Space')}</div>`;
     this.screenEl = this.root.querySelector('#screen')!;
     this.toasts = this.root.querySelector('#toasts')!;
     this.pauseBtn = this.root.querySelector('#pause-btn')!;
+    this.radar = this.root.querySelector('#radar')!;
+    this.radarCv = this.radar.querySelector('canvas')!;
     this.acts = this.root.querySelector('#acts')!;
     this.actDash = this.root.querySelector('#act-dash')!;
     this.actUlt = this.root.querySelector('#act-ult')!;
@@ -129,7 +144,22 @@ export class UI {
         if (this.screen === 'run') bus.emit(ev);
       });
     }
-    window.setInterval(() => this.tickActs(), 80);
+    // เรดาร์: เปิดแผนที่ตั้งแต่นิ้วแตะเช่นกัน (นิ้วที่สองระหว่างลากเดินไม่เกิด click)
+    this.radar.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (this.screen !== 'run') return;
+      sfx('click');
+      this.openMap();
+    });
+    bus.on('hud:layout', (at: { top: number; right: number; height: number }) => {
+      this.radarAt = at;
+      this.layoutRadar();
+    });
+    window.addEventListener('resize', () => this.screen === 'map' && this.paintMap());
+    window.setInterval(() => {
+      this.tickActs();
+      this.tickRadar();
+    }, 80);
     this.preview = new SkillPreview(game);
     setLang(settings.lang);
 
@@ -194,13 +224,13 @@ export class UI {
 
   // ═══════════════════════════ navigation ═══════════════════════════
   private show(s: Screen): void {
-    if (MODALS.has(s) && this.screen !== s) this.modalShownAt = performance.now();
+    if ((MODALS.has(s) || s === 'map') && this.screen !== s) this.modalShownAt = performance.now();
     this.screen = s;
     this.render();
   }
 
-  private get scene(): { run?: RunState; actions?: Actions; theme?: ThemeDef } | null {
-    return this.game.scene.getScene('Game') as unknown as { run?: RunState; actions?: Actions; theme?: ThemeDef } | null;
+  private get scene(): { run?: RunState; actions?: Actions; theme?: ThemeDef; map?: FieldMap } | null {
+    return this.game.scene.getScene('Game') as unknown as { run?: RunState; actions?: Actions; theme?: ThemeDef; map?: FieldMap } | null;
   }
 
   private get run(): RunState | undefined {
@@ -265,6 +295,97 @@ export class UI {
     this.show('run');
   }
 
+  // ═══════════════════════════ เรดาร์ / แผนที่ ═══════════════════════════
+  private layoutRadar(): void {
+    const size = settings.radar;
+    this.radar.hidden = this.screen !== 'run' || size === 'off';
+    if (size === 'off') return;
+    const { height } = this.radarAt;
+    const cap = Math.floor((height * RADAR_MAX) / MAP_PX / 2) * 2 + 1;
+    const n = Math.min(RADAR_N[size][height <= 520 ? 1 : 0], cap);
+    if (this.radarCv.width !== n) {
+      this.radarCv.width = this.radarCv.height = n;
+      this.radarCv.style.width = this.radarCv.style.height = `${n * MAP_PX}px`;
+    }
+    // ปุ่มหยุดเกม (มุมขวาบน กว้าง 44 ห่างขอบ 12) อยู่แนวเดียวกัน: ลงไปต่อใต้ปุ่ม
+    const { top, right } = this.radarAt;
+    this.radar.style.top = `${Math.round(right < 56 + 6 ? Math.max(top, 54 + 44 + 8) : top)}px`;
+    this.radar.style.right = `${Math.round(right)}px`;
+    this.radar.setAttribute('aria-label', t('mapOpen'));
+  }
+
+  private tickRadar(): void {
+    if (this.radar.hidden || this.screen !== 'run') return;
+    const map = this.scene?.map;
+    if (map) drawRadar(this.radarCv, map);
+  }
+
+  /** เปิดแผนที่ที่สำรวจแล้ว (เกมหยุดรอ) */
+  private openMap(): void {
+    if (this.screen !== 'run' && this.screen !== 'pause') return;
+    this.mapReturn = this.screen;
+    if (this.screen === 'run') bus.emit('game:pause');
+    this.show('map');
+  }
+
+  private closeMap(): void {
+    if (this.mapReturn === 'pause') this.show('pause');
+    else this.resume();
+  }
+
+  private mapHtml(): string {
+    const run = this.run;
+    const theme = this.scene?.theme;
+    const where = run ? `${t('stageOf', { n: run.stage + 1, max: STAGES })}${theme ? ` · ${esc(t(theme.name))}` : ''}` : '';
+    const dim = !!this.scene?.map?.dim;
+    // แตะตรงไหนก็ปิดได้: ปุ่มเดียวกับที่ใช้เปิดบนมือถืออยู่ใต้หน้าต่างนี้
+    return `<div class="full dim center" data-act="map-close">
+      <div class="panel win map-panel pop">
+        <div class="map-view"><canvas id="map-cv"></canvas><div id="map-tags"></div></div>
+        <div class="map-side">
+          <h2>${t('map')}</h2>
+          <p class="sub">${where}</p>
+          <ul class="legend">${LEGEND.filter((k) => !dim || k === 'you' || IN_DARK.has(k)).map((k) => `<li><img src="${markUrl(k)}" alt="">${esc(t(MARKS[k].name))}</li>`).join('')}</ul>
+          ${dim ? `<p class="note">${t('mapDim')}</p>` : ''}
+          <div class="cmd"><button class="pick primary" data-default data-act="map-close">${t(this.mapReturn === 'pause' ? 'mapBack' : 'mapClose')}</button></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  /** วาดแผนที่ให้เต็มกรอบที่ CSS จัดไว้ แล้ววางป้ายชื่อ */
+  private paintMap(): void {
+    const map = this.scene?.map;
+    const cv = this.screenEl.querySelector<HTMLCanvasElement>('#map-cv');
+    const tags = this.screenEl.querySelector<HTMLElement>('#map-tags');
+    if (!map || !cv || !tags) return;
+    const box = cv.parentElement!;
+    cv.width = Math.floor(box.clientWidth / MAP_PX);
+    cv.height = Math.floor(box.clientHeight / MAP_PX);
+    cv.style.width = `${cv.width * MAP_PX}px`;
+    cv.style.height = `${cv.height * MAP_PX}px`;
+    const placed = drawMap(cv, map);
+    tags.replaceChildren();
+    // ป้ายที่ชนกันเลื่อนลงทีละบรรทัด; ใกล้ขอบขวาให้พลิกไปอยู่ซ้ายของสัญลักษณ์
+    const used: DOMRect[] = [];
+    for (const o of placed.reverse()) {
+      const el = document.createElement('span');
+      el.textContent = t(o.mark.name!);
+      el.className = `k-${o.mark.kind}`;
+      tags.append(el);
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const x = o.x * MAP_PX;
+      const left = x + 12 + w > box.clientWidth ? x - 12 - w : x + 12;
+      let top = Math.min(Math.max(o.y * MAP_PX - h / 2, 0), box.clientHeight - h);
+      const hit = (y: number) => used.some((r) => left < r.right && left + w > r.left && y < r.bottom && y + h > r.top);
+      for (let i = 0; i < 6 && hit(top); i++) top += top + h * 2 > box.clientHeight ? -h * (i + 1) : h;
+      used.push(new DOMRect(left, top, w, h));
+      el.style.left = `${left}px`;
+      el.style.top = `${top}px`;
+    }
+  }
+
   private quitToMenu(): void {
     bus.emit('game:quit');
     this.show('menu');
@@ -276,7 +397,7 @@ export class UI {
     if (!el || el.hasAttribute('disabled')) return;
     const act = el.dataset.act!;
     const arg = el.dataset.arg ?? '';
-    if (MODALS.has(this.screen) && performance.now() - this.modalShownAt < 350) return;
+    if ((MODALS.has(this.screen) || this.screen === 'map') && performance.now() - this.modalShownAt < 350) return;
     sfx('click');
     switch (act) {
       case 'play':
@@ -386,6 +507,12 @@ export class UI {
         return;
       case 'pause': return this.openPause();
       case 'resume': return this.resume();
+      case 'map': return this.openMap();
+      case 'map-close': return this.closeMap();
+      case 'radar':
+        settings.radar = arg as RadarSize;
+        saveSettings();
+        return this.render();
       case 'quit': return this.quitToMenu();
       case 'retry':
         if (this.lastRun) this.startRun(this.lastRun);
@@ -444,6 +571,7 @@ export class UI {
     if (k === 'Escape' || k === 'p' || k === 'P') {
       if (this.screen === 'run') this.openPause();
       else if (this.screen === 'pause') this.resume();
+      else if (this.screen === 'map') this.closeMap();
       else if (this.screen === 'settings') this.show(this.settingsReturn);
       // หน้าต่างกลางรอบ: Esc ออกจากร้าน / ปฏิเสธพันธสัญญา (หน้าต่างอื่นต้องเลือก)
       else if (MODALS.has(this.screen)) {
@@ -451,6 +579,12 @@ export class UI {
       }
       // หน้าที่มีปุ่ม "กลับ" (เลือกฮีโร่ / ระดับ / สถิติ): Esc = กลับ
       else if (k === 'Escape') this.screenEl.querySelector<HTMLElement>('.btn.back')?.click();
+      return;
+    }
+    // ใช้ตำแหน่งปุ่ม ไม่ใช่ตัวอักษร: แป้นภาษาไทยก็กดได้
+    if (ev.code === 'KeyM' && !ev.repeat && !ev.ctrlKey && !ev.metaKey) {
+      if (this.screen === 'map') this.closeMap();
+      else this.openMap();
       return;
     }
     // Enter ที่กดค้างต้องไม่ไหลทะลุหลายหน้า (ทุกหน้าโฟกัสปุ่มหลักให้อัตโนมัติ)
@@ -593,6 +727,7 @@ export class UI {
     const inRun = s === 'run';
     this.pauseBtn.hidden = !inRun;
     this.acts.hidden = !inRun;
+    this.layoutRadar();
     const zone = document.getElementById('joy-zone')!;
     zone.hidden = !inRun;
     if (!inRun) touchInput.active = false;
@@ -617,6 +752,7 @@ export class UI {
       pact: () => this.pactHtml(),
       bounty: () => this.bountyHtml(),
       pause: () => this.pauseHtml(),
+      map: () => this.mapHtml(),
       result: () => this.resultHtml(),
     };
     // รักษาตำแหน่งเลื่อนจอเมื่อ render หน้าเดิมซ้ำ (เช่นกดเปลี่ยนเลเวลในหน้าเลือกฮีโร่บนมือถือ)
@@ -646,6 +782,7 @@ export class UI {
     target?.focus({ preventScroll: true });
     this.rendering = false;
 
+    if (s === 'map') this.paintMap();
     const cv = s === 'hero' ? this.screenEl.querySelector<HTMLCanvasElement>('#skill-preview') : null;
     this.simCard = this.armed = -1;
     if (cv) this.preview.mount(cv, { hero: HERO_MAP[this.hero], skill: SKILL_MAP[this.pvSkill], level: this.pvLevel });
@@ -1212,6 +1349,9 @@ export class UI {
         ${tog('shake', t('screenShake'))}
         ${tog('dmgNumbers', t('damageNumbers'))}
         ${tog('autoPause', t('autoPause'))}
+        <div class="row"><span>${t('radar')}</span><span>
+          ${(['off', 'small', 'large'] as const).map((r) => `<button class="btn small toggle ${settings.radar === r ? 'on' : ''}" data-act="radar" data-arg="${r}" aria-pressed="${settings.radar === r}">${t(r === 'off' ? 'off' : r === 'small' ? 'radarSmall' : 'radarLarge')}</button>`).join('\n          ')}
+        </span></div>
         <div class="row"><span>${t('language')}</span><span>
           <button class="btn small toggle ${lang === 'th' ? 'on' : ''}" data-act="lang" data-arg="th" aria-pressed="${lang === 'th'}">ไทย</button>
           <button class="btn small toggle ${lang === 'en' ? 'on' : ''}" data-act="lang" data-arg="en" aria-pressed="${lang === 'en'}">English</button>
@@ -1649,6 +1789,7 @@ export class UI {
         </div>
         <div class="cmd">
           <button class="pick primary" data-default data-act="resume">${t('resume')}</button>
+          <button class="pick" data-act="map">${t('map')}</button>
           <button class="pick" data-act="settings">${t('settings')}</button>
           <button class="pick danger" data-act="quit">${t('quitRun')}</button>
         </div>

@@ -1,15 +1,19 @@
 import type { Lang } from './types';
 
+/** เรดาร์มุมขวาบน: ปิด / เล็ก / ใหญ่ */
+export type RadarSize = 'off' | 'small' | 'large';
+
 export interface Settings {
   volume: number; // 0..1
   shake: boolean;
   dmgNumbers: boolean;
   autoPause: boolean;
+  radar: RadarSize;
   lang: Lang;
 }
 
 const KEY = 'gravenight_settings_v1';
-const DEFAULTS: Settings = { volume: 0.6, shake: true, dmgNumbers: true, autoPause: true, lang: 'th' };
+const DEFAULTS: Settings = { volume: 0.6, shake: true, dmgNumbers: true, autoPause: true, radar: 'large', lang: 'th' };
 
 function load(): Settings {
   try {

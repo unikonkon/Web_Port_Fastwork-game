@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
 import { DEPTH, PACE, STAGE_LEN } from '../config';
 import type { Rng } from '../core/rng';
+import type { L } from '../core/types';
 import { OMEN_TIME, OMENS } from '../data/curses';
 import { sfx } from '../core/sfx';
 import { BOUNTIES, CASKET, type BountyKind } from '../data/bounties';
 import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
 import { t } from '../i18n';
+import { STRINGS } from '../i18n/strings';
+import type { MapMark } from './FieldMap';
 import { SHRINE_BUFFS, SHRINE_TIME } from './Terrain';
 import type { World } from './World';
 
@@ -174,6 +177,40 @@ export class Director {
     // วิญญาณเดินตามอยู่ = จุดหมายคือศาล
     const lead = s && (s.x - p.x) ** 2 + (s.y - p.y) ** 2 < SPIRIT.near ** 2 ? { x: s.tx, y: s.ty } : s;
     return this.gate ?? this.altar ?? lead ?? this.stall ?? this.obelisk ?? this.coffin ?? this.bounty?.casket ?? null;
+  }
+
+  /** จุดของเหตุการณ์และค่าหัวทั้งหมดในสนาม (เรดาร์/แผนที่) */
+  marks(): MapMark[] {
+    const out: MapMark[] = [];
+    const at = (o: { x: number; y: number } | null | undefined, name: L, kind: MapMark['kind'] = 'event') => {
+      if (o) out.push({ kind, x: o.x, y: o.y, name });
+    };
+    at(this.altar, STRINGS.evAltar);
+    at(this.gate, STRINGS.evGate);
+    at(this.obelisk, STRINGS.evPact);
+    at(this.coffin, STRINGS.evCoffin);
+    at(this.stall, STRINGS.evMerchant, 'merchant');
+    const s = this.spirit;
+    if (s) {
+      at(s, STRINGS.evSpirit);
+      at({ x: s.tx, y: s.ty }, STRINGS.mapSpiritEnd);
+    }
+    const foe = (o: { e: Enemy; id: number } | null, name: L, kind: MapMark['kind']) => {
+      if (o && o.e.alive && o.e.id === o.id && o.e.hideT <= 0) at(o.e, name, kind);
+    };
+    if (this.mimic) foe({ e: this.mimic, id: this.mimicId }, this.mimic.def.name, 'event');
+    foe(this.fight, STRINGS.evDuel, 'event');
+    const b = this.bounty;
+    if (b) {
+      at(b.casket, BOUNTIES[b.kind].name, 'goal');
+      for (const m of b.marks) foe(m, BOUNTIES[b.kind].name, 'goal');
+    }
+    return out;
+  }
+
+  /** วงดวลเดี่ยว */
+  get duelRing(): { x: number; y: number; r: number } | null {
+    return this.fight && { x: this.fight.x, y: this.fight.y, r: DUEL.r };
   }
 
   /** เข้าด่านใหม่: เก็บของด่านเก่า แล้วจัดคิวเหตุการณ์ 2 อย่าง + ค่าหัว 1 ครั้ง (ด่านที่มีเป้าหมายไม่มีค่าหัว) */

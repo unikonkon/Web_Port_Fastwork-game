@@ -5,6 +5,8 @@ import { ENEMIES } from '../data/enemies';
 import { GOALS, type GoalId } from '../data/stages';
 import type { Enemy } from '../entities/Enemy';
 import { t } from '../i18n';
+import { STRINGS } from '../i18n/strings';
+import type { MapMark } from './FieldMap';
 import type { World } from './World';
 
 /** เป้าหมายเริ่มหลังเข้าด่านกี่วินาที */
@@ -87,6 +89,18 @@ export class Objectives {
     this.spawnMul = 1;
     this.target = null;
     if (this.w.rules) this.w.rules.dry = null;
+  }
+
+  /** จุดของเป้าหมายด่าน (เรดาร์/แผนที่) */
+  marks(): MapMark[] {
+    const out: MapMark[] = [];
+    const name = GOALS[this.goal].name;
+    for (const r of this.rifts) if (!r.done) out.push({ kind: 'goal', x: r.x, y: r.y, name });
+    const c = this.cart;
+    if (c) out.push({ kind: 'goal', x: c.x, y: c.y, name: STRINGS.mapCart }, { kind: 'goal', x: c.tx, y: c.ty, name: STRINGS.mapCartEnd });
+    const m = this.prey;
+    if (m && m.e.alive && m.e.id === m.id && m.e.hideT <= 0) out.push({ kind: 'goal', x: m.e.x, y: m.e.y, name: m.e.def.name });
+    return out;
   }
 
   private start(): void {

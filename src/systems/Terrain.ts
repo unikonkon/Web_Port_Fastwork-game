@@ -62,7 +62,17 @@ interface Chunk {
   props: boolean;
 }
 
-const keyOf = (cx: number, cy: number): number => (cx + 32768) * 65536 + (cy + 32768);
+/** มุมมองอ่านอย่างเดียวของช่อง (solids ที่มี prop = ของที่ทำลายได้) */
+export interface ChunkView {
+  readonly cx: number;
+  readonly cy: number;
+  readonly solids: readonly { x: number; y: number; prop?: unknown }[];
+  readonly zones: readonly { kind: ZoneKind; x: number; y: number; r: number }[];
+  readonly shrine?: { x: number; y: number };
+}
+
+/** กุญแจของช่อง (cx, cy) */
+export const keyOf = (cx: number, cy: number): number => (cx + 32768) * 65536 + (cy + 32768);
 
 /**
  * ภูมิประเทศของสนาม: สิ่งกีดขวาง ของที่ทำลายได้ พื้นที่อันตรายประจำฉาก และศาลเจ้า
@@ -102,6 +112,26 @@ export class Terrain {
     this.broken.clear();
     this.usedShrines.clear();
     this.frame = 0;
+  }
+
+  /** จุดเริ่มของด่านนี้ */
+  get start(): { x: number; y: number } {
+    return { x: this.safeX, y: this.safeY };
+  }
+
+  /** ช่องที่โหลดอยู่รอบผู้เล่น (เรดาร์/แผนที่อ่านอย่างเดียว) */
+  get loaded(): Iterable<ChunkView> {
+    return this.chunks.values();
+  }
+
+  /** กรอบของช่อง: [ซ้าย, ขวา, บน, ล่าง] */
+  bounds(c: { cx: number; cy: number }): [number, number, number, number] {
+    return [c.cx * CHUNK, (c.cx + 1) * CHUNK, c.cy * CHUNK, (c.cy + 1) * CHUNK];
+  }
+
+  /** ศาลของช่องนี้ถูกใช้ไปแล้ว */
+  shrineUsed(key: number): boolean {
+    return this.usedShrines.has(key);
   }
 
   clear(): void {

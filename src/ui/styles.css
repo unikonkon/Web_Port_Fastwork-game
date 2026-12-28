@@ -1967,7 +1967,8 @@ ul.plain li > .ic.s:last-child {
   background: var(--maroon);
 }
 /* ในร้าน: ข้อความแจ้ง "ได้รับ/ขาย" ซ้ำกับสิ่งที่เห็นในหน้าต่างอยู่แล้ว และจะบังรายการ */
-body[data-screen='shop'] #toasts {
+body[data-screen='shop'] #toasts,
+body[data-screen='map'] #toasts {
   display: none;
 }
 /* หน้าต่างการ์ดกลางรอบ: ข้อความแจ้งเหตุการณ์ (เช่น "ค่าหัวสำเร็จ") ต้องไม่ทับหัวข้อ — เลื่อนไปชิดขอบล่างจอ */
@@ -2576,5 +2577,136 @@ ul.plain li.sub-li .path {
   }
   .card.lv .pips {
     padding-top: 2px;
+  }
+}
+
+/* ───────── เรดาร์ + แผนที่ ───────── */
+/* ผ้าใบทั้งคู่วาดที่ 1 ช่อง = 2px จอ แล้วขยายแบบไม่เบลอ */
+#radar {
+  position: absolute;
+  padding: 0;
+  border: 3px solid var(--out);
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+#radar[hidden] {
+  display: none;
+}
+#radar canvas,
+#map-cv {
+  image-rendering: pixelated;
+}
+#radar kbd {
+  position: absolute;
+  left: -3px;
+  bottom: -9px;
+  padding: 0 5px;
+  font: 600 11px/16px Kanit, sans-serif;
+  color: var(--ink);
+  background: var(--out);
+}
+.full:has(> .map-panel) {
+  overflow: hidden;
+}
+.map-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  gap: 18px;
+  width: min(1180px, 100%);
+  max-width: none;
+  height: min(720px, 100%);
+  text-align: left;
+}
+.map-view {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  background: var(--deep);
+  outline: 3px solid var(--out);
+}
+#map-cv {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+#map-tags span {
+  position: absolute;
+  padding: 0 5px;
+  font: 600 13px/18px Kanit, sans-serif;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--out);
+  pointer-events: none;
+}
+#map-tags .k-start {
+  color: var(--pale);
+}
+.map-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.map-side > h2,
+.map-side > .sub,
+.map-side > .note {
+  margin: 0;
+}
+.legend {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 15px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+}
+.legend img {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  image-rendering: pixelated;
+}
+@media (max-height: 520px) {
+  .map-panel {
+    grid-template-columns: minmax(0, 1fr) 200px;
+    gap: 12px;
+  }
+  .map-side {
+    gap: 2px;
+  }
+  .map-side > h2 {
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .legend {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .legend li {
+    padding: 0;
+    gap: 8px;
+  }
+  .legend img {
+    margin-block: -1px;
+  }
+}
+@media (max-width: 640px) {
+  .map-panel {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-size: 13px;
   }
 }
