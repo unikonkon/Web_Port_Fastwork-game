@@ -32,6 +32,12 @@ export interface ThemeDef {
   decorKinds: string[]; // texture keys ของประดับที่เดินทับได้
   enemyTint: number;
   vignette: number;
+  /** ศัตรูประจำฉาก: share = สัดส่วนที่แทนที่ศัตรูทั่วไป (อัตราเกิดรวมไม่เพิ่ม) */
+  foe: { id: string; share: number };
+  /** ตัวคูณน้ำหนักของตารางคลื่น (data/waves.ts) — แต่ละฉากจึงเจอศัตรูคนละสัดส่วน */
+  bias: Record<string, number>;
+  /** สนามเปลี่ยนสภาพกลางด่าน (systems/StageRules.ts) — แสดงตอนเลือกเส้นทาง */
+  shift: L;
   terrain: TerrainDef;
 }
 
@@ -48,6 +54,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     decorKinds: ['deco_grass', 'deco_stones', 'deco_bones', 'deco_grass'],
     enemyTint: 0xffffff,
     vignette: 0x030604,
+    foe: { id: 'burrower', share: 0.08 },
+    bias: { zombie: 1.5, splitter: 1.4, mender: 1.2, ghost: 0.7, charger: 0.8 },
+    shift: { th: 'กลางด่าน: หลุมศพทยอยเปิด ทุบก่อนผีดิบจะลุก', en: 'Mid-stage: graves open one by one; break them before ghouls rise' },
     terrain: { solids: ['sd_cross', 'sd_rock'], fence: 0.5, solidRate: 0.75, props: [['grave', 3], ['grave_old', 2]], propRate: 1.5, zoneRate: 0, dark: 0 },
   },
   crypt: {
@@ -61,6 +70,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     decorKinds: ['deco_bones', 'deco_skull', 'deco_stones', 'deco_bones'],
     enemyTint: 0xe8deff,
     vignette: 0x06040a,
+    foe: { id: 'lantern', share: 0.03 },
+    bias: { skeleton: 1.4, bat: 1.3, bulwark: 1.4, charger: 1.2, zombie: 0.6 },
+    shift: { th: 'กลางด่าน: ไฟดับ ล่าผู้ถือตะเกียงเพื่อหาแสง', en: 'Mid-stage: the lights go out; hunt lantern bearers for light' },
     terrain: { solids: ['sd_pillar', 'sd_pillar', 'sd_rock'], fence: 0.15, solidRate: 1.1, props: [['grave', 2], ['barrel', 2]], propRate: 0.7, zone: 'spikes', zoneRate: 0.55, dark: 0.55 },
   },
   bone_marsh: {
@@ -74,6 +86,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     decorKinds: ['deco_bones', 'deco_skull', 'deco_grass', 'deco_bones'],
     enemyTint: 0xd6ffd6,
     vignette: 0x010604,
+    foe: { id: 'leech', share: 0.07 },
+    bias: { bloater: 1.6, splitter: 1.3, spitter: 1.2, brute: 0.85, charger: 0.6 },
+    shift: { th: 'กลางด่าน: น้ำพิษท่วม เหลือแต่เกาะให้ยืน', en: 'Mid-stage: poison floods the marsh; only islands stay dry' },
     terrain: { solids: ['sd_rock', 'sd_stump'], fence: 0, solidRate: 0.5, props: [['grave_old', 1]], propRate: 0.4, zone: 'pool', zoneRate: 0.85, dark: 0 },
   },
   necropolis: {
@@ -87,6 +102,9 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     decorKinds: ['deco_skull', 'deco_stones', 'deco_bones', 'deco_skull'],
     enemyTint: 0xffd2d2,
     vignette: 0x0a0103,
+    foe: { id: 'firebrand', share: 0.07 },
+    bias: { charger: 1.4, spitter: 1.3, witch: 1.3, drummer: 1.2, zombie: 0.6 },
+    shift: { th: 'กลางด่าน: ไฟใต้ดินปะทุไล่เป็นแนว', en: 'Mid-stage: eruptions sweep across the field in lines' },
     terrain: { solids: ['sd_pillar', 'sd_cross'], fence: 0.3, solidRate: 0.85, props: [['barrel', 3], ['grave', 1]], propRate: 0.9, zone: 'vent', zoneRate: 0.6, dark: 0.15 },
   },
 };

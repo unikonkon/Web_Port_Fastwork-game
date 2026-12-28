@@ -6,6 +6,7 @@ import type { Projectile, ProjectileSpec } from '../entities/Projectile';
 import type { Effects } from './Effects';
 import type { Hazards } from './Hazards';
 import type { RunState } from './RunState';
+import type { StageRules } from './StageRules';
 import type { Summons } from './Summons';
 import type { Terrain } from './Terrain';
 
@@ -29,6 +30,18 @@ export interface World {
   readonly theme: ThemeDef;
   /** เวลาในรอบ (วินาที) */
   readonly now: number;
+  /** กติกาของด่านปัจจุบัน (ตัวปรับ / สนามเปลี่ยนสภาพ / แสง) */
+  readonly rules: StageRules;
+  /** เวลาในด่านปัจจุบัน (วินาที) */
+  readonly stageTime: number;
+  /** บอสของด่านนี้ออกมาแล้ว */
+  readonly bossUp: boolean;
+  /** มีบอสหรือผู้คุมวิญญาณอยู่ในสนาม */
+  readonly threat: boolean;
+  /** กำลังดวลเดี่ยว (ผู้เล่นออกจากวงไม่ได้) */
+  readonly duel: boolean;
+  /** จุดที่ผู้เล่นควรไป: เป้าหมายของด่านหรือเหตุการณ์ (อันที่ใกล้ผู้เล่นกว่า) */
+  readonly focus: { x: number; y: number } | null;
   readonly enemyCount: number;
   /** กระสุนของผู้เล่นที่ยังบินอยู่ (ระบบภูมิประเทศใช้ตรวจ) */
   readonly shots: readonly Projectile[];
@@ -54,6 +67,11 @@ export interface World {
   /** เอาศัตรูออกจากสนามเงียบ ๆ (ไม่นับเป็นการกำจัด ไม่ดรอปของ) */
   despawn(e: Enemy): void;
   hurtPlayer(amount: number): void;
+  /** หลุมศพยุบเอง (ไม่ได้เหรียญ ไม่ปล่อยผีดิบเพิ่ม) */
+  crumble(e: Enemy): void;
+  /** จุดถังน้ำมัน: ระเบิดแบบมีเวลาเตือนนานกว่าปกติ */
+  ignite(e: Enemy): void;
+  dropChest(x: number, y: number): void;
   dropCoins(x: number, y: number, n: number): void;
   toast(msg: string, kind?: string): void;
   /** ข้อความลอยสั้น ๆ ในสนาม (แต้มลูกเต๋า) */

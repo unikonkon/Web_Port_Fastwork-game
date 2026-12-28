@@ -98,7 +98,7 @@ export const QUESTS: QuestDef[] = [
     goal: 6, value: (s) => s.stats.buys, item: 'lucky_die',
   },
   {
-    id: 'bounty', name: { th: 'นักล่าค่าหัว', en: 'Bounty Hunter' }, desc: { th: 'ทำค่าหัวสำเร็จ 6 ครั้ง', en: 'Complete 6 bounties' },
+    id: 'bounty', name: { th: 'นักล่าค่าหัว', en: 'Bounty Hunter' }, desc: { th: 'ทำค่าหัวหรือเป้าหมายด่านสำเร็จ 6 ครั้ง', en: 'Complete 6 bounties or stage goals' },
     goal: 6, value: (s) => s.stats.bounties, title: { th: 'นักล่าค่าหัว', en: 'Bounty Hunter' },
   },
   {

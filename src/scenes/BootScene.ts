@@ -252,6 +252,21 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xbbbbbb).fillCircle(6, 9, 5).fillCircle(12, 6, 6).fillCircle(18, 9, 5);
     });
 
+    // ── เกวียนศพ (เป้าหมายด่าน: คุ้มกัน)
+    gfx('cart', 48, 36, (g) => {
+      this.shadow(g, 24, 33, 42);
+      g.fillStyle(0x3f2631).fillRect(2, 8, 44, 18).fillRect(8, 2, 30, 8);
+      g.fillStyle(0xbd6c4a).fillRect(4, 14, 40, 10);
+      g.fillStyle(0xeaa56c).fillRect(4, 14, 40, 3);
+      g.fillStyle(0x8b9bb4).fillRect(10, 4, 26, 10);
+      g.fillStyle(0xc0cbdc).fillRect(10, 4, 26, 3).fillRect(21, 6, 3, 7).fillRect(18, 8, 9, 2);
+      for (const x of [11, 36]) {
+        g.fillStyle(0x3f2631).fillRect(x - 6, 22, 12, 12);
+        g.fillStyle(0x8b9bb4).fillRect(x - 4, 24, 8, 8);
+        g.fillStyle(0x3f2631).fillRect(x - 1, 24, 2, 8).fillRect(x - 4, 27, 8, 2);
+      }
+    });
+
     // ── ของประดับแบน (เดินทับได้) และพื้นที่อันตราย
     gfx('deco_grass', 18, 10, (g) => {
       g.fillStyle(0xdddddd).fillRect(2, 4, 2, 6).fillRect(6, 1, 2, 9).fillRect(10, 3, 2, 7).fillRect(14, 5, 2, 5);
@@ -294,6 +309,16 @@ export class BootScene extends Phaser.Scene {
       gr.addColorStop(0, 'rgba(255,255,255,0)');
       gr.addColorStop(0.55, 'rgba(255,255,255,0.82)');
       gr.addColorStop(1, 'rgba(255,255,255,1)');
+      c.fillStyle = gr;
+      c.fillRect(0, 0, 256, 256);
+    });
+
+    // ไฟดับ: เห็นแค่รอบตัว (ซ้อนบนหมอกของฉาก)
+    this.canvas('night', 256, 256, (c) => {
+      const gr = c.createRadialGradient(128, 128, 20, 128, 128, 128);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.4, 'rgba(255,255,255,0.86)');
+      gr.addColorStop(1, 'rgba(255,255,255,0.97)');
       c.fillStyle = gr;
       c.fillRect(0, 0, 256, 256);
     });

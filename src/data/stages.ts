@@ -7,7 +7,7 @@ import { THEME_IDS, type ThemeId } from './themes';
  * แต่ละเส้นทางบอกล่วงหน้า: ฉาก (กลไกสนาม + บอสใหญ่ของฉากนั้น) ตัวปรับด่าน และรางวัล
  * ตัวปรับที่อันตรายกว่าให้รางวัลดีกว่า
  */
-export type TwistId = 'calm' | 'swift' | 'horde' | 'tough' | 'fog' | 'elites';
+export type TwistId = 'calm' | 'swift' | 'horde' | 'tough' | 'fog' | 'elites' | 'pulse' | 'undying' | 'closing';
 
 export interface TwistDef {
   id: TwistId;
@@ -21,6 +21,8 @@ export interface TwistDef {
   elite?: number;
   /** ความมืดเพิ่ม 0..1 */
   dark?: number;
+  /** กติกาพิเศษ: ดูค่าที่ PULSE / UNDYING / CLOSING */
+  rule?: 'pulse' | 'undying' | 'closing';
 }
 
 export const TWISTS: Record<TwistId, TwistDef> = {
@@ -30,7 +32,38 @@ export const TWISTS: Record<TwistId, TwistDef> = {
   tough: { id: 'tough', name: { th: 'ศพแกร่ง', en: 'Hardened Dead' }, desc: { th: 'HP ศัตรู +30%', en: 'Enemy HP +30%' }, danger: 1, hp: 1.3 },
   fog: { id: 'fog', name: { th: 'หมอกหนา', en: 'Thick Fog' }, desc: { th: 'มองเห็นได้แคบลงมาก', en: 'You can see far less' }, danger: 2, dark: 0.6 },
   elites: { id: 'elites', name: { th: 'ขบวนอีลิต', en: 'Elite Host' }, desc: { th: 'อีลิตมากขึ้น 3 เท่า', en: 'Three times the elites' }, danger: 2, elite: 3 },
+  // ── ตัวปรับที่เปลี่ยนกติกา ไม่ใช่แค่ตัวเลข
+  pulse: { id: 'pulse', name: { th: 'คลื่นเป็นจังหวะ', en: 'Tidal Dead' }, desc: { th: 'ศัตรูทะลัก 12 วิ แล้วเงียบ 6 วิ สลับกัน', en: 'Enemies surge for 12s, then fall silent for 6s' }, danger: 1, rule: 'pulse' },
+  undying: { id: 'undying', name: { th: 'ศพไม่ยอมตาย', en: 'Restless Dead' }, desc: { th: 'ศัตรูลุกขึ้นอีกครั้ง ถ้าไม่ติดสถานะธาตุตอนตาย', en: 'Enemies rise once more unless an element was on them when they fell' }, danger: 1, rule: 'undying' },
+  closing: { id: 'closing', name: { th: 'วงแคบ', en: 'Closing Mist' }, desc: { th: 'หมอกพิษบีบเข้าหาจุดกลางที่ย้ายไปเรื่อย ๆ', en: 'Poison mist closes on a centre that keeps moving' }, danger: 2, rule: 'closing' },
 };
+
+/** คลื่นเป็นจังหวะ: ค่าเฉลี่ยทั้งรอบจังหวะ = 1.65 × 12 / 18 = ×1.1 */
+export const PULSE = { on: 12, off: 6, mul: 1.65 };
+/** ศพไม่ยอมตาย: เวลานอน (วิ) และเลือดตอนลุก */
+export const UNDYING = { down: 1.1, hp: 0.4 };
+/** วงแคบ: รัศมีเริ่ม → สุด, เวลาบีบ, เวลาย้ายจุด (วิ), ความเร็วที่เลื่อนตามเป้าหมายระหว่างบีบ (เร็วกว่าเกวียนศพ), ดาเมจต่อครึ่งวิ */
+export const CLOSING = { r0: 620, r1: 300, shrink: 22, move: 6, drift: 36, dmg: 4 };
+
+/** เป้าหมายด่าน: ด่าน 1 = เอาตัวรอด, ด่าน 2–3 ผู้เล่นเลือกพร้อมเส้นทาง */
+export type GoalId = 'survive' | 'seal' | 'escort' | 'hunt';
+
+export interface GoalDef {
+  id: GoalId;
+  name: L;
+  desc: L;
+  icon: string;
+}
+
+export const GOALS: Record<GoalId, GoalDef> = {
+  survive: { id: 'survive', name: { th: 'เอาตัวรอด', en: 'Survive' }, desc: { th: 'รอดจนบอสมา', en: 'Hold out until the boss' }, icon: 'skull' },
+  seal: { id: 'seal', name: { th: 'ปิดผนึก', en: 'Seal' }, desc: { th: 'ยืนปิดหลุมวิญญาณ 3 จุด', en: 'Stand on 3 soul rifts to close them' }, icon: 'magic' },
+  escort: { id: 'escort', name: { th: 'คุ้มกัน', en: 'Escort' }, desc: { th: 'เดินคู่เกวียนศพไปให้ถึงที่หมาย อย่าให้พัง', en: 'Walk the corpse cart to its rest; keep it whole' }, icon: 'bone_ward' },
+  hunt: { id: 'hunt', name: { th: 'ล่า', en: 'Hunt' }, desc: { th: 'กำจัดขุนพล 3 ตัวที่ทยอยออกมา', en: 'Slay 3 warlords as they arrive' }, icon: 'phys' },
+};
+
+/** ทำเป้าหมายสำเร็จก่อนบอสมา: บอสของด่านนั้นเลือดเหลือสัดส่วนนี้ (และได้เลือกรางวัลแบบค่าหัว 1 อย่าง) */
+export const GOAL_BOSS_HP = 0.85;
 
 export type RouteRewardId = 'coins' | 'heal' | 'chest' | 'rerolls' | 'merchant' | 'card' | 'core';
 
@@ -61,22 +94,29 @@ const BY_DANGER: Record<0 | 1 | 2, RouteRewardId[]> = {
 export interface RouteOption {
   theme: ThemeId;
   twist: TwistId;
+  goal: GoalId;
   reward: RouteRewardId;
 }
 
 const pick = <T,>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)];
 
-/** เส้นทาง 3 ทาง: ฉากอื่นทั้ง 3 ฉาก อันตราย 0 / 1 / 2 อย่างละทาง (สลับลำดับแบบสุ่ม) */
+/** สลับลำดับ (Fisher–Yates) */
+function shuffle<T>(list: T[], rng: Rng): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
+/** เส้นทาง 3 ทาง: ฉากอื่นทั้ง 3 ฉาก อันตราย 0 / 1 / 2 และเป้าหมาย 3 แบบ อย่างละทาง (สลับลำดับแบบสุ่ม) */
 export function rollRoutes(current: ThemeId, rng: Rng): RouteOption[] {
   const themes = THEME_IDS.filter((id) => id !== current);
-  const dangers: (0 | 1 | 2)[] = [0, 1, 2];
-  for (let i = dangers.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [dangers[i], dangers[j]] = [dangers[j], dangers[i]];
-  }
+  const dangers = shuffle<0 | 1 | 2>([0, 1, 2], rng);
+  const goals = shuffle<GoalId>(['seal', 'escort', 'hunt'], rng);
   const twists = Object.values(TWISTS);
   return themes.map((theme, i) => {
     const d = dangers[i];
-    return { theme, twist: pick(twists.filter((t) => t.danger === d), rng).id, reward: pick(BY_DANGER[d], rng) };
+    return { theme, twist: pick(twists.filter((t) => t.danger === d), rng).id, goal: goals[i], reward: pick(BY_DANGER[d], rng) };
   });
 }

@@ -32,7 +32,7 @@ import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type Muta
 import { PACT_MAP } from '../data/pacts';
 import { QUESTS, type QuestDef } from '../data/quests';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
-import { ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
+import { GOAL_BOSS_HP, GOALS, ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
 import { THEMES, type ThemeDef, type ThemeId } from '../data/themes';
 import { getLang, setLang, t } from '../i18n';
 import { STRINGS } from '../i18n/strings';
@@ -1481,6 +1481,7 @@ export class UI {
       const tw = TWISTS[o.twist];
       const boss = ENEMIES[final ? BOSS_BY_THEME[o.theme] : MINIBOSS_ORDER[(p.stage - 1) % MINIBOSS_ORDER.length]];
       const rw = ROUTE_REWARDS[o.reward];
+      const goal = GOALS[o.goal];
       const wk = this.weakHtml(boss);
       const art = this.game.textures.exists(THEME_ART[o.theme]) ? `<img class="spr" src="${this.game.textures.getBase64(THEME_ART[o.theme])}" alt="">` : '';
       return `<button class="card offer win pick above pop c-route" data-act="route" data-arg="${i}">
@@ -1489,13 +1490,15 @@ export class UI {
         <h3>${esc(t(th.name))}</h3>
         <p class="tag ${tw.danger ? 'risk' : ''}">${this.icon('skull', 's').repeat(tw.danger)} ${esc(t(tw.name))}${tw.danger ? ` — ${esc(t(tw.desc))}` : ''}</p>
         <ul>
-          <li>${esc(t(th.mechanic))}</li>
+          <li class="goal">${this.icon(goal.icon, 's')} <b>${esc(t(goal.name))}</b> — ${esc(t(goal.desc))}</li>
+          <li class="mech">${esc(t(th.mechanic))}</li>
+          <li>${esc(t(th.shift))}</li>
           <li>${esc(t(final ? 'routeBossFinal' : 'routeBossStage', { name: t(boss.name) }))}${wk ? `<small class="wk">${wk}</small>` : ''}</li>
           <li><span class="recipe ready">${this.icon(rw.icon, 's')} ${esc(t('routeReward', { name: t(rw.name) }))}</span></li>
         </ul>
       </button>`;
     };
-    return this.cardsModal('scroll', t('routeTitle'), esc(t('routeSub', { stage: t('stageOf', { n: p.stage, max: STAGES }) })), p.options.map(card).join(''));
+    return this.cardsModal('scroll', t('routeTitle'), esc(t('routeSub', { stage: t('stageOf', { n: p.stage, max: STAGES }), pct: Math.round((1 - GOAL_BOSS_HP) * 100) })), p.options.map(card).join(''));
   }
 
   private shopRow(e: ShopEntry, i: number, run: RunState): string {

@@ -1862,6 +1862,9 @@ ul.plain li > .ic.s:last-child {
 .card .tag .ic.s {
   margin-right: 1px;
 }
+.c-route .goal {
+  color: var(--teal-hi);
+}
 .wk {
   display: block;
   font-size: 13px;
@@ -2187,6 +2190,20 @@ ul.plain li.sub-li .path {
   }
   .card li + li {
     margin-top: 2px;
+  }
+  /* การ์ดเส้นทาง: ภาพฉากอยู่ข้างชื่อ และตัดคำอธิบายพื้นสนาม ให้เป้าหมายกับรางวัลอยู่ในจอโดยไม่ต้องเลื่อน */
+  .c-route > .ico {
+    position: absolute;
+  }
+  .c-route > h3,
+  .c-route > .tag {
+    margin-left: 50px;
+  }
+  .c-route li {
+    line-height: 1.35;
+  }
+  .c-route .mech {
+    display: none;
   }
   .wk,
   .path {

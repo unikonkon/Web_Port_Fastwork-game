@@ -5,7 +5,9 @@ import type { ThemeId } from './themes';
 export type EnemyKind = 'normal' | 'miniboss' | 'boss' | 'warden' | 'prop';
 export type EnemyMove = 'chase' | 'zigzag' | 'wobble';
 /** พฤติกรรมพิเศษ (ไม่ระบุ = เดินเข้าหาผู้เล่น) */
-export type EnemyAi = 'shooter' | 'charger' | 'summoner' | 'flee' | 'healer' | 'buffer';
+export type EnemyAi = 'shooter' | 'charger' | 'summoner' | 'flee' | 'healer' | 'buffer' | ThemeAiKind;
+/** พฤติกรรมของศัตรูประจำฉาก (systems/ThemeAI.ts) */
+export type ThemeAiKind = 'burrow' | 'lantern' | 'leech' | 'burner';
 /** ท่าโจมตีของบอส — ทุกท่ามีสัญญาณเตือนก่อนโดน ยกเว้นกระสุนที่มองเห็นและหลบได้ */
 export type BossAttack = 'ring' | 'fan' | 'spiral' | 'slam' | 'multislam' | 'charge' | 'summon';
 /** คุณสมบัติสุ่มของอีลิต */
@@ -65,6 +67,10 @@ export interface EnemyDef {
   heal?: { every: number; radius: number; pct: number };
   /** ตัวบัฟ: พวกในวงเดินเร็วและตีแรงขึ้น */
   aura?: { radius: number; speed: number; dmg: number };
+  /** ตายแล้วทิ้งแสงไว้: บริเวณนั้นสว่างชั่วคราว (ผู้ถือตะเกียง) */
+  light?: boolean;
+  /** แช่บ่อพิษแล้วโต — บ่อจึงไม่ทำร้ายมัน */
+  soak?: boolean;
   /** ของในฉาก: ระเบิดเมื่อพัง / มีโอกาสปล่อยศัตรูออกมา */
   prop?: { explode?: number; hatch?: string; coins: [number, number] };
   /** คำแนะนำในสมุดบันทึกศัตรู */
@@ -230,6 +236,32 @@ export const ENEMIES: Record<string, EnemyDef> = {
     tip: { th: 'ฆ่าไม่ได้ โดนแล้วตายทันที ต้องหนีอย่างเดียว', en: 'Cannot be killed and kills on touch — just run' },
   },
 
+  // ── ศัตรูประจำฉาก: เล่นกับกลไกของฉากนั้น (themes.ts → foe, พฤติกรรมอยู่ใน systems/ThemeAI.ts)
+  burrower: {
+    id: 'burrower', name: { th: 'ผีขุดดิน', en: 'Grave Digger' }, texture: 'en_burrower', kind: 'normal', hp: 34, speed: 52, damage: 12, xp: 4, radius: 12, move: 'chase',
+    ai: 'burrow', tint: 0xd8a878,
+    weak: 'frost', resist: 'poison',
+    tip: { th: 'มุดดินแล้วโผล่จากหลุมศพใกล้คุณ ทุบหลุมที่มีวงเตือนทันจะทำให้มันมึนและรับดาเมจเพิ่ม', en: 'Burrows, then bursts from a grave near you. Break the marked grave in time to leave it stunned and exposed' },
+  },
+  lantern: {
+    id: 'lantern', name: { th: 'ผู้ถือตะเกียง', en: 'Lantern Bearer' }, texture: 'en_lantern', kind: 'normal', hp: 60, speed: 48, damage: 10, xp: 7, radius: 12, move: 'chase',
+    ai: 'lantern', range: 230, light: true, tint: 0xffe08a,
+    weak: 'shock', resist: 'fire',
+    tip: { th: 'ยืนห่างและเดินหนี กำจัดแล้วบริเวณนั้นสว่าง 14 วิ ศัตรูที่อยู่ในแสงรับดาเมจเพิ่ม 20%', en: 'Keeps away. Slay it and the spot stays lit for 14s; foes in the light take 20% more damage' },
+  },
+  leech: {
+    id: 'leech', name: { th: 'ปลิงดูดพิษ', en: 'Mire Leech' }, texture: 'en_leech', kind: 'normal', hp: 46, speed: 50, damage: 10, xp: 5, radius: 12, move: 'chase',
+    ai: 'leech', soak: true, tint: 0xd176ff,
+    weak: 'fire', resist: 'poison',
+    tip: { th: 'แช่บ่อพิษแล้วตัวโต เลือดหนา และตีแรงขึ้น เข้าใกล้เพื่อล่อออกมา พ้นบ่อแล้วมันจะหดลง', en: 'Soaks in poison pools to grow bigger and tougher. Step close to lure it out; it shrinks on dry ground' },
+  },
+  firebrand: {
+    id: 'firebrand', name: { th: 'ผีเพลิง', en: 'Firebrand' }, texture: 'en_firebrand', kind: 'normal', hp: 30, speed: 74, damage: 12, xp: 4, radius: 11, move: 'chase',
+    ai: 'burner', tint: 0xff8a3c,
+    weak: 'frost', resist: 'fire',
+    tip: { th: 'วิ่งไปจุดถังน้ำมันที่อยู่ใกล้คุณ ยืนห่างจากถัง แล้วล่อฝูงศัตรูเข้าไปแทน', en: 'Runs to light oil barrels near you. Stay clear of barrels and let the horde take the blast' },
+  },
+
   // ── ของในฉากที่ทำลายได้ (ระบบภูมิประเทศเป็นคนวาง)
   grave: {
     id: 'grave', name: { th: 'หลุมศพ', en: 'Gravestone' }, texture: 'pp_grave', kind: 'prop', hp: 24, speed: 0, damage: 0, xp: 0, radius: 13, move: 'chase',
@@ -262,6 +294,7 @@ export const BOSS_IDS = Object.values(BOSS_BY_THEME);
 /** ลำดับในสมุดบันทึกศัตรู */
 export const BESTIARY_ORDER = [
   'zombie', 'bat', 'skeleton', 'ghost', 'brute', 'spitter', 'charger', 'bloater', 'splitter', 'mite', 'witch', 'bulwark', 'mender', 'drummer', 'mimic',
+  'burrower', 'lantern', 'leech', 'firebrand',
   'grave_golem', 'banshee', 'sexton', 'knight', 'queen', 'sovereign', 'warden',
 ];
 

@@ -321,6 +321,44 @@ export class Terrain {
     return { x: p.x, y: p.y };
   }
 
+  /** ของที่ทำลายได้รอบ (x, y) ที่ id ขึ้นต้นด้วย prefix */
+  props(x: number, y: number, r: number, prefix: string): Enemy[] {
+    const out: Enemy[] = [];
+    this.near(x, y, r, (c) => {
+      for (const s of c.solids) {
+        const e = s.prop;
+        if (e?.alive && e.id === s.propId && e.def.id.startsWith(prefix) && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r) out.push(e);
+      }
+    });
+    return out;
+  }
+
+  /** บ่อพิษที่ใกล้ที่สุดในรัศมี r (น้ำท่วมอยู่ = ไม่มี) */
+  nearestPool(x: number, y: number, r: number): { x: number; y: number; r: number } | null {
+    if (this.theme.terrain.zone !== 'pool' || this.w.rules.flooded) return null;
+    let best: Zone | null = null;
+    let bd = r * r;
+    this.near(x, y, r, (c) => {
+      for (const z of c.zones) {
+        const d = (z.x - x) ** 2 + (z.y - y) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = z;
+        }
+      }
+    });
+    return best;
+  }
+
+  private near(x: number, y: number, r: number, fn: (c: Chunk) => void): void {
+    for (let cx = Math.floor((x - r) / CHUNK); cx <= Math.floor((x + r) / CHUNK); cx++) {
+      for (let cy = Math.floor((y - r) / CHUNK); cy <= Math.floor((y + r) / CHUNK); cy++) {
+        const c = this.chunks.get(keyOf(cx, cy));
+        if (c) fn(c);
+      }
+    }
+  }
+
   // ═══════════════════════════ อัปเดต ═══════════════════════════
   update(dt: number): void {
     const w = this.w;
@@ -358,14 +396,15 @@ export class Terrain {
         for (const z of c.zones) {
           const d2 = (p.x - z.x) ** 2 + (p.y - z.y) ** 2;
           if (d2 > view * view) continue;
-          if (z.kind === 'pool') {
+          if (z.kind === 'pool' && w.rules.flooded) z.img.setAlpha(0); // น้ำท่วมกลืนบ่อไปแล้ว (StageRules คิดดาเมจเอง)
+          else if (z.kind === 'pool') {
             if (d2 < z.r * z.r) {
               this.playerSlow = 0.3;
               if (tick) w.hurtPlayer(4 * dmgMul);
             }
             if (tick) {
               for (const e of w.inRadius(z.x, z.y, z.r - 8)) {
-                if (!e.def.fly && e.def.kind !== 'prop') w.afflict(e, 'poison', Math.max(2, e.maxHp * 0.03));
+                if (!e.def.fly && !e.def.soak && e.def.kind !== 'prop') w.afflict(e, 'poison', Math.max(2, e.maxHp * 0.03));
               }
             }
             z.img.setAlpha(0.52 + Math.sin(w.now * 2 + z.x) * 0.08);

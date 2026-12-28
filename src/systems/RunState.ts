@@ -1,7 +1,7 @@
 import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, OFFER_COUNT, REROLLS_PER_RUN, SKILL_MAX_LEVEL, START_SKILL_SLOTS } from '../config';
 import type { Rng } from '../core/rng';
 import type { Element, Stats } from '../core/types';
-import type { CurseId } from '../data/curses';
+import type { CurseId, OmenDef } from '../data/curses';
 import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
 import { BASE_STATS, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
@@ -110,6 +110,8 @@ export class RunState {
   readonly pacts: PactDef[] = [];
   /** พรจากศาลเจ้า (หมดเวลาแล้ว GameScene ล้างออก) */
   buff: { id: string; mods: Partial<Stats>; t: number } | null = null;
+  /** คำสาปชั่วคราวจากโลงต้องสาป */
+  omen: { def: OmenDef; t: number } | null = null;
   // ── ร้านพ่อค้า
   shop: ShopEntry[] = [];
   shopRerolls = 0;
@@ -210,6 +212,7 @@ export class RunState {
       hpMul *= src.hpMul ?? 1;
     }
     addMods(this.buff?.mods);
+    addMods(this.omen?.def.mods);
     if (this.hero.passive === 'legion') {
       fx.minions += LEGION_MINIONS;
       fx.minionDmg += LEGION_DMG;
@@ -230,7 +233,7 @@ export class RunState {
     this.hp = Math.min(this.hp, s.maxHp);
 
     const tw = TWISTS[this.twist];
-    const w: WorldMods = { spawn: tw.spawn ?? 1, enemySpeed: tw.speed ?? 1, enemyHp: tw.hp ?? 1, taken: 1, elite: tw.elite ?? 1, dark: tw.dark ?? 0 };
+    const w: WorldMods = { spawn: tw.spawn ?? 1, enemySpeed: tw.speed ?? 1, enemyHp: tw.hp ?? 1, taken: this.omen?.def.taken ?? 1, elite: tw.elite ?? 1, dark: tw.dark ?? 0 };
     for (const p of this.pacts) {
       w.spawn *= p.spawn ?? 1;
       w.enemySpeed *= p.enemySpeed ?? 1;
@@ -493,6 +496,11 @@ export class RunState {
   setStage(stage: number, twist: TwistId): void {
     this.stage = stage;
     this.twist = twist;
+    this.recompute();
+  }
+
+  setOmen(omen: RunState['omen']): void {
+    this.omen = omen;
     this.recompute();
   }
 

@@ -79,6 +79,7 @@ export class HudScene extends Phaser.Scene {
   private nextText!: Phaser.GameObjects.Text;
   private bossInfo!: Phaser.GameObjects.Text;
   private bountyText!: Phaser.GameObjects.Text;
+  private ruleText!: Phaser.GameObjects.Text;
   private buffText!: Phaser.GameObjects.Text;
   private coinText!: Phaser.GameObjects.Text;
   private coinIcon!: Phaser.GameObjects.Image;
@@ -113,6 +114,7 @@ export class HudScene extends Phaser.Scene {
     this.nextText = txt('#c0cbdc').setOrigin(0, 0);
     this.bossInfo = txt('#c0cbdc').setOrigin(0.5, 0);
     this.bountyText = txt('#69ffd4').setOrigin(0.5, 0);
+    this.ruleText = txt('#ff9a5a').setOrigin(0.5, 0);
     this.buffText = txt('#feae34').setOrigin(0, 1);
     this.coinText = txt('#feae34').setOrigin(1, 0.5);
     this.coinIcon = this.add.image(0, 0, iconKey('coin'));
@@ -141,6 +143,7 @@ export class HudScene extends Phaser.Scene {
     size(this.bossText, 18).setPosition(GAME_W / 2, m.xpH + r(48));
     size(this.eventText, 17).setX(GAME_W / 2);
     size(this.bountyText, 17).setX(GAME_W / 2);
+    size(this.ruleText, 17).setX(GAME_W / 2);
     size(this.bossInfo, 15);
     // ด่านและเวลาก่อนบอสออก ขนาบสองข้างของนาฬิกา
     // (HUD ขยายบนจอเล็กจนแถวช่องสกิลยื่นมาถึง → ย้ายทั้งคู่ไปซ้อนสองบรรทัดทางขวาของนาฬิกา)
@@ -207,7 +210,11 @@ export class HudScene extends Phaser.Scene {
     this.coinText.setText(String(run.coins));
     this.coinIcon.setX(this.coinText.x - this.coinText.width - r(12));
     // พรจากศาลเจ้า: ชื่อ + เวลาที่เหลือ เหนือแถบ HP
-    this.buffText.setText(run.buff ? `${t(`shrine_${run.buff.id}` as 'shrine_fury')} ${Math.ceil(run.buff.t)}` : '');
+    const boons = [
+      run.omen ? `${t(run.omen.def.name)} (${t(run.omen.def.fx)}) ${Math.ceil(run.omen.t)}` : '',
+      run.buff ? `${t(`shrine_${run.buff.id}` as 'shrine_fury')} ${Math.ceil(run.buff.t)}` : '',
+    ];
+    this.buffText.setText(boons.filter(Boolean).join('\n'));
     this.coreText.setText(run.cores > 0 ? `${t('coreTitle')} ×${run.cores}` : '');
     this.coreIcon.setVisible(run.cores > 0);
 
@@ -243,10 +250,13 @@ export class HudScene extends Phaser.Scene {
 
     // เหตุการณ์กลางรอบ (จันทร์เลือด / แท่นบูชา / พ่อค้า ฯลฯ) แล้วตามด้วยค่าหัว: ใต้นาฬิกา หรือใต้แถบบอสถ้ากำลังสู้บอส
     const label = g.director?.label ?? '';
-    const bounty = g.director?.bountyLabel ?? '';
+    // เป้าหมายด่านใช้บรรทัดเดียวกับค่าหัว (ด่านหนึ่งมีอย่างใดอย่างหนึ่ง)
+    const bounty = g.objectives?.label || g.director?.bountyLabel || '';
+    const rule = g.rules?.label ?? '';
     const top = this.bossText.y + (boss && boss.alive ? r(this.bossInfo.text ? 70 : 48) : 0);
     this.eventText.setText(label).setY(top);
     this.bountyText.setText(bounty).setY(top + (label ? r(26) : 0));
+    this.ruleText.setText(rule).setY(top + (label ? r(26) : 0) + (bounty ? r(26) : 0));
 
     if (this.debug) this.debug.setText(`FPS ${Math.round(this.game.loop.actualFps)} · enemies ${g.enemyCount}`);
   }

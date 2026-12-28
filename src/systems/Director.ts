@@ -1,16 +1,20 @@
 import Phaser from 'phaser';
 import { DEPTH, PACE, STAGE_LEN } from '../config';
 import type { Rng } from '../core/rng';
+import { OMEN_TIME, OMENS } from '../data/curses';
 import { sfx } from '../core/sfx';
 import { BOUNTIES, CASKET, type BountyKind } from '../data/bounties';
 import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
 import { t } from '../i18n';
+import { SHRINE_BUFFS, SHRINE_TIME } from './Terrain';
 import type { World } from './World';
 
-export type EventKind = 'ring' | 'mimic' | 'altar' | 'moon' | 'merchant' | 'pact';
+export type EventKind = 'ring' | 'mimic' | 'altar' | 'moon' | 'merchant' | 'pact' | 'gate' | 'duel' | 'spirit' | 'coffin';
 
-const KINDS: EventKind[] = ['ring', 'mimic', 'altar', 'moon', 'merchant', 'pact'];
+const KINDS: EventKind[] = ['ring', 'mimic', 'altar', 'moon', 'merchant', 'pact', 'gate', 'duel', 'spirit', 'coffin'];
+/** รอบหนึ่งมี 6 ช่อง (ด่านละ 2): พ่อค้ามาทุกรอบ (ที่ใช้เหรียญ) อีก 5 ช่องสุ่มจาก 9 แบบที่เหลือ */
+const SLOTS = 6;
 /** เวลาของเหตุการณ์ 2 ครั้งในแต่ละด่าน (วินาทีนับจากต้นด่าน ≈ 1/3 และ 2/3 ของด่าน) และเวลาที่ค่าหัวขึ้น — ผูกกับความยาวด่าน */
 const EVENT_AT = [Math.round(STAGE_LEN * 0.325), Math.round(STAGE_LEN * 0.675)];
 const EVENT_JITTER = STAGE_LEN / 12;
@@ -28,9 +32,17 @@ const OBELISK_R = 60;
 const OBELISK_LIFE = 45;
 const GUARD_R = 210;
 const GUARD_WINDOW = 80;
+/** ประตูผี: ยืนปิดกี่วิ / เปิดค้างได้กี่วิ / ศัตรูทะลักกี่ตัวถ้าปิดไม่ทัน */
+const GATE = { r: 90, time: 5, life: 26, every: 1.2, burst: 18, coins: 15 };
+/** ดวลเดี่ยว: วงปิดกั้นผู้เล่นไว้ข้างใน และดันศัตรูตัวอื่นออก */
+const DUEL = { r: 270, time: 32, hpMul: 1.5, coins: 30, push: 420 };
+/** วิญญาณหลงทาง: เดินตามผู้เล่นเมื่ออยู่ใกล้ ศัตรูที่แตะตัวทำให้จางลง */
+const SPIRIT = { near: 120, speed: 140, dist: 680, life: 55, hp: 100, dps: 6 };
+const COFFIN = { r: 40, life: 45, coins: 20 };
 const GOLD = 0xfeae34;
 const TEAL = 0x2ce8f5;
 const BLOOD = 0xe84537;
+const PURPLE = 0xd176d0;
 
 interface Altar {
   x: number;
@@ -47,6 +59,34 @@ interface Stand {
   life: number;
   /** ผู้เล่นต้องเดินออกจากวงก่อน จึงเปิดหน้าต่างได้อีกครั้ง */
   armed: boolean;
+}
+
+interface Gate {
+  x: number;
+  y: number;
+  img: Phaser.GameObjects.Image;
+  f: number;
+  life: number;
+  next: number;
+}
+
+interface Duel {
+  x: number;
+  y: number;
+  e: Enemy;
+  id: number;
+  t: number;
+}
+
+interface Spirit {
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  hp: number;
+  life: number;
+  img: Phaser.GameObjects.Image;
+  dest: Phaser.GameObjects.Image;
 }
 
 interface Bounty {
@@ -76,8 +116,8 @@ export interface DirectorHooks {
 
 /**
  * ตัวกำกับเหตุการณ์กลางรอบ
- * - เหตุการณ์: ฝูงล้อม / หีบเดินได้ / แท่นบูชา / จันทร์เลือด / พ่อค้าเร่ / ศิลาพันธะ — ด่านละ 2 อย่าง ครบ 6 อย่างในหนึ่งรอบ
- * - ค่าหัว: ภารกิจย่อยด่านละครั้ง สำเร็จแล้วได้เลือกรางวัล
+ * - เหตุการณ์ 10 แบบ ด่านละ 2 อย่าง: พ่อค้าเร่มาทุกรอบ อีก 5 ช่องสุ่มจาก 9 แบบ แต่ละรอบจึงไม่เหมือนกัน
+ * - ค่าหัว: ภารกิจย่อยของด่านที่ไม่มีเป้าหมายด่าน (ด่าน 1 และช่วงไม่สิ้นสุด) สำเร็จแล้วได้เลือกรางวัล
  * ทำให้รอบมีจังหวะขึ้นลงและมีเรื่องให้ตัดสินใจ แทนที่ศัตรูจะหนาขึ้นเรื่อย ๆ อย่างเดียว
  */
 export class Director {
@@ -101,6 +141,10 @@ export class Director {
   private stall: Stand | null = null;
   private obelisk: Stand | null = null;
   private bounty: Bounty | null = null;
+  private gate: Gate | null = null;
+  private fight: Duel | null = null;
+  private spirit: Spirit | null = null;
+  private coffin: Stand | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -108,19 +152,36 @@ export class Director {
     private readonly rng: Rng,
     private readonly hooks: DirectorHooks,
   ) {
-    this.order = [...KINDS];
-    for (let i = this.order.length - 1; i > 0; i--) {
+    const pool = KINDS.filter((k) => k !== 'merchant');
+    for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
-      [this.order[i], this.order[j]] = [this.order[j], this.order[i]];
+      [pool[i], pool[j]] = [pool[j], pool[i]];
     }
+    this.order = pool.slice(0, SLOTS - 1);
+    // ไม่มาช่องแรก (ยังไม่มีเหรียญ) และไม่มาช่องสุดท้าย (เหลือเวลาใช้ของน้อย)
+    this.order.splice(1 + Math.floor(rng() * (SLOTS - 2)), 0, 'merchant');
   }
 
-  /** เข้าด่านใหม่: เก็บของด่านเก่า แล้วจัดคิวเหตุการณ์ 2 อย่าง + ค่าหัว 1 ครั้ง */
-  beginStage(stage: number): void {
+  /** กำลังดวลเดี่ยว */
+  get dueling(): boolean {
+    return !!this.fight;
+  }
+
+  /** จุดของเหตุการณ์ที่ผู้เล่นต้องเดินไป */
+  get target(): { x: number; y: number } | null {
+    const s = this.spirit;
+    const p = this.w.player;
+    // วิญญาณเดินตามอยู่ = จุดหมายคือศาล
+    const lead = s && (s.x - p.x) ** 2 + (s.y - p.y) ** 2 < SPIRIT.near ** 2 ? { x: s.tx, y: s.ty } : s;
+    return this.gate ?? this.altar ?? lead ?? this.stall ?? this.obelisk ?? this.coffin ?? this.bounty?.casket ?? null;
+  }
+
+  /** เข้าด่านใหม่: เก็บของด่านเก่า แล้วจัดคิวเหตุการณ์ 2 อย่าง + ค่าหัว 1 ครั้ง (ด่านที่มีเป้าหมายไม่มีค่าหัว) */
+  beginStage(stage: number, bounty: boolean): void {
     const now = this.w.now;
     this.clearField();
     this.queue = EVENT_AT.map((at, i) => ({ at: now + at + Math.round((this.rng() - 0.5) * EVENT_JITTER), kind: this.order[(stage * 2 + i) % this.order.length] }));
-    this.bountyAt = now + BOUNTY_AT + this.rng() * BOUNTY_JITTER;
+    this.bountyAt = bounty ? now + BOUNTY_AT + this.rng() * BOUNTY_JITTER : Infinity;
   }
 
   /** เก็บของที่วางอยู่ในสนาม (เปลี่ยนด่าน) */
@@ -128,7 +189,11 @@ export class Director {
     this.endAltar();
     this.endStand('stall');
     this.endStand('obelisk');
+    this.endStand('coffin');
     this.endBounty();
+    this.endGate();
+    this.endDuel();
+    this.endSpirit();
     this.mimic = null;
     if (this.moonT > 0) {
       this.moonT = 0;
@@ -144,6 +209,7 @@ export class Director {
     if (!this.queue.length && this.freeRoam) {
       this.queue.push({ at: now + (70 + this.rng() * 40) / PACE, kind: KINDS[Math.floor(this.rng() * KINDS.length)] });
     }
+    if (this.freeRoam && this.bountyAt === Infinity) this.bountyAt = now + (100 + this.rng() * 40) / PACE;
     if (now >= this.bountyAt) {
       this.bountyAt = this.freeRoam ? now + (100 + this.rng() * 40) / PACE : Infinity;
       this.startBounty();
@@ -226,7 +292,163 @@ export class Director {
       }
     }
 
+    const cf = this.coffin;
+    if (cf) {
+      cf.life -= dt;
+      w.hazards.circle(cf.x, cf.y, COFFIN.r, 0, BLOOD);
+      w.hazards.pointer(cam, cf.x, cf.y, BLOOD);
+      this.label = `${t('evCoffin')} ${Math.max(0, Math.ceil(cf.life))}`;
+      if ((p.x - cf.x) ** 2 + (p.y - cf.y) ** 2 <= COFFIN.r * COFFIN.r) {
+        this.endStand('coffin');
+        const def = OMENS[Math.floor(this.rng() * OMENS.length)];
+        w.run.setOmen({ def, t: OMEN_TIME });
+        w.fx.ring(cf.x, cf.y, 150, BLOOD, 0.5);
+        sfx('boss');
+        w.toast(t('evCoffinOpen', { name: t(def.name), fx: t(def.fx), t: OMEN_TIME }), 'danger');
+        w.dropChest(cf.x, cf.y);
+        w.dropCoins(cf.x, cf.y, COFFIN.coins);
+      } else if (cf.life <= 0) {
+        this.endStand('coffin');
+        w.toast(t('evCoffinGone'), 'info');
+      }
+    }
+
+    if (this.gate) this.updateGate(this.gate, dt, cam);
+    if (this.spirit) this.updateSpirit(this.spirit, dt, cam);
+    if (this.fight) this.updateDuel(this.fight, dt);
     this.updateBounty(dt, cam);
+  }
+
+  // ═══════════════════════════ ประตูผี ═══════════════════════════
+  private updateGate(g: Gate, dt: number, cam: Phaser.Cameras.Scene2D.Camera): void {
+    const w = this.w;
+    const p = w.player;
+    g.life -= dt;
+    this.spawnMul *= 0.7; // ศัตรูที่ออกจากประตูแทนที่บางส่วนของคลื่นปกติ
+    if ((p.x - g.x) ** 2 + (p.y - g.y) ** 2 <= GATE.r * GATE.r) g.f += dt / GATE.time;
+    const id = ['zombie', 'skeleton', 'ghost'][Math.min(2, w.run.stage)];
+    const out = (n: number) => {
+      for (let i = 0; i < n; i++) w.spawnAt(ENEMIES[id], g.x + (Math.random() - 0.5) * 90, g.y + (Math.random() - 0.5) * 60, { quiet: true });
+    };
+    if ((g.next -= dt) <= 0) {
+      g.next = GATE.every;
+      out(2);
+      w.fx.ring(g.x, g.y, 44, PURPLE, 0.3);
+    }
+    w.hazards.circle(g.x, g.y, GATE.r, g.f, PURPLE);
+    w.hazards.pointer(cam, g.x, g.y, PURPLE);
+    this.label = `${t('evGate')} ${Math.max(0, Math.ceil(g.life))} · ${Math.floor(Math.min(1, g.f) * 100)}%`;
+    if (g.f >= 1) {
+      this.endGate();
+      sfx('evolve');
+      // ประตูยุบตัว: ดูดศัตรูรอบ ๆ ไปด้วย
+      w.hazards.add({ x: g.x, y: g.y, r: 210, delay: 0.3, dmg: 0, enemyPct: 0.6, color: PURPLE });
+      w.dropCoins(g.x, g.y, GATE.coins);
+      w.toast(t('evGateDone'), 'item');
+    } else if (g.life <= 0) {
+      this.endGate();
+      sfx('boss');
+      out(GATE.burst);
+      w.spawnAt(ENEMIES[id], g.x, g.y, { elite: true, quiet: true });
+      w.fx.ring(g.x, g.y, 200, PURPLE, 0.5);
+      w.toast(t('evGateFail'), 'danger');
+    }
+  }
+
+  private endGate(): void {
+    this.gate?.img.destroy();
+    this.gate = null;
+  }
+
+  // ═══════════════════════════ ดวลเดี่ยว ═══════════════════════════
+  private updateDuel(d: Duel, dt: number): void {
+    const w = this.w;
+    const p = w.player;
+    d.t -= dt;
+    this.spawnMul *= 0.4;
+    if (!d.e.alive || d.e.id !== d.id) {
+      this.endDuel();
+      sfx('evolve');
+      w.fx.ring(d.x, d.y, DUEL.r, GOLD, 0.6);
+      w.dropCoins(p.x, p.y - 30, DUEL.coins);
+      w.run.heal(w.run.stats.maxHp * 0.15);
+      w.toast(t('evDuelDone'), 'item');
+      return;
+    }
+    // บอส/ผู้คุมวิญญาณมา หรือหมดเวลา: วงแตก (ห้ามขังผู้เล่นไว้กับตัวที่ต้องหนี)
+    if (d.t <= 0 || w.threat) {
+      this.endDuel();
+      w.toast(t('evDuelGone'), 'info');
+      return;
+    }
+    const clamp = (o: { x: number; y: number }, r: number) => {
+      const dx = o.x - d.x;
+      const dy = o.y - d.y;
+      const k = Math.hypot(dx, dy);
+      if (k <= r) return;
+      o.x = d.x + (dx / k) * r;
+      o.y = d.y + (dy / k) * r;
+    };
+    clamp(p, DUEL.r - 14);
+    clamp(d.e, DUEL.r - d.e.radius);
+    for (const e of w.inRadius(d.x, d.y, DUEL.r)) {
+      if (e === d.e || e.def.kind !== 'normal') continue;
+      const a = Math.atan2(e.y - d.y, e.x - d.x);
+      e.x += Math.cos(a) * DUEL.push * dt;
+      e.y += Math.sin(a) * DUEL.push * dt;
+    }
+    w.hazards.aura(d.x, d.y, DUEL.r, GOLD, 0.95);
+    w.hazards.aura(d.x, d.y, DUEL.r + 5, BLOOD, 0.6);
+    w.hazards.aura(d.e.x, d.e.y, d.e.radius + 9, GOLD, 0.9);
+    this.label = `${t('evDuel')} ${Math.ceil(d.t)}`;
+  }
+
+  private endDuel(): void {
+    const d = this.fight;
+    if (d && d.e.alive && d.e.id === d.id) d.e.bounty = false;
+    this.fight = null;
+  }
+
+  // ═══════════════════════════ วิญญาณหลงทาง ═══════════════════════════
+  private updateSpirit(s: Spirit, dt: number, cam: Phaser.Cameras.Scene2D.Camera): void {
+    const w = this.w;
+    const p = w.player;
+    s.life -= dt;
+    const dx = p.x - s.x;
+    const dy = p.y - s.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const near = d <= SPIRIT.near;
+    if (near && d > 34) {
+      s.x += (dx / d) * SPIRIT.speed * dt;
+      s.y += (dy / d) * SPIRIT.speed * dt;
+    }
+    let on = 0;
+    for (const e of w.inRadius(s.x, s.y, 16)) if (e.def.kind !== 'prop' && e.damage > 0 && e.hideT <= 0) on++;
+    s.hp -= Math.min(on, 4) * SPIRIT.dps * dt;
+    s.img.setPosition(s.x, s.y + Math.sin(w.now * 4) * 3).setAlpha(0.35 + 0.5 * (s.hp / SPIRIT.hp)).setFlipX(dx < 0);
+    w.hazards.circle(s.x, s.y, SPIRIT.near, 0, near ? TEAL : GOLD);
+    w.hazards.circle(s.tx, s.ty, 60, 0, TEAL);
+    w.hazards.pointer(cam, near ? s.tx : s.x, near ? s.ty : s.y, near ? TEAL : GOLD);
+    this.label = `${t('evSpirit')} ${Math.max(0, Math.ceil(s.life))} · ${Math.max(0, Math.ceil(s.hp))}%`;
+    if ((s.x - s.tx) ** 2 + (s.y - s.ty) ** 2 < 60 * 60) {
+      this.endSpirit();
+      const buff = SHRINE_BUFFS[Math.floor(this.rng() * SHRINE_BUFFS.length)];
+      w.run.setBuff({ id: buff.id, mods: buff.mods, t: SHRINE_TIME * 1.6 });
+      if (!w.run.cursed('blind')) w.run.rerolls++;
+      w.dropCoins(s.tx, s.ty, 20);
+      w.fx.ring(s.tx, s.ty, 180, TEAL, 0.6);
+      sfx('evolve');
+      w.toast(t('evSpiritDone'), 'item');
+    } else if (s.hp <= 0 || s.life <= 0) {
+      this.endSpirit();
+      w.toast(t('evSpiritGone'), 'info');
+    }
+  }
+
+  private endSpirit(): void {
+    this.spirit?.img.destroy();
+    this.spirit?.dest.destroy();
+    this.spirit = null;
   }
 
   private endAltar(): void {
@@ -234,7 +456,7 @@ export class Director {
     this.altar = null;
   }
 
-  private endStand(which: 'stall' | 'obelisk'): void {
+  private endStand(which: 'stall' | 'obelisk' | 'coffin'): void {
     const s = this[which];
     if (!s) return;
     for (const img of s.imgs) img.destroy();
@@ -245,12 +467,20 @@ export class Director {
   private spot(dist: number, r: number): { x: number; y: number } {
     const p = this.w.player;
     const a = p.facing + (this.rng() - 0.5) * 1.6;
-    return this.w.terrain.free(p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist, r);
+    const q = this.w.rules.ground(p.x + Math.cos(a) * dist, p.y + Math.sin(a) * dist);
+    return this.w.terrain.free(q.x, q.y, r);
   }
 
-  start(kind: EventKind): void {
+  /** ดวลเดี่ยวเริ่มไม่ได้ (บอส ผู้คุมวิญญาณ หรือสนามบังคับให้ย้ายที่) → เปลี่ยนเป็นแบบที่ไม่ได้อยู่ในรอบนี้ */
+  private swap(kind: EventKind): EventKind {
+    if (kind !== 'duel' || (!this.w.threat && this.w.rules.canDuel)) return kind;
+    return (['ring', 'mimic', 'moon', 'gate'] as EventKind[]).find((k) => !this.order.includes(k)) ?? 'moon';
+  }
+
+  start(want: EventKind): void {
     const w = this.w;
     const p = w.player;
+    const kind = this.swap(want);
     switch (kind) {
       case 'ring': {
         const def = ENEMIES[['zombie', 'skeleton', 'ghost'][Math.min(2, w.run.stage)]];
@@ -310,6 +540,50 @@ export class Director {
         this.obelisk = { x, y, imgs: [img], life: OBELISK_LIFE, armed: true };
         sfx('boss');
         w.toast(t('evPactStart'), 'danger');
+        break;
+      }
+      case 'gate': {
+        if (this.gate) break;
+        const { x, y } = this.spot(360, 34);
+        const img = this.scene.add.image(x, y - 10, 'gate').setDepth(DEPTH.pickup).setTint(0xe0a8ff);
+        this.gate = { x, y, img, f: 0, life: GATE.life, next: GATE.every };
+        sfx('boss');
+        w.toast(t('evGateStart'), 'danger');
+        break;
+      }
+      case 'duel': {
+        if (this.fight) break;
+        const id = ['charger', 'brute', 'bulwark'][Math.min(2, w.run.stage)];
+        const a = p.facing;
+        const e = w.spawnAt(ENEMIES[id], p.x + Math.cos(a) * 200, p.y + Math.sin(a) * 200, { elite: true, quiet: true, hpMul: DUEL.hpMul });
+        if (!e) break;
+        e.bounty = true;
+        this.fight = { x: p.x, y: p.y, e, id: e.id, t: DUEL.time };
+        w.fx.ring(p.x, p.y, DUEL.r, GOLD, 0.6);
+        sfx('boss');
+        w.toast(t('evDuelStart', { name: t(e.def.name) }), 'danger');
+        break;
+      }
+      case 'spirit': {
+        if (this.spirit) break;
+        const { x, y } = this.spot(260, 20);
+        const a = Math.atan2(y - p.y, x - p.x) + (this.rng() - 0.5) * 1.2;
+        const q = w.rules.ground(x + Math.cos(a) * SPIRIT.dist, y + Math.sin(a) * SPIRIT.dist);
+        const to = w.terrain.free(q.x, q.y, 34);
+        const dest = this.scene.add.image(to.x, to.y, 'shrine').setDepth(DEPTH.pickup).setTint(0xa8f0ff);
+        const img = this.scene.add.image(x, y, 'en_ghost').setDepth(DEPTH.ally).setTint(0x75e3ff);
+        this.spirit = { x, y, tx: to.x, ty: to.y, hp: SPIRIT.hp, life: SPIRIT.life, img, dest };
+        sfx('chest');
+        w.toast(t('evSpiritStart'), 'item');
+        break;
+      }
+      case 'coffin': {
+        if (this.coffin) break;
+        const { x, y } = this.spot(320, 30);
+        const img = this.scene.add.image(x, y, 'coffin').setDepth(DEPTH.pickup).setTint(0xff8a8a);
+        this.coffin = { x, y, imgs: [img], life: COFFIN.life, armed: true };
+        sfx('boss');
+        w.toast(t('evCoffinStart'), 'danger');
         break;
       }
     }
@@ -409,6 +683,8 @@ export class Director {
     const w = this.w;
     const { run, player: p } = w;
     const name = t(BOUNTIES[b.kind].name);
+    // ดวลเดี่ยวขังผู้เล่นไว้: ค่าหัวหยุดรอ
+    if (this.fight) return;
     let ticking = true;
     let progress = '';
 

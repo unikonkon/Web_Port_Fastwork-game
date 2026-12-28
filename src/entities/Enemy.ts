@@ -67,6 +67,22 @@ export class Enemy {
   vulnT = 0;
   /** ค่าหัว: อีลิตที่ถูกหมายหัว */
   bounty = false;
+  // ── ศัตรูประจำฉาก (systems/ThemeAI.ts)
+  /** หายจากสนามชั่วคราว (มุดดิน / นอนรอลุก): เวลาที่เหลือ — ไม่โดนตี ไม่ขยับ ไม่ทำดาเมจ */
+  hideT = 0;
+  hideMode: 'burrow' | 'down' = 'down';
+  /** ลุกขึ้นมาแล้วครั้งหนึ่ง (ตัวปรับ "ศพไม่ยอมตาย") */
+  risen = false;
+  /** ของในฉากที่กำลังมุ่งไป (หลุมศพ / ถัง) และตำแหน่งของมัน */
+  prey: Enemy | null = null;
+  preyId = 0;
+  tx = 0;
+  ty = 0;
+  /** ขั้นที่โตจากบ่อพิษ */
+  soak = 0;
+  soakT = 0;
+  hunt = false;
+  baseHp = 0;
   /** ของในฉาก: รหัสตำแหน่งในระบบภูมิประเทศ */
   propKey = '';
   /** อายุ (วินาที) -1 = ไม่จำกัด */
@@ -87,7 +103,7 @@ export class Enemy {
     this.alive = true;
     this.x = x;
     this.y = y;
-    this.hp = this.maxHp = hp;
+    this.hp = this.maxHp = this.baseHp = hp;
     this.damage = damage;
     this.speed = speed;
     this.elite = elite;
@@ -109,6 +125,9 @@ export class Enemy {
     this.wardMax = this.wardHp = affix === 'warded' ? hp * 0.35 : 0;
     this.lastHit = -99;
     this.bounty = false;
+    this.hideT = this.soak = this.soakT = this.preyId = 0;
+    this.risen = this.hunt = false;
+    this.prey = null;
     this.propKey = '';
     this.phase = Math.random() * Math.PI * 2;
     this.baseTint = affix ? AFFIXES[affix].tint : elite ? 0xffd36b : (def.tint ?? tint);
@@ -119,9 +138,10 @@ export class Enemy {
       .setPosition(x, y)
       .setScale(elite ? 1.4 : 1)
       .setAlpha(1)
+      .setAngle(0)
       .setVisible(true)
       .setActive(true)
-      .setDepth(def.kind === 'normal' ? DEPTH.enemy : DEPTH.enemy + 1);
+      .setDepth(def.light ? DEPTH.fog + 1 : def.kind === 'normal' ? DEPTH.enemy : DEPTH.enemy + 1);
   }
 
   kill(): void {

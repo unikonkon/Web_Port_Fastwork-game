@@ -49,6 +49,11 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   en_bulwark: td(97, 32), // ทหารโล่ (ย้อมเหล็ก)
   en_mender: td(100, 32), // หมอผีสมานศพ (ย้อมเขียว)
   en_drummer: td(111, 32), // มือกลองศึก (ย้อมส้ม)
+  // ศัตรูประจำฉาก (ย้อมสีใน enemies.ts)
+  en_burrower: td(110, 32), // ผีขุดดิน (ก้ามใหญ่)
+  en_lantern: td(87, 32), // ผู้ถือตะเกียง
+  en_leech: td(108, 32), // ปลิงดูดพิษ
+  en_firebrand: td(121, 32), // ผีเพลิง
   // มินิบอส / บอส (ขยายใหญ่)
   en_golem: td(110, 80), // ปีศาจก้ามแดง
   en_banshee: td(121, 80), // แม่นางโหยหวน
@@ -72,6 +77,8 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   obelisk: td(55, 48), // ศิลาพันธะ
   casket: td(54, 48), // โลงวิญญาณ (ค่าหัว: ปกป้อง)
   shrine: td(56, 48), // ศาลเจ้า (บ่อศักดิ์สิทธิ์)
+  gate: td(9, 64), // ประตูผี
+  coffin: td(54, 48), // โลงต้องสาป (ย้อมแดง)
   // ลูกสมุนของผู้เล่น
   mn_servant: td(98, 32), // ศพรับใช้
   mn_totem: td(130, 32), // เสาอสนี
