@@ -1,11 +1,12 @@
 import { sfx } from '../core/sfx';
-import { DASH, HEX_MAX_STACKS } from '../data/heroes';
+import { DASH, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
 import type { World } from './World';
 
 /** สกิล id ของท่าไม้ตาย (GameScene ใช้หาธาตุ) */
 export const ULT_FIRE = 'ult_fire';
 export const ULT_FROST = 'ult_frost';
 export const ULT_PHYS = 'ult_phys';
+export const ULT_POISON = 'ult_poison';
 
 const BLINK_DIST = 190;
 
@@ -33,6 +34,11 @@ export class Actions {
   /** สูบวิญญาณ (มอร์โรว์) */
   private drainT = 0;
   private drainTick = 0;
+  /** ทุบธรณี (บรัม): เวลาที่ยังรับดาเมจลดลง */
+  private guardT = 0;
+  /** หมอกป่าช้า (บรัม) */
+  private miasmaT = 0;
+  private miasmaTick = 0;
   private trailT = 0;
 
   constructor(private readonly w: World) {
@@ -43,6 +49,11 @@ export class Actions {
 
   get speedMul(): number {
     return this.ghostT > 0 ? 1.5 : 1;
+  }
+
+  /** ตัวคูณดาเมจที่ผู้เล่นได้รับ */
+  get takenMul(): number {
+    return this.guardT > 0 ? 1 - QUAKE_GUARD.cut : 1;
   }
 
   get maxCharges(): number {
@@ -234,6 +245,25 @@ export class Actions {
         sfx('nova');
         break;
       }
+      case 'quake': {
+        const r = 250 * area;
+        this.guardT = QUAKE_GUARD.time;
+        w.fx.ring(p.x, p.y, r, 0xeaa56c, 0.45, p);
+        w.fx.ring(p.x, p.y, r * 0.6, 0x69ffd4, 0.3, p);
+        w.fx.burst(p.x, p.y, 0xbd6c4a, 24);
+        sfx('nova');
+        for (const e of w.inRadius(p.x, p.y, r)) {
+          w.damage(e, 55 + lv * 6, 'phys', ULT_PHYS, 320, p.x, p.y);
+          if (e.alive && e.def.kind !== 'prop') e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 1.4 : 0.5);
+        }
+        break;
+      }
+      case 'miasma': {
+        this.miasmaT = 5;
+        this.miasmaTick = 0;
+        w.fx.ring(p.x, p.y, 190 * area, 0x8be36b, 0.45, p);
+        break;
+      }
     }
     return true;
   }
@@ -272,6 +302,22 @@ export class Actions {
         }
         w.hazards.aura(p.x, p.y, r, 0xd176d0, 0.5);
       }
+    }
+
+    if (this.guardT > 0) {
+      this.guardT -= dt;
+      w.hazards.aura(p.x, p.y, 24, 0x69ffd4, 0.9);
+    }
+    if (this.miasmaT > 0) {
+      this.miasmaT -= dt;
+      this.miasmaTick -= dt;
+      const r = 190 * run.stats.area;
+      if (this.miasmaTick <= 0) {
+        this.miasmaTick = 0.4;
+        w.fx.glow(p.x, p.y, r * 0.7, 0x8be36b, 0.4);
+        for (const e of w.inRadius(p.x, p.y, r)) w.damage(e, 9 + run.level * 1.4, 'magic', ULT_POISON);
+      }
+      w.hazards.aura(p.x, p.y, r, 0x8be36b, 0.6);
     }
 
     if (this.dashing > 0) {

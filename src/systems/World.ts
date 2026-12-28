@@ -1,5 +1,5 @@
 import type { BossFight } from './BossFight';
-import type { DamageType, Element } from '../core/types';
+import type { DamageType, Element, L } from '../core/types';
 import type { EnemyDef } from '../data/enemies';
 import type { ThemeDef } from '../data/themes';
 import type { Enemy } from '../entities/Enemy';
@@ -66,18 +66,21 @@ export interface World {
   strongestVisible(n: number): Enemy[];
   fire(spec: ProjectileSpec): void;
   damage(e: Enemy, base: number, dtype: DamageType, skillId: string, knock?: number, fromX?: number, fromY?: number): void;
-  /** ดาเมจตรง ๆ ไม่คิดคริ/ธาตุ (ดาเมจต่อเนื่อง ระเบิดจากปฏิกิริยา) */
-  rawDamage(e: Enemy, amount: number): void;
+  /** ดาเมจตรง ๆ ไม่คิดคริ/ธาตุ (ดาเมจต่อเนื่อง ระเบิดจากปฏิกิริยา) — src = แหล่งของผู้เล่น (ไม่ระบุ = สนาม/ศัตรู ไม่นับในสรุปผล) */
+  rawDamage(e: Enemy, amount: number, src?: string): void;
   /** ติดสถานะธาตุให้ศัตรูโดยไม่ทำดาเมจ (บ่อพิษในฉาก) */
   afflict(e: Enemy, el: Element, dmg: number): void;
+  /** ผู้เล่นแตะศาลเจ้า: ได้พร (มีเหรียญพอ = เลือกเองได้) */
+  touchShrine(x: number, y: number): void;
   delay(sec: number, fn: () => void): void;
   /** กระสุนของศัตรู */
-  shoot(x: number, y: number, angle: number, speed: number, damage: number): void;
+  shoot(x: number, y: number, angle: number, speed: number, damage: number, by: L): void;
   /** เกิดศัตรูที่ตำแหน่งที่กำหนด (คืน null ถ้าศัตรูเต็มจอ) */
   spawnAt(def: EnemyDef, x: number, y: number, opts?: SpawnOpts): Enemy | null;
   /** เอาศัตรูออกจากสนามเงียบ ๆ (ไม่นับเป็นการกำจัด ไม่ดรอปของ) */
   despawn(e: Enemy): void;
-  hurtPlayer(amount: number): void;
+  /** by = ชื่อสิ่งที่ทำดาเมจ (หน้าสรุปผล) */
+  hurtPlayer(amount: number, by: L): void;
   /** หลุมศพยุบเอง (ไม่ได้เหรียญ ไม่ปล่อยผีดิบเพิ่ม) */
   crumble(e: Enemy): void;
   /** จุดถังน้ำมัน: ระเบิดแบบมีเวลาเตือนนานกว่าปกติ */

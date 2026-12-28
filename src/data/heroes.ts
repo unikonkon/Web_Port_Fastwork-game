@@ -1,7 +1,7 @@
 import type { L, Stats } from '../core/types';
 
-export type HeroId = 'aster' | 'morrow' | 'vex' | 'sable';
-export type Passive = 'multishot' | 'hex' | 'mark' | 'legion';
+export type HeroId = 'aster' | 'morrow' | 'vex' | 'sable' | 'bram';
+export type Passive = 'multishot' | 'hex' | 'mark' | 'legion' | 'hide';
 
 export interface HeroDef {
   id: HeroId;
@@ -24,7 +24,7 @@ export interface HeroDef {
   ability2: AbilityDef;
 }
 
-export type AbilityId = 'starfall' | 'hexsnare' | 'shadowform' | 'legion' | 'comet' | 'souldrain' | 'bladestorm' | 'detonate';
+export type AbilityId = 'starfall' | 'hexsnare' | 'shadowform' | 'legion' | 'comet' | 'souldrain' | 'bladestorm' | 'detonate' | 'quake' | 'miasma';
 
 export interface AbilityDef {
   id: AbilityId;
@@ -63,6 +63,11 @@ export const MARK_CRIT_BONUS = 0.5;
 /** Legion (Sable): สกิลสายอัญเชิญได้ลูกสมุน +1 และลูกสมุนแรงขึ้น 20% */
 export const LEGION_MINIONS = 1;
 export const LEGION_DMG = 0.2;
+/** Venomous Hide (Bram): สกิลสายอื่น (ไม่ใช่สายยิง/อัญเชิญ) แรงขึ้น 20% และโดนตีแล้วพิษกระเซ็นใส่ศัตรูรอบตัว */
+export const HIDE_DMG = 0.2;
+export const HIDE = { radius: 120, stacks: 2, dps: 3, perLevel: 0.4 };
+/** ทุบธรณี: ลดดาเมจที่ได้รับ และอยู่กี่วินาที */
+export const QUAKE_GUARD = { cut: 0.5, time: 4 };
 
 export const HEROES: HeroDef[] = [
   {
@@ -191,6 +196,38 @@ export const HEROES: HeroDef[] = [
       name: { th: 'จุดระเบิดซากศพ', en: 'Corpse Detonation' },
       desc: { th: 'ลูกสมุนทุกตัวระเบิดเป็นวงกว้างพร้อมกัน แล้วลุกขึ้นมาใหม่', en: 'Every minion explodes in a wide blast at once, then rises again' },
       cooldown: 20,
+    },
+  },
+  {
+    id: 'bram',
+    name: { th: 'บรัม', en: 'Bram' },
+    role: { th: 'คนเฝ้าป่าช้า', en: 'Gravekeeper' },
+    passiveName: { th: 'หนังพิษ', en: 'Venomous Hide' },
+    passiveDesc: {
+      th: 'สกิลสายอื่น (ไม่ใช่สายยิงหรือสายอัญเชิญ) แรงขึ้น 20% และเมื่อโดนตี พิษกระเซ็นใส่ศัตรูรอบตัว — HP และเกราะสูง แต่เดินช้าลง 10%',
+      en: 'Utility skills (not projectile or summon) deal +20% damage, and being hit splashes poison onto nearby enemies — high HP and armor, but −10% move speed',
+    },
+    playstyle: {
+      th: 'อึดที่สุดแต่ช้า ยืนกลางฝูงให้ไอพิษทำงาน โดนตีแล้วสวนด้วยพิษ เก็บสกิลรอบตัวและไอเทมเกราะ',
+      en: 'The toughest but slowest hero — stand in the crowd, let the miasma work and answer hits with poison; stack close-range skills and armor',
+    },
+    color: 0x25956a,
+    accent: 0x69ffd4,
+    stats: { maxHp: 130, armor: 3, speed: 0.9 },
+    startSkill: 'blight_aura',
+    passive: 'hide',
+    unlockTier: 3,
+    ability: {
+      id: 'quake',
+      name: { th: 'ทุบธรณี', en: 'Gravequake' },
+      desc: { th: 'ทุบพื้นเป็นวงกว้าง ศัตรูกระเด็นและมึน 1.4 วิ แล้วรับดาเมจลดลงครึ่งหนึ่งนาน 4 วิ', en: 'Slam the ground: enemies are thrown back and stunned for 1.4s, then you take half damage for 4s' },
+      cooldown: 22,
+    },
+    ability2: {
+      id: 'miasma',
+      name: { th: 'หมอกป่าช้า', en: 'Graveyard Miasma' },
+      desc: { th: '5 วิ: หมอกพิษวงกว้างเดินตามตัว ทำดาเมจและสะสมพิษให้ทุกตัวในหมอก', en: '5s: a wide poison fog follows you, damaging and stacking poison on everything inside' },
+      cooldown: 24,
     },
   },
 ];

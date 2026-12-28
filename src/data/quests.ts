@@ -1,5 +1,6 @@
 import type { L } from '../core/types';
 import { BOSS_IDS } from './enemies';
+import { HUNT_TOTAL } from './hunt';
 
 /** ตัวเลขสะสมข้ามรอบที่ภารกิจใช้ตรวจ (เก็บใน SaveData.stats) */
 export interface SaveStats {
@@ -21,6 +22,8 @@ export interface SaveStats {
   bounties: number;
   pacts: number;
   mutations: number;
+  /** จำนวนบอสที่ล้มได้มากที่สุดในโหมดล่าบอสรอบเดียว */
+  huntBest: number;
 }
 
 export interface QuestView {
@@ -108,6 +111,10 @@ export const QUESTS: QuestDef[] = [
   {
     id: 'mutant', name: { th: 'ช่างดัดแปลง', en: 'Tinkerer' }, desc: { th: 'เลือกการกลายพันธุ์ของสกิลรวม 40 ครั้ง', en: 'Choose 40 skill mutations in total' },
     goal: 40, value: (s) => s.stats.mutations, title: { th: 'ช่างดัดแปลงวิญญาณ', en: 'Soul Tinkerer' },
+  },
+  {
+    id: 'bosshunt', name: { th: 'สิบศพในคืนเดียว', en: 'Ten in One Night' }, desc: { th: 'ล้มบอสครบทุกตัวในโหมดล่าบอส', en: 'Fell every boss in Boss Hunt' },
+    goal: HUNT_TOTAL, value: (s) => s.stats.huntBest, title: { th: 'พรานล่าบอส', en: 'Bossbane' },
   },
 ];
 

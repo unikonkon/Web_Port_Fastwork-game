@@ -383,6 +383,22 @@ export class BootScene extends Phaser.Scene {
     }
   }
 
+  /** เปลี่ยนสีที่ตรงกันพอดี (ภาพพิกเซล ไม่มีสีไล่ระดับ) */
+  private recolor(c: CanvasRenderingContext2D, size: number, swap: Record<string, string>): void {
+    const num = (hex: string) => parseInt(hex.slice(1), 16);
+    const map = new Map(Object.entries(swap).map(([a, b]) => [num(a), num(b)]));
+    const img = c.getImageData(0, 0, size, size);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const to = map.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      if (to === undefined || !d[i + 3]) continue;
+      d[i] = to >> 16;
+      d[i + 1] = (to >> 8) & 255;
+      d[i + 2] = to & 255;
+    }
+    c.putImageData(img, 0, 0);
+  }
+
   /** แทนที่ texture ด้วย frame จาก sprite sheet ตาม data/art.ts */
   private applyOverrides(): void {
     for (const [key, o] of Object.entries(SPRITE_OVERRIDES)) {
@@ -399,6 +415,7 @@ export class BootScene extends Phaser.Scene {
         c.translate(o.size / 2, o.size / 2);
         c.rotate(((o.quarterTurns ?? 0) * Math.PI) / 2);
         c.drawImage(src, sx, sy, def.frameWidth, def.frameHeight, -o.size / 2, -o.size / 2, o.size, o.size);
+        if (o.swap) this.recolor(c, o.size, o.swap);
       });
     }
   }

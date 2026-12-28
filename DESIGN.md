@@ -511,7 +511,7 @@ A label, a segmented trough and a value in a `92px 1fr 92px` grid. Fill is windo
 - **Preview canvas:** 5:3, 3px plum border, pixelated; it runs the live skill simulation.
 
 ### Hero tabs
-Raised tabs, at least 44px tall, with a 48px sprite, name (600) and role (12px pale). Hover is slate; the viewed hero sinks to navy with a teal border and no bevel; a locked hero's sprite is greyscale at 60% brightness with a 16px lock icon by the name. They take the pointer from above.
+Raised tabs, at least 44px tall, with a 48px sprite, name (600) and role (12px pale). Hover is slate; the viewed hero sinks to navy with a teal border and no bevel; a locked hero's sprite is greyscale at 60% brightness with a 16px lock icon by the name. They take the pointer from above. On short screens (max-height 520px) the role line is hidden and the sprite is 32px, so all five heroes fit one row.
 
 ### Buttons
 The bevelled button is the system's second selection idiom and is narrower in scope than the pointer (see Known limits).

@@ -255,7 +255,7 @@ export class BossFight {
       g.strokeCircle(o.x, o.y, k.r);
       if ((p.x - o.x) ** 2 + (p.y - o.y) ** 2 > k.r * k.r) continue;
       this.playerSlow = Math.max(this.playerSlow, k.slow);
-      if (tick && k.dmg) w.hurtPlayer(k.dmg * w.dmgScale);
+      if (tick && k.dmg) w.hurtPlayer(k.dmg * w.dmgScale, this.boss!.def.name);
     }
   }
 
@@ -280,7 +280,7 @@ export class BossFight {
       if (Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(p.y - o.y, p.x - o.x) - o.gap)) < o.half) continue;
       if (w.untouchable) continue; // พุ่งหลบผ่านวงได้
       o.hit = true;
-      w.hurtPlayer(o.dmg);
+      w.hurtPlayer(o.dmg, this.boss!.def.name);
     }
   }
 }

@@ -672,6 +672,7 @@ export const ICONS: Record<string, IconDef> = {
   starforged_aegis: { px: SHIELD, swap: { l: 'c', g: 'u', w: 'w' } },
   pilgrim_soul: { px: HEART, swap: { r: 't', p: 'T' } },
   pestilent_throne: { px: SKULL, swap: { w: 'T', l: 'G' } },
+  ferryman_bell: { px: BELL, swap: { y: 'l', Y: 'w', k: 'y' } },
   // ── ตัวเลือกพิเศษตอนเลเวลอัป
   heal: { frame: 115 },
   might: { px: MOON },
@@ -705,6 +706,8 @@ export const ICONS: Record<string, IconDef> = {
   ult_souldrain: { px: HEART, swap: { r: 'v', p: 'm' } },
   ult_bladestorm: { frame: 103 },
   ult_detonate: { px: BOMB },
+  ult_quake: { px: SHIELD, swap: { l: 'b', w: 's', g: 'k' } },
+  ult_miasma: { px: DROP, swap: { G: 'v', t: 'm', T: 'w' } },
   dash_dash: { px: DASH },
   dash_blink: { px: DASH, swap: { T: 'm', t: 'v' } },
   dash_twin: { px: DASH, swap: { T: 'Y', t: 'y' } },

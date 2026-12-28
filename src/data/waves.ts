@@ -12,12 +12,21 @@ export interface WaveDef {
   elite: number;
   /** จำนวนขบวนฝูง (data/enemies.ts → SQUADS) ที่เกิดในช่วงนี้ */
   squads?: number;
+  /** โอกาสผุดจากดินกลางจอ (ระยะ OPENING.dist) แทนการเดินมาจากขอบจอ */
+  rise?: number;
 }
+
+/**
+ * เปิดรอบ: ผีดิบเดินจากขอบจอถึงตัวใช้ ~17 วิ ต้นรอบจึงว่างและเลเวลช้า
+ * มีฝูงเล็กผุดจากดินทันทีที่เริ่ม และช่วงคลื่นแรกบางส่วนผุดกลางจอ (มีวงเตือน ห่างพอให้ถอย)
+ * EXP ต่อเลเวลเพิ่มขึ้นเรื่อย ๆ ศัตรูที่เพิ่มช่วงนี้จึงเร่งเลเวลแรก ๆ แต่แทบไม่เปลี่ยนเลเวลตอนเจอบอส
+ */
+export const OPENING = { pack: 8, at: 0.6, dist: [270, 400] as [number, number] };
 
 export const WAVES: WaveDef[] = [
   // ── ด่าน 1
-  { rate: 1.3, weights: { zombie: 1 }, elite: 0 },
-  { rate: 2.0, weights: { zombie: 3, bat: 2 }, elite: 0.006 },
+  { rate: 2.2, weights: { zombie: 1 }, elite: 0, rise: 0.35 },
+  { rate: 2.4, weights: { zombie: 3, bat: 2 }, elite: 0.006 },
   { rate: 2.7, weights: { zombie: 2, bat: 2, skeleton: 2, spitter: 0.5 }, elite: 0.008, squads: 1 },
   { rate: 3.3, weights: { bat: 2, skeleton: 3, ghost: 1, spitter: 0.6, charger: 0.5 }, elite: 0.01 },
   // ── ด่าน 2

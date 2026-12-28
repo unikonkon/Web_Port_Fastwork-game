@@ -16,11 +16,13 @@ import type { World } from './World';
 export type EventKind = 'ring' | 'mimic' | 'altar' | 'moon' | 'merchant' | 'pact' | 'gate' | 'duel' | 'spirit' | 'coffin';
 
 const KINDS: EventKind[] = ['ring', 'mimic', 'altar', 'moon', 'merchant', 'pact', 'gate', 'duel', 'spirit', 'coffin'];
-/** รอบหนึ่งมี 6 ช่อง (ด่านละ 2): พ่อค้ามาทุกรอบ (ที่ใช้เหรียญ) อีก 5 ช่องสุ่มจาก 9 แบบที่เหลือ */
+/** รอบหนึ่งมี 6 ช่อง (ด่านละ 2): พ่อค้ามาทุกรอบ (ช่อง 2–4) อีก 5 ช่องสุ่มจาก 9 แบบที่เหลือ */
 const SLOTS = 6;
 /** เวลาของเหตุการณ์ 2 ครั้งในแต่ละด่าน (วินาทีนับจากต้นด่าน ≈ 1/3 และ 2/3 ของด่าน) และเวลาที่ค่าหัวขึ้น — ผูกกับความยาวด่าน */
 const EVENT_AT = [Math.round(STAGE_LEN * 0.325), Math.round(STAGE_LEN * 0.675)];
 const EVENT_JITTER = STAGE_LEN / 12;
+/** ด่านสุดท้าย: พ่อค้าแวะมาอีกรอบก่อนบอสใหญ่กี่วินาที (= เวลาที่แผงตั้งอยู่) — เหรียญที่เก็บมาทั้งรอบจึงมีที่ใช้เสมอ */
+const LAST_SHOP = 45;
 const BOUNTY_AT = STAGE_LEN / 8;
 const BOUNTY_JITTER = STAGE_LEN / 20;
 const ALTAR_R = 100;
@@ -30,7 +32,7 @@ const ALTAR_LIFE = 50;
 const MOON_TIME = Math.round(25 / PACE);
 const MIMIC_LIFE = 25;
 const STALL_R = 64;
-const STALL_LIFE = 45;
+const STALL_LIFE = LAST_SHOP;
 const OBELISK_R = 60;
 const OBELISK_LIFE = 45;
 const GUARD_R = 210;
@@ -137,6 +139,9 @@ export class Director {
   private readonly order: EventKind[];
   private queue: { at: number; kind: EventKind }[] = [];
   private bountyAt = Infinity;
+  /** ด่านนี้มีเป้าหมายแทนค่าหัว (โหมดไม่สิ้นสุดจึงไม่สุ่มค่าหัวเพิ่ม) */
+  private noBounty = false;
+  private lastShopAt = Infinity;
   private altar: Altar | null = null;
   private mimic: Enemy | null = null;
   private mimicId = 0;
@@ -161,8 +166,8 @@ export class Director {
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     this.order = pool.slice(0, SLOTS - 1);
-    // ไม่มาช่องแรก (ยังไม่มีเหรียญ) และไม่มาช่องสุดท้าย (เหลือเวลาใช้ของน้อย)
-    this.order.splice(1 + Math.floor(rng() * (SLOTS - 2)), 0, 'merchant');
+    // ไม่มาช่องแรก (ยังไม่มีเหรียญ) และไม่มาด่านสุดท้าย (ด่านนั้นมีพ่อค้าก่อนบอสใหญ่อยู่แล้ว)
+    this.order.splice(1 + Math.floor(rng() * (SLOTS - 3)), 0, 'merchant');
   }
 
   /** กำลังดวลเดี่ยว */
@@ -213,16 +218,18 @@ export class Director {
     return this.fight && { x: this.fight.x, y: this.fight.y, r: DUEL.r };
   }
 
-  /** เข้าด่านใหม่: เก็บของด่านเก่า แล้วจัดคิวเหตุการณ์ 2 อย่าง + ค่าหัว 1 ครั้ง (ด่านที่มีเป้าหมายไม่มีค่าหัว) */
-  beginStage(stage: number, bounty: boolean): void {
+  /** เข้าด่านใหม่: เก็บของด่านเก่า แล้วจัดคิวเหตุการณ์ 2 อย่าง + ค่าหัว 1 ครั้ง (ด่านที่มีเป้าหมายไม่มีค่าหัว) + พ่อค้าก่อนบอสใหญ่ */
+  beginStage(stage: number, bounty: boolean, lastShop = false): void {
     const now = this.w.now;
     this.clearField();
     this.queue = EVENT_AT.map((at, i) => ({ at: now + at + Math.round((this.rng() - 0.5) * EVENT_JITTER), kind: this.order[(stage * 2 + i) % this.order.length] }));
+    this.noBounty = !bounty;
     this.bountyAt = bounty ? now + BOUNTY_AT + this.rng() * BOUNTY_JITTER : Infinity;
+    this.lastShopAt = lastShop ? now + STAGE_LEN - LAST_SHOP : Infinity;
   }
 
   /** เก็บของที่วางอยู่ในสนาม (เปลี่ยนด่าน) */
-  private clearField(): void {
+  clearField(): void {
     this.endAltar();
     this.endStand('stall');
     this.endStand('obelisk');
@@ -244,10 +251,14 @@ export class Director {
     const p = w.player;
     // ระหว่างสู้บอส ลานปิดอยู่ เดินไปหาเหตุการณ์ไม่ได้: รอให้จบก่อน
     if (this.queue.length && now >= this.queue[0].at && !w.fight.on) this.start(this.queue.shift()!.kind);
+    if (now >= this.lastShopAt && !w.duel) {
+      this.lastShopAt = Infinity;
+      this.start('merchant', STRINGS.evMerchantLast);
+    }
     if (!this.queue.length && this.freeRoam) {
       this.queue.push({ at: now + (70 + this.rng() * 40) / PACE, kind: KINDS[Math.floor(this.rng() * KINDS.length)] });
     }
-    if (this.freeRoam && this.bountyAt === Infinity) this.bountyAt = now + (100 + this.rng() * 40) / PACE;
+    if (this.freeRoam && !this.noBounty && this.bountyAt === Infinity) this.bountyAt = now + (100 + this.rng() * 40) / PACE;
     if (now >= this.bountyAt && !w.fight.on) {
       this.bountyAt = this.freeRoam ? now + (100 + this.rng() * 40) / PACE : Infinity;
       this.startBounty();
@@ -380,7 +391,7 @@ export class Director {
       this.endGate();
       sfx('evolve');
       // ประตูยุบตัว: ดูดศัตรูรอบ ๆ ไปด้วย
-      w.hazards.add({ x: g.x, y: g.y, r: 210, delay: 0.3, dmg: 0, enemyPct: 0.6, color: PURPLE });
+      w.hazards.add({ x: g.x, y: g.y, r: 210, delay: 0.3, dmg: 0, by: STRINGS.evGate, enemyPct: 0.6, color: PURPLE });
       w.dropCoins(g.x, g.y, GATE.coins);
       w.toast(t('evGateDone'), 'item');
     } else if (g.life <= 0) {
@@ -515,7 +526,7 @@ export class Director {
     return (['ring', 'mimic', 'moon', 'gate'] as EventKind[]).find((k) => !this.order.includes(k)) ?? 'moon';
   }
 
-  start(want: EventKind): void {
+  start(want: EventKind, note: L = STRINGS.evMerchantStart): void {
     const w = this.w;
     const p = w.player;
     const kind = this.swap(want);
@@ -568,7 +579,7 @@ export class Director {
         const npc = this.scene.add.image(x - 8, y - 6, 'npc_merchant').setDepth(DEPTH.ally);
         this.stall = { x, y, imgs: [stand, npc], life: STALL_LIFE, armed: true };
         sfx('chest');
-        w.toast(t('evMerchantStart'), 'item');
+        w.toast(t(note), 'item');
         break;
       }
       case 'pact': {

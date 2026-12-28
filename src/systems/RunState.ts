@@ -1,11 +1,11 @@
 import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, OFFER_COUNT, REROLLS_PER_RUN, SKILL_MAX_LEVEL, START_SKILL_SLOTS } from '../config';
 import type { Rng } from '../core/rng';
-import type { Element, Stats } from '../core/types';
+import type { Element, L, Stats } from '../core/types';
 import type { CurseId, OmenDef } from '../data/curses';
 import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
-import { BASE_STATS, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
-import { BASE_ITEMS, baseParts, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, type ItemDef, type ItemFx } from '../data/items';
+import { BASE_STATS, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
+import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, type ItemDef, type ItemFx } from '../data/items';
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
 import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
@@ -20,20 +20,22 @@ export interface OwnedSkill {
   /** การกลายพันธุ์ที่เลือกไว้ (สูงสุด 3: กิ่งละ 1 แบบ) */
   muts: MutationDef[];
   flags: MutFlags;
+  /** ขั้นลับคม (การ์ดหลังบิลด์เต็ม / ร้านค้า / แก่นวิญญาณ): ดาเมจ +HONE_STEP ต่อขั้น ไม่จำกัดขั้น */
+  hone: number;
   /** ธาตุชั่วคราวของการโจมตีครั้งล่าสุด (ลูกเต๋ากระดูกสุ่มธาตุทุกครั้ง) — ไม่นับเป็นแหล่งธาตุ */
   el?: Element;
   /** ค่าสกิลปัจจุบัน = ค่าของเลเวล/ร่างปลุกพลัง ปรับด้วยการกลายพันธุ์ */
   st: SkillStats;
 }
 
-export type OfferKind = 'skill_new' | 'skill_up' | 'item' | 'heal' | 'might';
+export type OfferKind = 'skill_new' | 'skill_up' | 'item' | 'heal' | 'might' | 'hone' | 'vigor';
 
 export interface Offer {
   kind: OfferKind;
   id: string;
 }
 
-export type ShopKind = 'item' | 'heal' | 'reroll' | 'banish' | 'core';
+export type ShopKind = 'item' | 'hone' | 'heal' | 'reroll' | 'banish' | 'core';
 
 export interface ShopEntry {
   kind: ShopKind;
@@ -64,9 +66,18 @@ export interface WorldMods {
 
 /** โบนัสดาเมจจากการ์ด "พรแห่งความมืด" */
 const MIGHT_STEP = 0.04;
+/** ลับคม: ดาเมจของสกิลที่ปลุกพลังแล้ว ต่อขั้น (บวกกัน ไม่ทบต้น) และจำนวนขั้นที่ได้จากการหลอมแก่นวิญญาณ 1 ดวง */
+export const HONE_STEP = 0.12;
+export const CORE_HONE = 2;
+/** การ์ด "กายศิลา": HP สูงสุดต่อใบ */
+export const VIGOR_HP = 12;
+/** HP เหลือต่ำกว่านี้: ยาฟื้นวิญญาณขึ้นมาก่อนการ์ดหลังบิลด์เต็มใบอื่น */
+const HURT = 0.5;
+/** เลือกพรที่ศาลเจ้าเอง: ราคาตั้งต้น */
+const SHRINE_PRICE = 20;
 /** ฟื้น HP จากการกำจัด: สัดส่วนของ HP สูงสุดต่อวินาที และที่สะสมไว้ได้ */
 const DRAIN = { rate: 0.008, bank: 0.03 };
-const SHOP_BASE: Record<ShopKind, number> = { item: 55, heal: 30, reroll: 25, banish: 25, core: 140 };
+const SHOP_BASE: Record<ShopKind, number> = { item: 55, hone: 60, heal: 30, reroll: 25, banish: 25, core: 140 };
 
 /**
  * สถานะของรอบที่กำลังเล่น — logic ล้วน ไม่พึ่ง Phaser
@@ -106,6 +117,8 @@ export class RunState {
   banishes = BANISHES_PER_RUN;
   readonly banned = new Set<string>();
   might = 0;
+  /** จำนวนการ์ดกายศิลาที่เลือก */
+  vigor = 0;
   // ── ด่าน / พันธสัญญา / พรชั่วคราว
   /** ด่านปัจจุบัน (0–2) */
   stage = 0;
@@ -132,6 +145,11 @@ export class RunState {
   graves = 0;
   eliteKills = 0;
   hitsTaken = 0;
+  // ── สรุปผลรอบ
+  /** ดาเมจที่ทำได้ แยกตามแหล่ง: id สกิล / 'ult' / 'dash' / 'corpse' (ดาเมจต่อเนื่องและปฏิกิริยานับให้สกิลที่ก่อ) */
+  readonly dealt: Record<string, number> = {};
+  /** สิ่งที่ทำให้ล้ม */
+  killer: L | null = null;
 
   private readonly rng: Rng;
   private readonly itemOk: (it: ItemDef) => boolean;
@@ -175,11 +193,28 @@ export class RunState {
     return ups;
   }
 
+  /** ให้เลเวลตรง ๆ โดยไม่ต้องเก็บ EXP (โหมดล่าบอส) — การ์ดเลเวลอัปผู้เรียกเปิดเอง */
+  grantLevels(n: number): void {
+    this.level += n;
+    this.xpNext = RunState.xpFor(this.level);
+  }
+
   /** เก็บเหรียญ (คูณโบนัสเหรียญ) — คืนจำนวนที่ได้จริง */
   addCoins(v: number): number {
     const n = Math.max(1, Math.round(v * (1 + this.fx.coinGain)));
     this.coins += n;
     return n;
+  }
+
+  /** นับดาเมจเข้าสรุปผล — ท่าไม้ตายทุกแบบรวมเป็นแหล่งเดียว */
+  addDealt(src: string, v: number): void {
+    const key = src.startsWith('ult_') ? 'ult' : src === 'scorch' ? 'holy_smite' : src;
+    this.dealt[key] = (this.dealt[key] ?? 0) + v;
+  }
+
+  /** ระฆังคนเรือ: ตัวคูณดาเมจจากเหรียญที่ถืออยู่ */
+  get hoardMul(): number {
+    return this.fx.hoard > 0 ? 1 + Math.min(this.fx.hoard, this.coins / HOARD_PER / 100) : 1;
   }
 
   /** ฟื้น HP (คำสาป "แผ่นดินแล้ง" = ฟื้นไม่ได้) — คืนค่าที่ฟื้นได้จริง */
@@ -232,6 +267,7 @@ export class RunState {
       fx.minions += LEGION_MINIONS;
       fx.minionDmg += LEGION_DMG;
     }
+    s.maxHp += VIGOR_HP * this.vigor;
     s.physDmg += this.might;
     s.magicDmg += this.might;
     s.cooldown = Math.max(0.35, s.cooldown);
@@ -285,8 +321,17 @@ export class RunState {
   // ═══════════════════════════ สกิล ═══════════════════════════
   /** คำนวณค่าสกิลใหม่หลังเลเวล/ร่าง/การกลายพันธุ์เปลี่ยน */
   private refresh(o: OwnedSkill): void {
-    o.st = applyMutations(o.evolved ? o.def.evolved : o.def.levels[o.level - 1], o.muts);
+    o.st = this.statsWith(o, o.muts);
     o.flags = mergeFlags(o.muts);
+  }
+
+  /** ค่าสกิลถ้ามีการกลายพันธุ์ชุดนี้ (รวมเลเวล ร่างปลุกพลัง และขั้นลับคม) */
+  statsWith(o: OwnedSkill, muts: readonly MutationDef[]): SkillStats {
+    const st = applyMutations(o.evolved ? o.def.evolved : o.def.levels[o.level - 1], muts);
+    // หนังพิษ (บรัม): สกิลที่ไม่ใช่สายยิง/อัญเชิญแรงขึ้น — รวมไว้ที่นี่ ตัวเลขบนการ์ดจึงตรงกับในสนาม
+    const k = (1 + HONE_STEP * o.hone) * (this.hero.passive === 'hide' && o.def.kind === 'other' ? 1 + HIDE_DMG : 1);
+    if (k !== 1) st.damage = Math.round(st.damage * k * 10) / 10;
+    return st;
   }
 
   skillStats(o: OwnedSkill): SkillStats {
@@ -305,7 +350,8 @@ export class RunState {
 
   addSkill(id: string): OwnedSkill {
     const def = SKILL_MAP[id];
-    const o: OwnedSkill = { def, level: 1, evolved: false, timer: 0.3, muts: [], flags: {}, st: def.levels[0] };
+    const o: OwnedSkill = { def, level: 1, evolved: false, timer: 0.3, muts: [], flags: {}, hone: 0, st: def.levels[0] };
+    this.refresh(o);
     this.skills.push(o);
     this.recompute();
     return o;
@@ -332,6 +378,48 @@ export class RunState {
     this.refresh(s);
     this.recompute();
     return true;
+  }
+
+  /** สกิลที่ลับคมได้: ปลุกพลังแล้วเท่านั้น */
+  honable(): OwnedSkill[] {
+    return this.skills.filter((s) => s.evolved);
+  }
+
+  hone(skillId: string, steps = 1): boolean {
+    const s = this.getSkill(skillId);
+    if (!s?.evolved) return false;
+    s.hone += steps;
+    this.refresh(s);
+    return true;
+  }
+
+  /** ตัวเลือกอื่นของกิ่งที่เลือกไปแล้ว (หลอมแก่นวิญญาณเพื่อเปลี่ยนกิ่ง) */
+  swapOptions(skillId: string, tier: MutTier): MutationDef[] {
+    const cur = this.getSkill(skillId)?.muts.find((x) => x.tier === tier);
+    return cur ? mutationsFor(skillId, tier).filter((x) => x !== cur) : [];
+  }
+
+  /** เปลี่ยนกิ่งกลายพันธุ์ที่เลือกไปแล้ว เป็นแบบอื่นของกิ่งเดียวกัน */
+  swapMutation(skillId: string, mutId: string): boolean {
+    const s = this.getSkill(skillId);
+    const x = MUT_MAP[mutId];
+    if (!s || !x || x.skill !== skillId) return false;
+    const i = s.muts.findIndex((y) => y.tier === x.tier);
+    if (i < 0 || s.muts[i] === x) return false;
+    s.muts[i] = x;
+    this.refresh(s);
+    this.recompute();
+    return true;
+  }
+
+  /** แก่นวิญญาณที่ถืออยู่ใช้หลอมได้ (มีกิ่งให้เปลี่ยน หรือมีสกิลให้ลับคม) */
+  get canForge(): boolean {
+    return this.cores > 0 && this.skills.some((s) => s.evolved || s.muts.length > 0);
+  }
+
+  /** ไม่มีสกิลไหนรอแก่นวิญญาณอีกแล้ว: ช่องเต็มและปลุกพลังครบ */
+  get allAwake(): boolean {
+    return this.skills.length >= this.skillSlots && this.skills.every((s) => s.evolved);
   }
 
   /** ถือไอเทมคู่ปลุกพลังของสกิลนี้อยู่หรือไม่ */
@@ -416,15 +504,24 @@ export class RunState {
   }
 
   // ═══════════════════════════ ร้านพ่อค้า ═══════════════════════════
+  private price(base: number): number {
+    return Math.max(5, Math.round((base * (1 + 0.2 * this.stage) * (1 - this.fx.discount)) / 5) * 5);
+  }
+
   private priceOf(kind: ShopKind): number {
-    return Math.max(5, Math.round((SHOP_BASE[kind] * (1 + 0.2 * this.stage) * (1 - this.fx.discount)) / 5) * 5);
+    return this.price(SHOP_BASE[kind]);
+  }
+
+  /** ค่าเลือกพรที่ศาลเจ้าเอง (จ่ายไม่ไหว = ได้แบบสุ่มฟรีเหมือนเดิม) */
+  get shrineCost(): number {
+    return this.price(SHRINE_PRICE);
   }
 
   get shopRerollCost(): number {
     return 15 + this.shopRerolls * 10;
   }
 
-  /** จัดของขึ้นร้าน: ไอเทม 3 ชิ้น (เอียงไปทางชิ้นที่เข้าคู่) + บริการ */
+  /** จัดของขึ้นร้าน: ไอเทม 3 ชิ้น (เอียงไปทางชิ้นที่เข้าคู่) + บริการ — ไอเทมไม่พอ 3 ชิ้น ช่องที่ว่างเป็นการลับคมสกิลที่ปลุกพลังแล้ว */
   rollShop(rng: Rng = this.rng): void {
     const pool = this.eligibleItems();
     const entry = (kind: ShopKind, id: string): ShopEntry => ({ kind, id, price: this.priceOf(kind), sold: false });
@@ -436,6 +533,8 @@ export class RunState {
       pool.splice(pool.indexOf(it), 1);
       out.push(entry('item', it.id));
     }
+    const sharp = this.honable();
+    while (out.length < 3 && sharp.length) out.push(entry('hone', sharp.splice(Math.floor(rng() * sharp.length), 1)[0].def.id));
     if (!this.cursed('famine')) out.push(entry('heal', 'heal'));
     if (!this.cursed('blind')) out.push(entry('reroll', 'reroll'), entry('banish', 'banish'));
     out.push(entry('core', 'core'));
@@ -454,6 +553,9 @@ export class RunState {
     switch (e.kind) {
       case 'item':
         combined = this.addItem(e.id);
+        break;
+      case 'hone':
+        this.hone(e.id);
         break;
       case 'heal':
         this.heal(this.stats.maxHp * 0.5);
@@ -549,10 +651,21 @@ export class RunState {
       out.push(pool[idx].o);
       pool.splice(idx, 1);
     }
-    const fillers: Offer[] = [{ kind: 'might', id: 'might' }];
-    if (!this.cursed('famine')) fillers.unshift({ kind: 'heal', id: 'heal' });
-    while (out.length < n && fillers.length) out.push(fillers.shift()!);
+    if (out.length < n) out.push(...this.lateCards(n - out.length, rng));
     return out;
+  }
+
+  /** การ์ดหลังบิลด์เต็ม (ของปกติเหลือไม่พอเติมใบ): ลับคมสกิลที่ปลุกแล้ว / พรแห่งความมืด / กายศิลา / ยาฟื้น — เลือกซ้ำได้ไม่จำกัด */
+  private lateCards(n: number, rng: Rng): Offer[] {
+    const sharp = this.honable().map((s) => s.def.id);
+    const hone = (): Offer[] => (sharp.length ? [{ kind: 'hone', id: sharp.splice(Math.floor(rng() * sharp.length), 1)[0] }] : []);
+    const heal: Offer[] = this.cursed('famine') ? [] : [{ kind: 'heal', id: 'heal' }];
+    const hurt = this.hp < this.stats.maxHp * HURT;
+    const might: Offer = { kind: 'might', id: 'might' };
+    const vigor: Offer = { kind: 'vigor', id: 'vigor' };
+    // เจ็บหนัก: ยามาก่อนเสมอ / ไม่เจ็บ: ใบที่ทำให้บิลด์โตต่อมาก่อน
+    const list = hurt ? [...heal, ...hone(), might, vigor, ...hone()] : [...hone(), might, ...hone(), vigor, ...heal];
+    return list.slice(0, n);
   }
 
   /**
@@ -594,6 +707,13 @@ export class RunState {
         return undefined;
       case 'might':
         this.might += MIGHT_STEP;
+        this.recompute();
+        return undefined;
+      case 'hone':
+        this.hone(o.id);
+        return undefined;
+      case 'vigor':
+        this.vigor++;
         this.recompute();
         return undefined;
     }

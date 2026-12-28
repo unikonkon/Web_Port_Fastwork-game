@@ -153,7 +153,7 @@ export class BossAI {
   private slam(e: Enemy, lead: number, r: number, delay: number): void {
     const at = this.w.lead(lead);
     this.w.fight.confine(at, 10);
-    this.w.hazards.add({ x: at.x, y: at.y, r, delay, dmg: e.damage * 1.2 });
+    this.w.hazards.add({ x: at.x, y: at.y, r, delay, dmg: e.damage * 1.2, by: e.def.name });
   }
 
   private attack(e: Enemy, kind: BossAttack): void {
@@ -172,14 +172,14 @@ export class BossAI {
       case 'ring': {
         const n = big ? 16 : 11;
         e.phase += 0.35;
-        for (let i = 0; i < n; i++) w.shoot(e.x, e.y, e.phase + (i * Math.PI * 2) / n, 165, shot);
+        for (let i = 0; i < n; i++) w.shoot(e.x, e.y, e.phase + (i * Math.PI * 2) / n, 165, shot, e.def.name);
         break;
       }
       case 'fan': {
         const volley = () => {
           if (!live()) return;
           const a = aimAt(e.x, e.y, 215);
-          for (let i = -2; i <= 2; i++) w.shoot(e.x, e.y, a + i * 0.18, 215, shot);
+          for (let i = -2; i <= 2; i++) w.shoot(e.x, e.y, a + i * 0.18, 215, shot, e.def.name);
         };
         volley();
         w.delay(0.45, volley);
@@ -192,8 +192,8 @@ export class BossAI {
         for (let i = 0; i < n; i++) {
           w.delay(i * 0.06, () => {
             if (!live()) return;
-            w.shoot(e.x, e.y, aim + i * 0.52, 160, shot);
-            if (big) w.shoot(e.x, e.y, aim + Math.PI + i * 0.52, 160, shot);
+            w.shoot(e.x, e.y, aim + i * 0.52, 160, shot, e.def.name);
+            if (big) w.shoot(e.x, e.y, aim + Math.PI + i * 0.52, 160, shot, e.def.name);
           });
         }
         break;
@@ -233,7 +233,7 @@ export class BossAI {
           sfx('boss');
           w.fight.addWave(e.x, e.y, e.damage * 0.7, a + (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.45));
         };
-        w.hazards.add({ x: e.x, y: e.y, r: e.radius + 26, delay: 0.7, dmg: e.damage * 0.8 });
+        w.hazards.add({ x: e.x, y: e.y, r: e.radius + 26, delay: 0.7, dmg: e.damage * 0.8, by: e.def.name });
         w.delay(0.7, toll);
         w.delay(1.7, toll);
         if (e.phaseIdx > 0) w.delay(2.7, toll);
@@ -248,7 +248,7 @@ export class BossAI {
           for (let i = -4; i <= 4; i++) {
             const x = at.x + ca * i * 96 - sa * k * 165;
             const y = at.y + sa * i * 96 + ca * k * 165;
-            w.hazards.add({ x, y, r: 54, delay: 1 + (i + 4) * 0.07 + (k + 1) * 0.12, dmg: e.damage, color: 0xff8a3c });
+            w.hazards.add({ x, y, r: 54, delay: 1 + (i + 4) * 0.07 + (k + 1) * 0.12, dmg: e.damage, by: e.def.name, color: 0xff8a3c });
           }
         }
         break;
@@ -262,7 +262,7 @@ export class BossAI {
             at.y += Math.sin(a) * (120 + i * 40);
           }
           w.fight.confine(at, 40);
-          w.hazards.add({ x: at.x, y: at.y, r: 80, delay: 0.95, dmg: e.damage * 0.7, color: 0x9be36b });
+          w.hazards.add({ x: at.x, y: at.y, r: 80, delay: 0.95, dmg: e.damage * 0.7, by: e.def.name, color: 0x9be36b });
           w.delay(0.95, () => w.fight.on && w.fight.addPatch('toxin', at.x, at.y));
         }
         break;
@@ -275,10 +275,10 @@ export class BossAI {
           if (i === open) continue;
           const a = (i / 8) * Math.PI * 2;
           const at = { x: c.x + Math.cos(a) * 150, y: c.y + Math.sin(a) * 150 };
-          w.hazards.add({ x: at.x, y: at.y, r: 50, delay: 1, dmg: e.damage * 0.9, color: GRAVE });
+          w.hazards.add({ x: at.x, y: at.y, r: 50, delay: 1, dmg: e.damage * 0.9, by: e.def.name, color: GRAVE });
           if (i % 2) w.delay(1, () => w.fight.on && w.spawnAt(ENEMIES.zombie, at.x, at.y, { quiet: true }));
         }
-        w.hazards.add({ x: c.x, y: c.y, r: 112, delay: 1.9, dmg: e.damage * 1.2 });
+        w.hazards.add({ x: c.x, y: c.y, r: 112, delay: 1.9, dmg: e.damage * 1.2, by: e.def.name });
         break;
       }
       case 'dig':
@@ -305,7 +305,7 @@ export class BossAI {
             at.y += Math.sin(a) * 170;
           }
           w.fight.confine(at, 30);
-          w.hazards.add({ x: at.x, y: at.y, r: 88, delay: 0.8, dmg: 0, color: 0xc0cbdc });
+          w.hazards.add({ x: at.x, y: at.y, r: 88, delay: 0.8, dmg: 0, by: e.def.name, color: 0xc0cbdc });
           w.delay(0.8, () => w.fight.on && w.fight.addPatch('web', at.x, at.y));
         }
         e.phase += 0.7;
@@ -330,7 +330,7 @@ export class BossAI {
           if (!live()) return;
           for (const o of [e, ...list]) {
             const a = aimAt(o.x, o.y, 200);
-            for (let i = -1; i <= 1; i++) w.shoot(o.x, o.y, a + i * 0.24, 200, shot);
+            for (let i = -1; i <= 1; i++) w.shoot(o.x, o.y, a + i * 0.24, 200, shot, e.def.name);
           }
         };
         w.delay(0.9, volley);

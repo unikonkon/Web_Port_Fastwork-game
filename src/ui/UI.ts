@@ -23,9 +23,10 @@ import { BOUNTY_REWARDS, type BountyRewardId } from '../data/bounties';
 import { CURSE_MAP, curseBonus, CURSES, type CurseId } from '../data/curses';
 import { dailyConfig } from '../data/daily';
 import { getTier, TIERS } from '../data/difficulty';
-import { ELEMENT_IDS, ELEMENTS, RESO_NEED } from '../data/elements';
+import { ELEMENT_IDS, ELEMENTS, REACTION_IDS, REACTIONS, RESO_NEED } from '../data/elements';
 import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, BOSS_TRAITS, ENEMIES, type EnemyDef } from '../data/enemies';
-import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
+import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
+import { HUNT_TOTAL } from '../data/hunt';
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
 import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
 import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type MutationDef } from '../data/mutations';
@@ -34,26 +35,27 @@ import { PACT_MAP } from '../data/pacts';
 import { QUESTS, type QuestDef } from '../data/quests';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { GOAL_BOSS_HP, GOALS, ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
-import { THEMES, type ThemeDef, type ThemeId } from '../data/themes';
+import { THEMES, type ThemeId } from '../data/themes';
 import { getLang, setLang, t } from '../i18n';
 import { STRINGS } from '../i18n/strings';
-import type { GameInit, MutatePayload, RoutePayload, RunEndPayload } from '../scenes/GameScene';
-import type { Actions } from '../systems/Actions';
-import { IN_DARK, type FieldMap } from '../systems/FieldMap';
-import type { Offer, OwnedSkill, RunState, ShopEntry } from '../systems/RunState';
+import type { GameInit, GameScene, MutatePayload, RoutePayload, RunEndPayload } from '../scenes/GameScene';
+import { IN_DARK } from '../systems/FieldMap';
+import { CORE_HONE, HONE_STEP, VIGOR_HP, type Offer, type OwnedSkill, type RunState, type ShopEntry } from '../systems/RunState';
+import { SHRINE_BUFFS, SHRINE_TIME } from '../systems/Terrain';
 import { baseDps, skillDps, totalDps } from './estimate';
-import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, skillDiffRows, statDiffRows, statLabel, type DiffRow } from './format';
+import { esc, fmtTime, formatMods, formatStats, skillDiffRows, statDiffRows, statLabel, type DiffRow } from './format';
 import { drawMap, drawRadar, MAP_PX, markUrl } from './MapView';
 import { SkillPreview } from './SkillPreview';
 
 type Screen =
   | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
-  | 'run' | 'levelup' | 'core' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'pause' | 'map' | 'result';
+  | 'run' | 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'pause' | 'map' | 'result';
 type RecTab = 'stats' | 'quests' | 'bestiary' | 'recipes';
 /** หน้าต่างที่เด้งขึ้นกลางรอบ (เกมหยุดรอคำตอบ) — ใช้กันกดพลาดช่วงแรกและปุ่มลัดตัวเลข */
-const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'mutate', 'route', 'shop', 'pact', 'bounty']);
+const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'forge', 'shrine', 'mutate', 'route', 'shop', 'pact', 'bounty']);
 /** สไปรต์ประจำฉาก (การ์ดเลือกเส้นทาง) */
 const THEME_ART: Record<ThemeId, string> = { graveyard: 'pp_grave', crypt: 'sd_pillar', bone_marsh: 'sd_stump', necropolis: 'pp_barrel' };
+const SHRINE_ICON: Record<string, string> = { fury: 'phys', haste: 'swift_boots', guard: 'bone_ward' };
 /** จอสัมผัส: ซ่อนป้ายปุ่มคีย์บอร์ด และใช้คำแนะนำแบบแตะจอ */
 const TOUCH = window.matchMedia('(hover: none)').matches;
 /** จอที่ไม่มีที่วางจอจำลองเหนือการ์ดเลเวลอัป — จอจำลองลอยทับการ์ดฝั่งตรงข้ามแทน (ต้องตรงกับ media query ใน styles.css) */
@@ -95,6 +97,8 @@ export class UI {
   /** ที่ว่างใต้จำนวนเหรียญ (พิกเซลจอ) — HudScene คำนวณให้ */
   private radarAt = { top: 104, right: 12, height: 720 };
   private hero: HeroId = 'aster';
+  /** กำลังเลือกฮีโร่/ระดับสำหรับโหมดล่าบอส (ไม่ใช่รอบปกติ) */
+  private hunting = false;
   private lastRun: GameInit | null = null;
   private recTab: RecTab = 'stats';
   private readonly acts: HTMLElement;
@@ -206,6 +210,8 @@ export class UI {
     });
     // ร้านเปิดค้างไว้: ทุกครั้งที่ซื้อ/ขาย/เปลี่ยนของ เกมส่งสัญญาณเดิมมาให้วาดใหม่จากสถานะล่าสุด
     bus.on('ui:shop', () => this.show('shop'));
+    bus.on('ui:forge', () => this.show('forge'));
+    bus.on('ui:shrine', () => this.show('shrine'));
     bus.on('ui:pact', (ids: string[]) => {
       this.pactIds = ids;
       this.show('pact');
@@ -229,8 +235,8 @@ export class UI {
     this.render();
   }
 
-  private get scene(): { run?: RunState; actions?: Actions; theme?: ThemeDef; map?: FieldMap } | null {
-    return this.game.scene.getScene('Game') as unknown as { run?: RunState; actions?: Actions; theme?: ThemeDef; map?: FieldMap } | null;
+  private get scene(): Partial<Pick<GameScene, 'run' | 'actions' | 'theme' | 'map' | 'mode' | 'huntN' | 'cleared' | 'endlessCycle'>> | null {
+    return this.game.scene.getScene('Game') as GameScene | null;
   }
 
   private get run(): RunState | undefined {
@@ -257,6 +263,8 @@ export class UI {
   /** รอบปกติจากหน้าเลือกระดับ: ใช้ตัวปรับรอบที่ตั้งไว้ (ถ้าปลดล็อกแล้ว) */
   private startTier(tier: number): void {
     const on = modsUnlocked();
+    // ล่าบอสไม่ใช้ตัวปรับรอบ: คำสาปส่วนใหญ่มีผลกับฝูงศัตรูซึ่งโหมดนี้ไม่มี และสถิติต้องเทียบกันได้
+    if (this.hunting) return this.startRun({ heroId: this.hero, tier, mode: 'hunt', curses: [] });
     this.startRun({ heroId: this.hero, tier, mode: on && save.mods.endless ? 'endless' : 'normal', curses: on ? [...save.mods.curses] : [] });
   }
 
@@ -401,6 +409,8 @@ export class UI {
     sfx('click');
     switch (act) {
       case 'play':
+      case 'hunt':
+        this.hunting = act === 'hunt';
         this.viewHero(isHeroUnlocked(HERO_MAP[this.hero]) ? this.hero : 'aster');
         return this.show('hero');
       case 'records': return this.show('records');
@@ -426,6 +436,23 @@ export class UI {
       case 'route':
         this.show('run');
         bus.emit('route:choose', Number(arg));
+        return;
+      case 'forge': return void bus.emit('game:forge');
+      case 'forge-swap': {
+        const [id, tier] = arg.split(':');
+        return void bus.emit('forge:swap', id, Number(tier));
+      }
+      case 'forge-hone':
+        this.show('run');
+        bus.emit('forge:hone', arg);
+        return;
+      case 'forge-close':
+        this.show('run');
+        bus.emit('forge:close');
+        return;
+      case 'shrine':
+        this.show('run');
+        bus.emit('shrine:choose', arg);
         return;
       case 'pact':
         this.show('run');
@@ -513,7 +540,8 @@ export class UI {
         settings.radar = arg as RadarSize;
         saveSettings();
         return this.render();
-      case 'quit': return this.quitToMenu();
+      // เกมส่งหน้าสรุปผลกลับมาเอง (ถ้าเพิ่งล้มพอดี ก็รอผลของรอบนั้นตามปกติ)
+      case 'end-run': return void bus.emit('game:retire');
       case 'retry':
         if (this.lastRun) this.startRun(this.lastRun);
         return;
@@ -599,7 +627,7 @@ export class UI {
       // ลูกศรเป็นปุ่มเดินด้วย: ปุ่มที่กดค้างมาจากตอนเล่น (หรือเพิ่งเด้งหน้าต่างขึ้นมา) ต้องไม่ทำให้ตัวชี้วิ่ง
       if (ev.repeat) return;
       if (MODALS.has(this.screen) && performance.now() - this.modalShownAt < 350) return;
-      if (this.screen === 'shop') return this.shopNav(k, focused);
+      if (this.screen === 'shop' || this.screen === 'forge') return this.shopNav(k, focused);
       const rowsOf = (g: HTMLElement) => [...g.querySelectorAll<HTMLElement>(':scope > button:not([disabled])')];
       const vertical = k === 'ArrowUp' || k === 'ArrowDown';
       // ขึ้น/ลง = รายการแนวตั้ง, ซ้าย/ขวา = การ์ด แถบคำสั่ง และแท็บฮีโร่
@@ -746,6 +774,8 @@ export class UI {
       run: () => '',
       levelup: () => this.levelUpHtml(),
       core: () => this.coreHtml(),
+      forge: () => this.forgeHtml(),
+      shrine: () => this.shrineHtml(),
       mutate: () => this.mutateHtml(),
       route: () => this.routeHtml(),
       shop: () => this.shopHtml(),
@@ -799,7 +829,7 @@ export class UI {
    * การ์ดสกิล = สกิลใบนั้น, การ์ดอื่น = สกิลที่เพิ่งปลุกพลัง > สกิลที่ดาเมจ/วิเพิ่มมากที่สุด > สกิลที่แรงที่สุดของบิลด์
    */
   private simSkill(o: Offer, run: RunState, next: RunState): OwnedSkill | undefined {
-    if (o.kind === 'skill_new' || o.kind === 'skill_up') return next.getSkill(o.id);
+    if (o.kind === 'skill_new' || o.kind === 'skill_up' || o.kind === 'hone') return next.getSkill(o.id);
     const woke = next.skills.find((s) => s.evolved && !run.getSkill(s.def.id)?.evolved);
     if (woke) return woke;
     let best: OwnedSkill | undefined;
@@ -834,10 +864,10 @@ export class UI {
     const r = this.screenEl.querySelectorAll<HTMLElement>('.cards > .card')[i]?.getBoundingClientRect();
     box.classList.toggle('left', !!r && r.left + r.width / 2 > window.innerWidth / 2);
     box.classList.add('show');
-    const isSkill = o.kind === 'skill_new' || o.kind === 'skill_up';
+    const isSkill = o.kind === 'skill_new' || o.kind === 'skill_up' || o.kind === 'hone';
     // การ์ดที่ไม่ใช่สกิลแต่ทำให้สกิลปลุกพลังทันที (ไอเทมคู่ของสกิลเลเวลเต็ม): จอแสดงร่างปลุกพลังนั้น
     const woke = s.evolved && !run.getSkill(s.def.id)?.evolved;
-    const picked = o.kind === 'item' ? t(ITEM_MAP[o.id].name) : o.kind === 'heal' ? t('healOption') : t('mightOption');
+    const picked = o.kind === 'item' ? t(ITEM_MAP[o.id].name) : o.kind === 'heal' ? t('healOption') : o.kind === 'vigor' ? t('vigorOption') : t('mightOption');
     cap.innerHTML = `<h3>${t('simTitle')}</h3>
       <div class="pv-head">
         <span class="ico cell">${this.icon(s.def.id)}</span>
@@ -937,6 +967,7 @@ export class UI {
         <nav class="list win">
           <button class="pick primary" data-default data-act="play">${t('play')}</button>
           <button class="pick" data-act="daily">${t('daily')}</button>
+          ${modsUnlocked() ? `<button class="pick" data-act="hunt">${t('hunt')}</button>` : `<button class="pick" disabled>${this.icon('lock', 's')} ${t('huntLocked')}</button>`}
           <button class="pick" data-act="records">${t('records')}</button>
           <button class="pick" data-act="settings">${t('settings')}</button>
         </nav>
@@ -1091,6 +1122,7 @@ export class UI {
     if (h.passive === 'hex' && d.dmgType === 'magic') bonuses.push(t('bonusHex', { name: t(h.passiveName) }));
     if (h.passive === 'hex' && d.dmgType === 'phys') bonuses.push(t('bonusHexPhys', { name: t(h.passiveName), n: Math.round(HEX_PER_STACK * HEX_MAX_STACKS * 100) }));
     if (h.passive === 'mark') bonuses.push(t('bonusMark', { name: t(h.passiveName) }));
+    if (h.passive === 'hide' && d.kind === 'other') bonuses.push(t('bonusHide', { name: t(h.passiveName), pct: Math.round(HIDE_DMG * 100) }));
     if (h.passive === 'legion' && d.kind === 'summon') bonuses.push(t('bonusLegion', { name: t(h.passiveName), n: LEGION_MINIONS, pct: Math.round(LEGION_DMG * 100) }));
 
     const lvTabs = [1, 2, 3, 4, 5, 6]
@@ -1127,21 +1159,25 @@ export class UI {
     const rows = TIERS.map((tr) => {
       const ok = isTierUnlocked(tr.tier);
       const cleared = save.highestCleared >= tr.tier;
-      const reward = tr.reward?.title ? `${this.icon('medal', 's')} ${esc(t(tr.reward.title))}` : '';
+      const best = save.hunt[tr.tier];
+      const reward = this.hunting
+        ? best ? t('huntBestRow', { n: best.n, max: HUNT_TOTAL, t: fmtTime(best.t) }) : t('huntNone')
+        : tr.reward?.title ? `${this.icon('medal', 's')} ${esc(t(tr.reward.title))}` : '';
       return `<button class="tier pick ${tr.tier === top ? 'primary' : ''}" ${tr.tier === top ? 'data-default' : ''} data-act="pick-tier" data-arg="${tr.tier}" aria-label="${t('tier', { n: tr.tier })}" ${ok ? '' : 'disabled'}>
         <span class="tier-no cell">${tr.tier}</span>
         <span class="tier-n">${esc(t(THEMES[tr.theme].name))} ${cleared ? this.icon('check', 's') : ''}</span>
-        <span class="tier-mult">HP ×${tr.hp} · DMG ×${tr.dmg} · ${t('tierStages', { n: STAGES })}</span>
+        <span class="tier-mult">HP ×${tr.hp} · DMG ×${tr.dmg}${this.hunting ? '' : ` · ${t('tierStages', { n: STAGES })}`}</span>
         <span class="tier-reward">${ok ? reward : `${this.icon('lock', 's')} ${t('unlockByTier', { n: tr.tier - 1 })}`}</span>
       </button>`;
     }).join('');
     const h = HERO_MAP[this.hero];
     return `<div class="full field col has-scene">
       ${this.sceneHtml('side', [this.hero])}
-      <header class="bar"><button class="btn small back" data-act="back-hero">${t('back')}</button><h2>${t('chooseTier')}</h2><span class="bar-end"><button class="btn small" data-act="loadout">${this.icon('scroll')}${t('loadout')}</button>${
-        modsUnlocked() ? `<button class="btn small ${this.modCount() ? 'toggle on' : ''}" data-act="mods">${this.icon('skull')}${t('modsCount', { n: this.modCount() })}</button>` : ''
+      <header class="bar"><button class="btn small back" data-act="back-hero">${t('back')}</button><h2>${this.hunting ? `${this.icon('skull')}${t('hunt')}` : t('chooseTier')}</h2><span class="bar-end"><button class="btn small" data-act="loadout">${this.icon('scroll')}${t('loadout')}</button>${
+        modsUnlocked() && !this.hunting ? `<button class="btn small ${this.modCount() ? 'toggle on' : ''}" data-act="mods">${this.icon('skull')}${t('modsCount', { n: this.modCount() })}</button>` : ''
       }<span class="chip win">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))}</span></span></header>
       <div class="tiers list win">${rows}</div>
+      ${this.hunting ? `<p class="hint">${t('huntDesc', { n: HUNT_TOTAL })}</p>` : ''}
     </div>`;
   }
 
@@ -1268,11 +1304,19 @@ export class UI {
         <dt>${t('totalKills')}</dt><dd>${save.totalKills}</dd>
         <dt>${t('highestTier')}</dt><dd>${save.highestCleared || '-'}</dd>
         <dt>${t('endlessBest')}</dt><dd>${save.stats.endlessBest ? fmtTime(save.stats.endlessBest) : '-'}</dd>
+        <dt>${t('huntBest')}</dt><dd>${this.huntRecord()}</dd>
         ${mastery}
       </dl>
       <h3>${t('titles')}</h3>
       <ul class="titles">${titles}</ul>
       ${save.skinUnlocked ? `<label class="row"><span>${t('spectralSkin')}</span><button class="btn small toggle ${save.useSkin ? 'on' : ''}" data-act="toggle-skin" aria-pressed="${save.useSkin}">${save.useSkin ? t('on') : t('off')}</button></label>` : ''}`;
+  }
+
+  /** สถิติล่าบอสของระดับสูงสุดที่เคยเล่น */
+  private huntRecord(): string {
+    const top = Math.max(0, ...Object.keys(save.hunt).map(Number));
+    const r = save.hunt[top];
+    return r ? `${t('tier', { n: top })} · ${r.n}/${HUNT_TOTAL} · ${fmtTime(r.t)}` : '-';
   }
 
   private questReward(q: QuestDef): string {
@@ -1319,7 +1363,7 @@ export class UI {
     return [part(t('weakTo'), d.weak), part(t('resists'), d.resist)].filter(Boolean).join(' · ');
   }
 
-  /** สูตรผสมทั้งหมด: ผล ← วัตถุดิบ 2 ชิ้น (ขั้น 2 ก่อน แล้วตามด้วยวัตถุโบราณ) */
+  /** ปฏิกิริยาธาตุ 6 แบบ และสูตรผสมทั้งหมด: ผล ← วัตถุดิบ 2 ชิ้น (ขั้น 2 ก่อน แล้วตามด้วยวัตถุโบราณ) */
   private recipesHtml(): string {
     const part = (id: string) => `<span class="rp">${this.icon(id, 's')} ${esc(t(ITEM_MAP[id].name))}</span>`;
     const rows = RECIPES.map((r: Recipe) => {
@@ -1331,7 +1375,19 @@ export class UI {
         <span class="q-side">${part(r.a)}<span class="rp">+ ${this.icon(r.b, 's')} ${esc(t(ITEM_MAP[r.b].name))}</span></span>
       </li>`;
     }).join('');
-    return `<p class="note">${t('recipesHint')}</p><ul class="quests">${rows}</ul>`;
+    // ปฏิกิริยาธาตุ: คู่ธาตุ → ผล (กรอบสีเดียวกับเอฟเฟกต์ในสนาม)
+    const reacts = REACTION_IDS.map((id) => {
+      const r = REACTIONS[id];
+      const [a, b] = r.pair;
+      const el = (x: Element) => `<span class="rp">${this.icon(x, 's')} ${esc(t(ELEMENTS[x].name))}</span>`;
+      return `<li class="quest recipe-row react-row">
+        <span class="cell" style="--rc:#${r.color.toString(16).padStart(6, '0')}">${this.icon(a, 's')}${this.icon(b, 's')}</span>
+        <span class="q-main"><b>${esc(t(r.name))}</b><small>${esc(t(r.desc))}</small></span>
+        <span class="q-side">${el(a)}<span class="rp">+ ${this.icon(b, 's')} ${esc(t(ELEMENTS[b].name))}</span></span>
+      </li>`;
+    }).join('');
+    return `<h3>${t('reactionsTitle')}</h3><p class="note">${t('reactionsHint')}</p><ul class="quests">${reacts}</ul>
+      <h3>${t('itemRecipes')}</h3><p class="note">${t('recipesHint')}</p><ul class="quests">${rows}</ul>`;
   }
 
   private settingsHtml(): string {
@@ -1480,6 +1536,26 @@ export class UI {
         if (run && next) rows.push(...statDiffRows(run.stats, next.stats));
         if (dps) rows.push(dps);
         break;
+      case 'vigor':
+        icon = this.icon('vital_charm');
+        name = t('vigorOption');
+        lines = [esc(t('vigorDesc', { n: VIGOR_HP }))];
+        cls = 'c-misc';
+        if (run && next) rows.push(...statDiffRows(run.stats, next.stats));
+        break;
+      case 'hone': {
+        const own = run?.getSkill(o.id);
+        const after = next?.getSkill(o.id);
+        if (!own || !after) break;
+        icon = this.icon(o.id);
+        name = t(own.def.evoName);
+        tag = t('honeTag', { n: own.hone, m: after.hone });
+        cls = 'c-evo';
+        lines = [esc(t('honeDesc', { pct: Math.round(HONE_STEP * 100) }))];
+        rows.push(...skillDiffRows(own.st, after.st));
+        if (dps) rows.push(dps);
+        break;
+      }
     }
     const canBanish = this.banishMode && (o.kind === 'skill_new' || o.kind === 'item');
     const disabled = this.banishMode && !canBanish;
@@ -1548,6 +1624,13 @@ export class UI {
   }
 
   private coreHtml(): string {
+    const run = this.run;
+    // ค่าจริงของสกิลนี้ในรอบ (รวมกิ่งที่เลือกไว้) ก่อน → หลังปลุกพลัง
+    const diff = (id: string) => {
+      const own = run?.getSkill(id);
+      const d = SKILL_MAP[id];
+      return own && run ? skillDiffRows(own.st, run.statsWith({ ...own, evolved: true }, own.muts)) : skillDiffRows(d.levels[SKILL_MAX_LEVEL - 1], d.evolved);
+    };
     const cards = this.coreOptions
       .map((id) => {
         const d = SKILL_MAP[id];
@@ -1555,8 +1638,8 @@ export class UI {
           <span class="ico cell">${this.icon(d.id)}</span>
           <h3>${esc(t(d.evoName))}</h3>
           <p class="tag">${esc(t(d.name))} ${this.ar('→')} ${this.icon('evo', 's')}</p>
-          <ul><li>${esc(t(d.evoDesc))}</li>${formatSkillDiff(d.levels[SKILL_MAX_LEVEL - 1], d.evolved)
-            .map((l) => `<li>${this.ar(this.hl(l))}</li>`)
+          <ul><li>${esc(t(d.evoDesc))}</li>${diff(id)
+            .map((r) => `<li>${this.ar(this.hl(r.text, r.worse))}</li>`)
             .join('')}<li><span class="recipe ready">${this.icon('mutate', 's')} ${esc(t('mutNextEvo'))}</span></li></ul>
         </button>`;
       })
@@ -1582,6 +1665,63 @@ export class UI {
     </div>`;
   }
 
+  /** หลอมแก่นวิญญาณ: ซ้าย = กิ่งที่เปลี่ยนได้, ขวา = สกิลที่ลับคมได้ (โครงเดียวกับร้านพ่อค้า) */
+  private forgeHtml(): string {
+    const run = this.run;
+    if (!run) return '';
+    const swaps = run.skills
+      .flatMap((s) =>
+        MUT_TIERS.flatMap((tier) => {
+          const m = s.muts.find((x) => x.tier === tier);
+          if (!m) return [];
+          const branch = tier === 3 ? t('mutEvo') : `Lv ${MUT_LEVELS[tier - 1]}`;
+          return `<button class="shop-row pick" data-act="forge-swap" data-arg="${s.def.id}:${tier}">
+            <span class="cell">${this.icon(s.def.id)}</span>
+            <span class="sr-main"><b>${esc(t(m.name))}</b><small>${esc(t(s.evolved ? s.def.evoName : s.def.name))} · ${esc(t(m.desc))}</small></span>
+            <span class="sr-price">${esc(branch)}</span>
+          </button>`;
+        }),
+      )
+      .join('');
+    const hones = run
+      .honable()
+      .map((s) => {
+        const to = run.statsWith({ ...s, hone: s.hone + CORE_HONE }, s.muts).damage;
+        return `<button class="shop-row pick" data-act="forge-hone" data-arg="${s.def.id}">
+          <span class="cell">${this.icon(s.def.id)}</span>
+          <span class="sr-main"><b>${esc(t(s.def.evoName))}</b><small>${this.ar(esc(t('shop_hone_d', { a: s.st.damage, b: to })))}</small></span>
+          <span class="sr-price gain">${this.ar(esc(`${s.hone} → ${s.hone + CORE_HONE}`))}</span>
+        </button>`;
+      })
+      .join('');
+    const col = (title: string, rows: string, none: string) => `<section><h3>${title}</h3>${rows ? `<div class="list shop-list">${rows}</div>` : `<p class="muted">${none}</p>`}</section>`;
+    return `<div class="full dim center">
+      <div class="panel win modal wide pop shop">
+        <header class="bar"><span></span><h2>${this.icon('core')}${t('forgeTitle')}</h2><span class="chip win pad purse" aria-label="${t('coreTitle')} ${run.cores}">${this.icon('core', 's')} ${run.cores}</span></header>
+        <p class="sub">${t('forgeSub')}</p>
+        <div class="shop-grid">
+          ${col(t('forgeHone', { n: CORE_HONE }), hones, t('forgeNoHone'))}
+          ${col(t('forgeSwap'), swaps, t('forgeNoSwap'))}
+        </div>
+        <div class="cmd"><button class="pick primary" data-default data-esc data-act="forge-close">${t('forgeKeep')}</button></div>
+      </div>
+    </div>`;
+  }
+
+  /** ศาลเจ้า: ถวายเหรียญเลือกพรเอง หรือรับแบบสุ่มฟรี */
+  private shrineHtml(): string {
+    const cost = this.run?.shrineCost ?? 0;
+    const cards = SHRINE_BUFFS.map(
+      ({ id }, i) => `<button class="card offer win pick above pop c-misc" data-act="shrine" data-arg="${id}">
+        <span class="key" aria-hidden="true">${i + 1}</span>
+        <span class="ico cell">${this.icon(SHRINE_ICON[id])}</span>
+        <h3>${esc(t(`shrine_${id}` as 'shrine_fury'))}</h3>
+        <ul><li>${esc(t(`shrine_${id}_fx` as 'shrine_fury_fx'))}</li><li class="cost">${this.icon('coin', 's')} ${cost}</li></ul>
+      </button>`,
+    ).join('');
+    return this.cardsModal('magic', t('shrineTitle'), esc(t('shrineSub', { n: cost, t: SHRINE_TIME })), cards, `<button class="btn small" data-esc data-act="shrine" data-arg="">${this.icon('dice')}${t('shrineRandom')}</button>`);
+  }
+
   private mutateHtml(): string {
     const p = this.mutate;
     if (!p) return '';
@@ -1590,13 +1730,16 @@ export class UI {
     const own = run?.getSkill(d.id);
     // กิ่งที่ 3 เปิดตอนปลุกพลัง ไม่ผูกกับเลเวล
     const lvl = p.tier === 3 ? SKILL_MAX_LEVEL : MUT_LEVELS[p.tier - 1];
-    const base = own ? (own.evolved ? d.evolved : d.levels[own.level - 1]) : p.tier === 3 ? d.evolved : d.levels[lvl - 1];
+    const base = p.tier === 3 ? d.evolved : d.levels[lvl - 1];
     const have: MutationDef[] = own?.muts ?? [];
-    const before = applyMutations(base, have);
+    const stats = (muts: MutationDef[]) => (run && own ? run.statsWith(own, muts) : applyMutations(base, muts));
+    const before = stats(have);
+    // เปลี่ยนกิ่ง: แบบใหม่แทนที่แบบเดิมของกิ่งเดียวกัน
+    const withMut = (m: MutationDef) => (p.swap ? have.map((x) => (x.id === p.swap ? m : x)) : [...have, m]);
     const cards = p.options
       .map((id, i) => {
         const m = MUT_MAP[id];
-        const lines = [esc(t(m.desc)), ...skillDiffRows(before, applyMutations(base, [...have, m])).map((r) => this.hl(r.text, r.worse))];
+        const lines = [esc(t(m.desc)), ...skillDiffRows(before, stats(withMut(m))).map((r) => this.hl(r.text, r.worse))];
         const el = m.flags?.element;
         if (el) lines.push(`<span class="elem">${this.icon(el, 's')} ${esc(t('elementLine', { el: t(ELEMENTS[el].name), fx: t(ELEMENTS[el].effect) }))}</span>`);
         return `<button class="card offer win pick above pop c-mut" data-act="mutate" data-arg="${id}">
@@ -1608,6 +1751,11 @@ export class UI {
         </button>`;
       })
       .join('');
+    const cur = p.swap ? MUT_MAP[p.swap] : undefined;
+    if (cur) {
+      const skill = t(own?.evolved ? d.evoName : d.name);
+      return this.cardsModal('core', t('forgeSwap'), esc(t('swapSub', { name: t(cur.name), skill })), cards, `<button class="btn small" data-esc data-act="mutate" data-arg="">${t('cancel')}</button>`);
+    }
     const sub = p.tier === 3 ? t('mutateSubEvo', { skill: t(d.evoName) }) : t('mutateSub', { skill: t(d.name), n: lvl });
     return this.cardsModal('mutate', t('mutateTitle'), esc(sub), cards);
   }
@@ -1639,7 +1787,8 @@ export class UI {
         </ul>
       </button>`;
     };
-    return this.cardsModal('scroll', t('routeTitle'), esc(t('routeSub', { stage: t('stageOf', { n: p.stage, max: STAGES }), pct: Math.round((1 - GOAL_BOSS_HP) * 100) })), p.options.map(card).join(''));
+    const stage = p.cycle ? t('endlessRoute', { n: p.cycle }) : t('stageOf', { n: p.stage, max: STAGES });
+    return this.cardsModal('scroll', t('routeTitle'), esc(t('routeSub', { stage, pct: Math.round((1 - GOAL_BOSS_HP) * 100) })), p.options.map(card).join(''));
   }
 
   private shopRow(e: ShopEntry, i: number, run: RunState): string {
@@ -1653,6 +1802,11 @@ export class UI {
       name = t(it.name);
       info = [...formatMods(it.mods), ...(it.desc ? [t(it.desc)] : [])].join(' · ');
       path = this.pathHtml(it.id, run.items, false);
+    } else if (e.kind === 'hone') {
+      const s = run.getSkill(e.id)!;
+      icon = this.icon(e.id);
+      name = t('shop_hone', { name: t(s.def.evoName) });
+      info = t('shop_hone_d', { a: s.st.damage, b: run.statsWith({ ...s, hone: s.hone + 1 }, s.muts).damage });
     } else {
       const k = e.kind;
       icon = this.icon(k === 'reroll' ? 'dice' : k === 'banish' ? 'xmark' : k);
@@ -1665,7 +1819,7 @@ export class UI {
     const side = e.sold ? t('shopSoldOut') : full ? t('shopFull') : `${e.price} ${this.icon('coin', 's')}`;
     return `<button class="shop-row pick ${e.sold ? 'sold' : ''}" data-act="shop-buy" data-arg="${i}" ${e.sold || full || poor ? 'disabled' : ''}>
       <span class="cell">${icon}</span>
-      <span class="sr-main"><b>${esc(name)}</b><small>${esc(info)}</small>${path}</span>
+      <span class="sr-main"><b>${esc(name)}</b><small>${this.ar(esc(info))}</small>${path}</span>
       <span class="sr-price ${!e.sold && (full || poor) ? 'poor' : ''}">${side}</span>
     </button>`;
   }
@@ -1734,6 +1888,14 @@ export class UI {
     return this.cardsModal('trophy', t('bountyTitle'), t('bountySub'), cards);
   }
 
+  /** ตำแหน่งในรอบ: ด่าน / รอบของโหมดไม่สิ้นสุด / บอสตัวที่เท่าไร */
+  private whereLabel(run: RunState): string {
+    const g = this.scene;
+    if (g?.mode === 'hunt') return t('huntOf', { n: Math.min((g.huntN ?? 0) + 1, HUNT_TOTAL), max: HUNT_TOTAL });
+    if (g?.cleared) return t('endlessRoute', { n: g.endlessCycle ?? 1 });
+    return t('stageOf', { n: run.stage + 1, max: STAGES });
+  }
+
   private pauseHtml(): string {
     const run = this.run;
     const skills = run
@@ -1741,7 +1903,7 @@ export class UI {
           .map((s) => {
             const el = run.elementOf(s);
             const muts = s.muts.length ? `<li class="sub-li">${this.icon('mutate', 's')} ${s.muts.map((m) => esc(t(m.name))).join(' · ')}</li>` : '';
-            return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}</small>${el ? this.elIcon(el) : ''}</li>${muts}`;
+            return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}${s.hone ? ` ${t('honed', { n: s.hone })}` : ''}</small>${el ? this.elIcon(el) : ''}</li>${muts}`;
           })
           .join('')
       : '';
@@ -1768,7 +1930,7 @@ export class UI {
     const charm = run && run.charm.id !== 'none' ? `<p class="note">${this.icon(`charm_${run.charm.id}`, 's')} ${esc(t('charmOf', { name: t(run.charm.name), desc: t(run.charm.desc) }))}</p>` : '';
     const theme = this.scene?.theme;
     const where = run
-      ? `${t('stageOf', { n: run.stage + 1, max: STAGES })}${theme ? ` · ${esc(t(theme.name))}` : ''}${run.twist !== 'calm' ? ` · ${esc(t(TWISTS[run.twist].name))}` : ''} · ${this.icon('coin', 's')} ${run.coins}`
+      ? `${this.whereLabel(run)}${theme ? ` · ${esc(t(theme.name))}` : ''}${run.twist !== 'calm' ? ` · ${esc(t(TWISTS[run.twist].name))}` : ''} · ${this.icon('coin', 's')} ${run.coins}`
       : '';
     const stats = run
       ? formatStats(run.stats)
@@ -1789,12 +1951,48 @@ export class UI {
         </div>
         <div class="cmd">
           <button class="pick primary" data-default data-act="resume">${t('resume')}</button>
+          ${run?.canForge ? `<button class="pick" data-act="forge">${t('forge', { n: run.cores })}</button>` : ''}
           <button class="pick" data-act="map">${t('map')}</button>
           <button class="pick" data-act="settings">${t('settings')}</button>
-          <button class="pick danger" data-act="quit">${t('quitRun')}</button>
+          <button class="pick danger" data-act="end-run">${t('endRun')}</button>
         </div>
       </div>
     </div>`;
+  }
+
+  /** สรุปผล: ดาเมจตามแหล่ง มากไปน้อย (สกิลที่ถืออยู่แต่ไม่ได้ทำดาเมจก็แสดง — จะได้รู้ว่าช่องไหนเสียเปล่า) */
+  private dealtHtml(run: RunState): string {
+    const label = (id: string): [string, string] => {
+      if (id === 'ult') return [`ult_${run.ability.id}`, t(run.ability.name)];
+      if (id === 'dash') return [`dash_${run.dashDef.id}`, t('srcDash')];
+      if (id === 'thorns') return ['poison', t('srcThorns')];
+      if (id === 'corpse') return ['corpse_fuse', t('srcCorpse')];
+      const own = run.getSkill(id);
+      return [id, t(own?.evolved ? own.def.evoName : SKILL_MAP[id].name)];
+    };
+    const ids = new Set([...run.skills.map((s) => s.def.id), ...Object.keys(run.dealt)]);
+    const rows = [...ids].map((id) => ({ id, v: run.dealt[id] ?? 0 })).sort((a, b) => b.v - a.v);
+    const total = rows.reduce((a, r) => a + r.v, 0) || 1;
+    return `<ul class="dealt">${rows
+      .map(({ id, v }) => {
+        const [icon, name] = label(id);
+        const share = (v / total) * 100;
+        return `<li>${this.icon(icon, 's')}<span class="d-name">${esc(name)}</span><b>${Math.round(v).toLocaleString('en-US')}</b><small>${share > 0 && share < 1 ? '<1' : Math.round(share)}%</small><i class="d-bar"><i style="width:${((v / (rows[0].v || 1)) * 100).toFixed(1)}%"></i></i></li>`;
+      })
+      .join('')}</ul>`;
+  }
+
+  /** สรุปผล: สกิล (เลเวล + กิ่งที่เลือก) ไอเทม และพันธสัญญาตอนจบรอบ */
+  private buildHtml(run: RunState): string {
+    const skills = run.skills
+      .map((s) => {
+        const muts = s.muts.length ? `<li class="sub-li">${this.icon('mutate', 's')} ${s.muts.map((m) => esc(t(m.name))).join(' · ')}</li>` : '';
+        return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}${s.hone ? ` ${t('honed', { n: s.hone })}` : ''}</small></li>${muts}`;
+      })
+      .join('');
+    const items = run.items.map((id) => `<li>${this.icon(id)} ${esc(t(ITEM_MAP[id].name))} <small>${t('itemTier', { n: ITEM_MAP[id].tier })}</small></li>`).join('');
+    const pacts = run.pacts.map((p) => `<li>${this.icon('pact')} ${esc(t(p.name))}</li>`).join('');
+    return `<ul class="plain">${skills}${items}${pacts}</ul>`;
   }
 
   private resultHtml(): string {
@@ -1816,24 +2014,34 @@ export class UI {
     }
     if (rw.dailyBest) rewards.push(t('newBest'));
     if (rw.endlessBest) rewards.push(t('newEndlessBest'));
+    if (rw.huntBest) rewards.push(t('newHuntBest'));
     const canNext = r.victory && r.mode !== 'daily' && r.tier < TIERS.length && isTierUnlocked(r.tier + 1);
     // โหมดไม่สิ้นสุดจบด้วยการตายเสมอ: ถ้าล้มบอสได้แล้วถือว่าชนะ แต่หัวข้อบอกว่าคืนนี้จบลง
-    const head = r.mode === 'endless' && r.victory ? 'endlessOver' : r.victory ? 'victory' : 'defeat';
-    const mode = r.mode === 'endless' ? ` · ${t('endless')}` : r.mode === 'daily' ? ` · ${t('daily')}` : '';
+    const head = r.mode === 'hunt' && r.victory ? 'huntWon' : r.mode === 'endless' && r.victory ? 'endlessOver' : r.victory ? 'victory' : r.retired ? 'runEnded' : 'defeat';
+    const killer = r.run.killer;
+    const mode = r.mode === 'endless' ? ` · ${t('endless')}` : r.mode === 'daily' ? ` · ${t('daily')}` : r.mode === 'hunt' ? ` · ${t('hunt')}` : '';
     return `<div class="full dim center">
-      <div class="panel win modal pop result ${r.victory ? 'won' : 'lose'}">
-        <h2>${this.icon(r.victory ? 'trophy' : 'skull')}${t(head)}</h2>
+      <div class="panel win modal wide pop result ${r.victory ? 'won' : r.retired ? '' : 'lose'}">
+        <h2>${this.icon(r.victory ? 'trophy' : r.retired ? 'scroll' : 'skull')}${t(head)}</h2>
         <p class="sub">${esc(t(HERO_MAP[r.heroId].name))} · ${t('tier', { n: r.tier })} · ${esc(t(THEMES[getTier(r.tier).theme].name))}${mode}</p>
         ${r.curses.length ? `<p class="note center-text">${this.icon('skull', 's')} ${esc(this.curseNames(r.curses))}</p>` : ''}
-        <dl class="stats inset">
-          <dt>${t('time')}</dt><dd>${fmtTime(r.time)}</dd>
-          <dt>${t('stageReached')}</dt><dd>${Math.min(r.stage, STAGES)}/${STAGES}</dd>
+        <div class="pause-grid">
+        <div><dl class="stats compact inset">
+          ${killer ? `<dt>${t('slainBy')}</dt><dd class="down">${esc(t(killer))}</dd>` : ''}
+          ${
+            r.hunt
+              ? `<dt>${t('huntFelled')}</dt><dd class="${r.victory ? 'gain' : ''}">${r.hunt.n}/${HUNT_TOTAL}</dd><dt>${t('huntTime')}</dt><dd>${fmtTime(r.hunt.t)}</dd>`
+              : `<dt>${t('time')}</dt><dd>${fmtTime(r.time)}</dd><dt>${t('stageReached')}</dt><dd>${Math.min(r.stage, STAGES)}/${STAGES}</dd>`
+          }
           <dt>${t('kills')}</dt><dd>${r.kills}</dd>
           <dt>${t('level')}</dt><dd>${r.level}</dd>
           ${rw.score !== undefined ? `<dt>${t('score')}</dt><dd class="gain">${rw.score}</dd>` : ''}
           <dt>${t('mastery')}</dt><dd>+${rw.masteryGain}</dd>
         </dl>
-        ${rewards.length ? `<h3>${t('rewards')}</h3><ul class="rewards">${rewards.map((x) => `<li>${this.icon('evo')} ${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${rewards.length ? `<h3>${t('rewards')}</h3><ul class="rewards">${rewards.map((x) => `<li>${this.icon('evo')} ${esc(x)}</li>`).join('')}</ul>` : ''}</div>
+        <div><h3>${t('dmgBySource')}</h3>${this.dealtHtml(r.run)}</div>
+        <div><h3>${t('finalBuild')}</h3>${this.buildHtml(r.run)}</div>
+        </div>
         <div class="cmd">
           ${canNext ? `<button class="pick primary" data-default data-act="next-tier">${t('nextTier')}</button>` : ''}
           <button class="pick ${canNext ? '' : 'primary'}" ${canNext ? '' : 'data-default'} data-act="retry">${t('retry')}</button>

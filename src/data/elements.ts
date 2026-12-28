@@ -12,6 +12,8 @@ import type { Element, L } from '../core/types';
  *  ไฟ + พิษ    = ระเบิดพิษ (ระเบิดวงกว้างตามจำนวนชั้นพิษ)
  *  สายฟ้า + เยือก = ตรึงแข็ง (ศัตรูหยุดนิ่ง)
  *  สายฟ้า + พิษ  = ลามพิษ  (พิษกระจายไปตัวรอบข้าง)
+ *  ไฟ + สายฟ้า  = พลาสมา  (สายฟ้าแตกแขนงไปตัวใกล้เคียง)
+ *  เยือก + พิษ  = พิษผลึก  (พิษกัดแรงขึ้นตามความช้าของศัตรู)
  *
  * สั่นพ้อง: มีแหล่งธาตุเดียวกัน 2 อย่างขึ้นไป สถานะของธาตุนั้นแรงขึ้น
  */
@@ -38,6 +40,10 @@ export const POISON_RATE = 0.1;
 export const FREEZE_DUR = 1.5;
 export const BLAST_RADIUS = 85;
 export const SPREAD_RADIUS = 95;
+/** พลาสมา: แตกแขนงได้กี่ตัว ในรัศมีเท่าไร และดาเมจต่อแขนงเทียบกับการตีครั้งนั้น */
+export const PLASMA = { targets: 4, radius: 170, dmg: 0.6 };
+/** พิษผลึก: นานกี่วินาที และดาเมจพิษ × (1 + slow × ความช้า) — หนาวสั่น 30% = ×1.6, สั่นพ้อง 45% = ×1.9, หยุดนิ่งนับเป็นช้า 100% = ×3 */
+export const RIME = { dur: 3, slow: 2 };
 /** หน่วงระหว่างปฏิกิริยาของศัตรูตัวเดียวกัน (วินาที) */
 export const REACT_CD = 0.6;
 
@@ -86,7 +92,7 @@ export const ELEMENTS: Record<Element, ElementDef> = {
 
 export const ELEMENT_IDS = Object.keys(ELEMENTS) as Element[];
 
-export type ReactionId = 'shatter' | 'blast' | 'freeze' | 'spread';
+export type ReactionId = 'shatter' | 'blast' | 'freeze' | 'spread' | 'plasma' | 'rime';
 
 export const REACTIONS: Record<ReactionId, { name: L; desc: L; pair: [Element, Element]; color: number }> = {
   shatter: {
@@ -113,13 +119,22 @@ export const REACTIONS: Record<ReactionId, { name: L; desc: L; pair: [Element, E
     pair: ['shock', 'poison'],
     color: 0x8be36b,
   },
+  plasma: {
+    name: { th: 'พลาสมา', en: 'Plasma' },
+    desc: { th: 'สายฟ้าแตกแขนงไปศัตรูใกล้เคียง 4 ตัว ตัวละ 60% ของดาเมจ', en: 'Arcs to 4 nearby enemies for 60% of the hit' },
+    pair: ['fire', 'shock'],
+    color: 0xffc2f0,
+  },
+  rime: {
+    name: { th: 'พิษผลึก', en: 'Rimeblight' },
+    desc: { th: '3 วิ: พิษกัดแรงขึ้นตามความช้าของศัตรู', en: 'For 3s poison bites harder the slower the enemy is' },
+    pair: ['frost', 'poison'],
+    color: 0x9ff5dd,
+  },
 };
 
-/** หาปฏิกิริยาระหว่างธาตุที่ตี กับสถานะที่ศัตรูติดอยู่ */
-export function reactionOf(hit: Element, has: Element): ReactionId | null {
-  for (const id of Object.keys(REACTIONS) as ReactionId[]) {
-    const [a, b] = REACTIONS[id].pair;
-    if ((a === hit && b === has) || (b === hit && a === has)) return id;
-  }
-  return null;
-}
+/**
+ * ลำดับที่ตรวจเมื่อศัตรูติดหลายสถานะพร้อมกัน — ตัวแรกที่เข้าเงื่อนไขเกิดก่อน
+ * พลาสมาและพิษผลึกอยู่ท้าย: ไม่แย่งจังหวะของ 4 แบบแรก
+ */
+export const REACTION_IDS = Object.keys(REACTIONS) as ReactionId[];

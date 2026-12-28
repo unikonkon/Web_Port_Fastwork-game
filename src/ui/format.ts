@@ -77,11 +77,6 @@ export function skillDiffRows(a: SkillStats, b: SkillStats): SkillDiffRow[] {
   return out;
 }
 
-/** ส่วนต่างระหว่าง 2 เลเวลของสกิล เช่น "ดาเมจ 12 → 14" */
-export function formatSkillDiff(a: SkillStats, b: SkillStats): string[] {
-  return skillDiffRows(a, b).map((r) => r.text);
-}
-
 export function fmtTime(sec: number): string {
   const s = Math.floor(sec);
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;

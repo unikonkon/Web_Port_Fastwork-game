@@ -7,7 +7,13 @@ import { cleanLoadout, type Loadout } from '../data/loadout';
 import { QUEST_MAP, QUESTS, type QuestDef, type QuestView, type SaveStats } from '../data/quests';
 import type { L } from './types';
 
-export type RunMode = 'normal' | 'endless' | 'daily';
+export type RunMode = 'normal' | 'endless' | 'daily' | 'hunt';
+
+/** สถิติโหมดล่าบอส: ล้มได้กี่ตัว และเวลาสู้รวม (วินาที) */
+export interface HuntRecord {
+  n: number;
+  t: number;
+}
 
 /** ข้อมูลความคืบหน้าที่เก็บข้ามรอบ (localStorage) */
 export interface SaveData {
@@ -27,6 +33,8 @@ export interface SaveData {
   mastery: Record<string, number>;
   stats: SaveStats;
   daily: { date: string; best: number; tries: number };
+  /** ระดับ → สถิติล่าบอสที่ดีที่สุด */
+  hunt: Record<string, HuntRecord>;
   /** ตัวปรับรอบที่เลือกไว้ล่าสุด */
   mods: { endless: boolean; curses: string[] };
   /** id ฮีโร่ → ชุดเตรียมที่เลือกไว้ล่าสุด */
@@ -35,7 +43,7 @@ export interface SaveData {
 
 const KEY = 'gravenight_save_v1';
 const STATS0: SaveStats = {
-  dashes: 0, ults: 0, reactions: 0, altars: 0, mimics: 0, bestEvos: 0, bestCurseWin: 0, endlessBest: 0, dailyDays: 0, buys: 0, bounties: 0, pacts: 0, mutations: 0,
+  dashes: 0, ults: 0, reactions: 0, altars: 0, mimics: 0, bestEvos: 0, bestCurseWin: 0, endlessBest: 0, dailyDays: 0, buys: 0, bounties: 0, pacts: 0, mutations: 0, huntBest: 0,
 };
 const DEFAULTS: SaveData = {
   highestCleared: 0,
@@ -50,6 +58,7 @@ const DEFAULTS: SaveData = {
   mastery: {},
   stats: { ...STATS0 },
   daily: { date: '', best: 0, tries: 0 },
+  hunt: {},
   mods: { endless: false, curses: [] },
   loadout: {},
 };
@@ -71,6 +80,7 @@ function load(): SaveData {
     mastery: { ...(raw.mastery ?? {}) },
     stats: { ...STATS0, ...(raw.stats ?? {}) },
     daily: { ...DEFAULTS.daily, ...(raw.daily ?? {}) },
+    hunt: { ...(raw.hunt ?? {}) },
     mods: { endless: !!raw.mods?.endless, curses: [...(raw.mods?.curses ?? [])] },
     loadout: { ...(raw.loadout ?? {}) },
   };
@@ -94,7 +104,7 @@ export function isTierUnlocked(tier: number): boolean {
   return tier <= Math.min(TIERS.length, save.highestCleared + 1);
 }
 
-/** โหมดไม่สิ้นสุดและคำสาป เปิดให้ใช้หลังผ่านระดับ 1 */
+/** โหมดไม่สิ้นสุด คำสาป และโหมดล่าบอส เปิดให้ใช้หลังผ่านระดับ 1 */
 export function modsUnlocked(): boolean {
   return save.highestCleared >= 1;
 }
@@ -165,6 +175,8 @@ export interface RunRewards extends TierRewards {
   dailyBest?: boolean;
   /** โหมดไม่สิ้นสุด: ทำลายสถิติเวลาหรือไม่ */
   endlessBest?: boolean;
+  /** โหมดล่าบอส: ทำลายสถิติของระดับนี้หรือไม่ */
+  huntBest?: boolean;
 }
 
 export interface RunSummary {
@@ -190,6 +202,8 @@ export interface RunSummary {
   mutations: number;
   /** ด่านประจำวัน: วันที่ของด่าน */
   dailyDate?: string;
+  /** โหมดล่าบอส: ผลของรอบนี้ */
+  hunt?: HuntRecord;
   /** รางวัลผ่านระดับที่บันทึกไปแล้วตอนล้มบอส (โหมดไม่สิ้นสุด) */
   cleared?: TierRewards;
 }
@@ -226,8 +240,8 @@ export function dailyScore(s: Pick<RunSummary, 'kills' | 'time' | 'level' | 'vic
 export function recordRun(s: RunSummary): RunRewards {
   save.runs += 1;
   save.totalKills += s.kills;
-  // ด่านประจำวันใช้ฮีโร่/ระดับที่กำหนดให้ จึงไม่นับเป็นการผ่านระดับ
-  const tierRw = s.cleared ?? (s.victory && s.mode !== 'daily' ? clearTier(s.tier) : { heroes: [], titles: [], skin: false });
+  // ด่านประจำวันใช้ฮีโร่/ระดับที่กำหนดให้ และโหมดล่าบอสไม่ใช่รอบเต็ม จึงไม่นับเป็นการผ่านระดับ
+  const tierRw = s.cleared ?? (s.victory && s.mode !== 'daily' && s.mode !== 'hunt' ? clearTier(s.tier) : { heroes: [], titles: [], skin: false });
   const rewards: RunRewards = { ...tierRw, quests: [], masteryGain: 0 };
 
   for (const [id, n] of Object.entries(s.killsBy)) save.bestiary[id] = (save.bestiary[id] ?? 0) + n;
@@ -246,6 +260,15 @@ export function recordRun(s: RunSummary): RunRewards {
   if (s.mode === 'endless' && s.time > st.endlessBest) {
     st.endlessBest = s.time;
     rewards.endlessBest = true;
+  }
+  if (s.hunt) {
+    st.huntBest = Math.max(st.huntBest, s.hunt.n);
+    const old = save.hunt[s.tier];
+    // ล้มได้มากกว่า หรือเท่ากันแต่เร็วกว่า
+    if (s.hunt.n > 0 && (!old || s.hunt.n > old.n || (s.hunt.n === old.n && s.hunt.t < old.t))) {
+      save.hunt[s.tier] = { ...s.hunt };
+      rewards.huntBest = true;
+    }
   }
   if (s.mode === 'daily' && s.dailyDate) {
     const score = dailyScore(s);

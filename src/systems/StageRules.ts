@@ -6,6 +6,7 @@ import { CLOSING, PULSE, TWISTS } from '../data/stages';
 import type { ThemeDef } from '../data/themes';
 import type { Enemy } from '../entities/Enemy';
 import { t } from '../i18n';
+import { STRINGS } from '../i18n/strings';
 import type { World } from './World';
 
 /** สนามเปลี่ยนสภาพ: เริ่มกลางด่าน เตือนล่วงหน้า และจบก่อนบอสมาเสมอ */
@@ -300,7 +301,7 @@ export class StageRules {
     if (out) {
       w.hazards.pointer(cam, z.x, z.y, GREEN);
       this.label = t('inMist');
-      if (tick) w.hurtPlayer(CLOSING.dmg * Math.sqrt(w.dmgScale));
+      if (tick) w.hurtPlayer(CLOSING.dmg * Math.sqrt(w.dmgScale), STRINGS.srcMist);
     }
   }
 
@@ -354,7 +355,7 @@ export class StageRules {
         const p = w.player;
         if (!this.isDry(p.x, p.y)) {
           this.playerSlow = FLOOD_SLOW;
-          if (tick) w.hurtPlayer(FLOOD_DMG * Math.sqrt(w.dmgScale));
+          if (tick) w.hurtPlayer(FLOOD_DMG * Math.sqrt(w.dmgScale), STRINGS.srcFlood);
         }
         break;
       }
@@ -412,7 +413,7 @@ export class StageRules {
     const n = 9;
     for (let i = 0; i < n; i++) {
       const d = (i - (n - 1) / 2) * 112;
-      w.hazards.add({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 60, delay: 1 + i * 0.1, dmg: LINE_DMG * w.dmgScale, enemyPct: 0.4, color: 0xff8a3c });
+      w.hazards.add({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 60, delay: 1 + i * 0.1, dmg: LINE_DMG * w.dmgScale, by: STRINGS.srcVent, enemyPct: 0.4, color: 0xff8a3c });
     }
   }
 

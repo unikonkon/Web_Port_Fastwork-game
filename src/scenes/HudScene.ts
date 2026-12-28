@@ -4,6 +4,7 @@ import { bus } from '../core/events';
 import { iconKey } from '../core/icons';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_TRAITS } from '../data/enemies';
+import { HUNT_TOTAL } from '../data/hunt';
 import { ITEM_MAP } from '../data/items';
 import { fmtTime } from '../ui/format';
 import { t } from '../i18n';
@@ -206,9 +207,13 @@ export class HudScene extends Phaser.Scene {
     this.levelText.setText(t('lv', { n: run.level }));
 
     // เวลา (สีแดง = บอสของด่านออกแล้ว) ซ้าย = ด่าน, ขวา = นับถอยหลังจนบอสออก
-    this.timer.setText(fmtTime(run.time)).setColor(g.bossUp && !g.cleared ? '#ff706d' : INK);
-    this.stageText.setText(g.cleared ? '' : t('stageOf', { n: run.stage + 1, max: STAGES }));
-    this.nextText.setText(g.cleared || g.bossUp ? '' : t('bossIn', { t: fmtTime(Math.ceil(g.stageLeft)) }));
+    // ล่าบอส: นาฬิกา = เวลาสู้รวม (สิ่งที่แข่งกัน), ซ้าย = บอสตัวที่เท่าไร
+    const hunt = g.mode === 'hunt';
+    this.timer.setText(fmtTime(hunt ? g.huntTime : run.time)).setColor(g.fight?.on || (g.bossUp && !g.cleared) ? '#ff706d' : INK);
+    this.stageText.setText(
+      hunt ? t('huntOf', { n: Math.min(g.huntN + 1, HUNT_TOTAL), max: HUNT_TOTAL }) : g.cleared ? t('endlessCycle', { n: g.endlessCycle }) : t('stageOf', { n: run.stage + 1, max: STAGES }),
+    );
+    this.nextText.setText(g.bossUp ? '' : t('bossIn', { t: fmtTime(Math.ceil(g.stageLeft)) }));
     this.killText.setText(String(run.kills));
     this.killIcon.setX(this.killText.x - this.killText.width - r(12));
     this.coinText.setText(String(run.coins));

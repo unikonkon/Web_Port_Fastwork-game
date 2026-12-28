@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
-import type { DamageType } from '../core/types';
+import type { DamageType, L } from '../core/types';
 import type { Enemy } from './Enemy';
 
 export type ProjectileMode = 'straight' | 'boomerang' | 'homing';
@@ -114,13 +114,16 @@ export class EnemyBullet {
   vy = 0;
   life = 0;
   damage = 0;
+  /** ชื่อผู้ยิง (หน้าสรุปผลบอกว่าล้มเพราะใคร) */
+  by!: L;
 
   constructor(scene: Phaser.Scene) {
     this.sprite = scene.add.image(0, 0, 'pr_enemy').setVisible(false).setDepth(DEPTH.projectile);
   }
 
-  fire(x: number, y: number, angle: number, speed: number, damage: number): void {
+  fire(x: number, y: number, angle: number, speed: number, damage: number, by: L): void {
     this.alive = true;
+    this.by = by;
     this.x = x;
     this.y = y;
     this.vx = Math.cos(angle) * speed;

@@ -40,6 +40,11 @@ export class Enemy {
   poison = 0;
   poisonT = 0;
   poisonDps = 0;
+  /** พิษผลึก: เวลาที่เหลือ */
+  rimeT = 0;
+  /** สกิลที่ติดเผาไหม้/พิษไว้ (สรุปผลนับดาเมจต่อเนื่องให้สกิลนั้น) */
+  burnSrc = '';
+  poisonSrc = '';
   /** หยุดนิ่ง (ตรึงแข็ง / ท่าไม้ตาย) */
   stunT = 0;
   /** เวลาที่เกิดปฏิกิริยาธาตุได้อีกครั้ง */
@@ -122,7 +127,8 @@ export class Enemy {
     this.slow = this.slowT = 0;
     this.attackT = def.phases ? def.phases[0].every : 0;
     this.affix = affix;
-    this.burnT = this.burnDps = this.chillT = this.shockT = this.poison = this.poisonT = this.poisonDps = this.stunT = 0;
+    this.burnT = this.burnDps = this.chillT = this.shockT = this.poison = this.poisonT = this.poisonDps = this.rimeT = this.stunT = 0;
+    this.burnSrc = this.poisonSrc = '';
     this.reactAt = this.dotAcc = 0;
     this.state = this.stateT = this.dirX = this.dirY = 0;
     this.aiT = def.shot ? def.shot.every * (0.4 + Math.random() * 0.6) : def.summon ? def.summon.every * 0.6 : 0.5 + Math.random();

@@ -37,7 +37,7 @@ export function skillDps(run: RunState, s: OwnedSkill): number {
   if (b === 'minion' || b === 'familiar') v *= 1 + run.fx.minionDmg;
   if (b === 'toss') v *= 1 + Math.min(TOLL_CAP + (f.hoard ?? 0), run.coins / TOLL_PER / 100);
   if (f.volley) v *= 1 + f.volley;
-  return v;
+  return v * run.hoardMul;
 }
 
 /** ดาเมจ/วิ โดยประมาณของทั้งบิลด์ — ใช้เทียบก่อน/หลังบนการ์ด ไม่ใช่ค่าที่วัดจากสนาม */

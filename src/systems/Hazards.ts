@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, PLAYER_RADIUS } from '../config';
+import type { L } from '../core/types';
 import type { World } from './World';
 
 export interface HazardSpec {
@@ -10,6 +11,8 @@ export interface HazardSpec {
   delay: number;
   /** ดาเมจต่อผู้เล่น (0 = ไม่โดนผู้เล่น) */
   dmg: number;
+  /** ชื่อสิ่งที่ทำให้เกิด (หน้าสรุปผลบอกว่าล้มเพราะอะไร) */
+  by: L;
   /** ดาเมจต่อศัตรูในวง (เช่นซากพองพิษระเบิดใส่พวกเดียวกัน) */
   enemyDmg?: number;
   /** ดาเมจต่อศัตรูเป็นสัดส่วนของ HP สูงสุด (กับดักในฉาก — บอสโดนเพียง 5% ของค่านี้) */
@@ -126,7 +129,7 @@ export class Hazards {
       this.w.fx.burst(h.x, h.y, color, 14);
       if (h.dmg > 0) {
         const rr = h.r + PLAYER_RADIUS * 0.5;
-        if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 <= rr * rr) this.w.hurtPlayer(h.dmg);
+        if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 <= rr * rr) this.w.hurtPlayer(h.dmg, h.by);
       }
       if (h.enemyDmg) for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, h.enemyDmg);
       if (h.enemyPct) {

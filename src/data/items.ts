@@ -26,10 +26,15 @@ export interface ItemFx {
   coinGain: number;
   /** ส่วนลดร้านพ่อค้า (0..1) */
   discount: number;
+  /** เพดานดาเมจที่ได้จากเหรียญที่ถือ (+1% ต่อ HOARD_PER เหรียญ) */
+  hoard: number;
 }
 
+/** ระฆังคนเรือ: ถือกี่เหรียญต่อดาเมจ +1% */
+export const HOARD_PER = 15;
+
 export const NO_FX: ItemFx = {
-  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0,
+  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0, hoard: 0,
 };
 
 export interface ItemDef {
@@ -149,6 +154,10 @@ export const RELIC_ITEMS: ItemDef[] = [
     id: 'pestilent_throne', name: { th: 'บัลลังก์โรคร้าย', en: 'Pestilent Throne' }, tier: 3, mods: {}, fx: { venom: 1, corpseBlast: 0.35, plague: 1, minions: 3, minionDmg: 0.9 },
     desc: { th: 'กายภาพติดพิษ ศัตรูระเบิด 35% พิษแพร่ต่อ ลูกสมุน +3 และแรงขึ้น 90%', en: 'Physical hits poison, 35% corpse blast, contagion, +3 minions dealing +90%' },
   },
+  {
+    id: 'ferryman_bell', name: { th: 'ระฆังคนเรือ', en: 'Ferryman’s Bell' }, tier: 3, mods: { critChance: 0.12 }, fx: { dashCd: -0.55, dashDmg: 120, ultCd: -0.5, coinGain: 1.2, discount: 0.4, hoard: 0.4 },
+    desc: { th: 'ดาเมจ +1% ต่อ 15 เหรียญที่ถือ (สูงสุด +40%) พุ่งหลบ −55% ท่าไม้ตาย −50% พุ่งผ่านแรงมาก เหรียญ +120% ร้านถูกลง 40%', en: '+1% damage per 15 coins held (max +40%). Dash −55%, ability −50%, heavy dash strike, +120% coins, prices −40%' },
+  },
 ];
 
 export const RECIPES: Recipe[] = [
@@ -167,6 +176,7 @@ export const RECIPES: Recipe[] = [
   { a: 'astral_prism', b: 'bulwark_sigil', result: 'starforged_aegis' },
   { a: 'barrow_heart', b: 'wanderer_cloak', result: 'pilgrim_soul' },
   { a: 'plague_censer', b: 'lich_crown', result: 'pestilent_throne' },
+  { a: 'phantom_chime', b: 'merchant_seal', result: 'ferryman_bell' },
 ];
 
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries([...BASE_ITEMS, ...COMBINED_ITEMS, ...RELIC_ITEMS].map((i) => [i.id, i]));

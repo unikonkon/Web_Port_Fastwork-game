@@ -3,6 +3,7 @@ import type { Stats } from '../core/types';
 import {
   BASE_STATS,
   HEX_DURATION,
+  HIDE_DMG,
   HEX_MAX_STACKS,
   HEX_PER_STACK,
   LEGION_DMG,
@@ -233,7 +234,7 @@ export class SkillPreview {
     this.last = performance.now();
     const loop = (ts: number) => {
       if (!this.canvas?.isConnected) return this.stop();
-      const dt = Math.min(0.05, (ts - this.last) / 1000);
+      const dt = Math.min(0.05, Math.max(0, ts - this.last) / 1000);
       this.last = ts;
       this.step(dt);
       this.draw();
@@ -933,6 +934,8 @@ export class SkillPreview {
     const dtype = this.cfg.skill.dmgType;
     const passive = this.cfg.hero.passive;
     let dmg = base * (dtype === 'phys' ? st.physDmg : st.magicDmg);
+    // กลางรอบ ค่าสกิลที่ส่งมารวมโบนัสนี้แล้ว (RunState.statsWith)
+    if (passive === 'hide' && !this.cfg.build && this.cfg.skill.kind === 'other') dmg *= 1 + HIDE_DMG;
     if (dtype === 'phys' && e.hex > 0) dmg *= 1 + HEX_PER_STACK * e.hex;
     let crit = Math.random() < st.critChance;
     let critMult = st.critMult;

@@ -167,7 +167,7 @@ export class ThemeAI {
       e.y = e.ty;
       e.aiT = BLINK.every;
       e.stunT = 0.7; // เพิ่งโผล่: ช่วงให้สวนกลับ
-      w.hazards.add({ x: e.x, y: e.y, r: BLINK.r, delay: 0, dmg: e.damage * 1.2, color: VIOLET });
+      w.hazards.add({ x: e.x, y: e.y, r: BLINK.r, delay: 0, dmg: e.damage * 1.2, by: e.def.name, color: VIOLET });
       return;
     }
     if (e.hideMode === 'dig') {
@@ -183,7 +183,7 @@ export class ThemeAI {
       e.x = e.tx;
       e.y = e.ty;
       e.attackT = 1.4;
-      w.hazards.add({ x: e.x, y: e.y, r: DIG.r, delay: 0, dmg: e.damage * 1.3, color: EARTH });
+      w.hazards.add({ x: e.x, y: e.y, r: DIG.r, delay: 0, dmg: e.damage * 1.3, by: e.def.name, color: EARTH });
       return;
     }
     // หลุมถูกทุบระหว่างมุด: โผล่มามึน รับดาเมจเพิ่ม
@@ -207,7 +207,7 @@ export class ThemeAI {
     e.x = g.x + Math.cos(a) * (g.radius + e.radius + 4);
     e.y = g.y + Math.sin(a) * (g.radius + e.radius + 4);
     e.aiT = BURROW_EVERY;
-    w.hazards.add({ x: g.x, y: g.y, r: BURST_R, delay: 0, dmg: e.damage * 1.2, color: EARTH });
+    w.hazards.add({ x: g.x, y: g.y, r: BURST_R, delay: 0, dmg: e.damage * 1.2, by: e.def.name, color: EARTH });
   }
 
   private show(e: Enemy): void {

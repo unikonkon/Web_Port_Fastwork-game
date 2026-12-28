@@ -1,11 +1,10 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_H, GAME_W } from '../config';
-import { sfx } from '../core/sfx';
 import type { Stats } from '../core/types';
 import { ENEMIES } from '../data/enemies';
 import type { ThemeDef, ZoneKind } from '../data/themes';
 import type { Enemy } from '../entities/Enemy';
-import { t } from '../i18n';
+import { STRINGS } from '../i18n/strings';
 import type { World } from './World';
 
 const CHUNK = 384;
@@ -430,7 +429,7 @@ export class Terrain {
           else if (z.kind === 'pool') {
             if (d2 < z.r * z.r) {
               this.playerSlow = 0.3;
-              if (tick) w.hurtPlayer(4 * dmgMul);
+              if (tick) w.hurtPlayer(4 * dmgMul, STRINGS.srcPool);
             }
             if (tick) {
               for (const e of w.inRadius(z.x, z.y, z.r - 8)) {
@@ -444,7 +443,7 @@ export class Terrain {
             if (z.t <= 0) {
               z.t = ZONE_CYCLE[z.kind];
               const vent = z.kind === 'vent';
-              w.hazards.add({ x: z.x, y: z.y, r: z.r, delay: vent ? 1.1 : 0.9, dmg: (vent ? 16 : 12) * dmgMul, enemyPct: vent ? 0.5 : 0.35, color: ZONE_TINT[z.kind] });
+              w.hazards.add({ x: z.x, y: z.y, r: z.r, delay: vent ? 1.1 : 0.9, dmg: (vent ? 16 : 12) * dmgMul, by: vent ? STRINGS.srcVent : STRINGS.srcSpikes, enemyPct: vent ? 0.5 : 0.35, color: ZONE_TINT[z.kind] });
             }
           }
         }
@@ -462,14 +461,11 @@ export class Terrain {
     const s = c.shrine;
     if (!s) return;
     const w = this.w;
-    const buff = SHRINE_BUFFS[Math.floor(Math.random() * SHRINE_BUFFS.length)];
     this.usedShrines.add(s.key);
     s.img.setVisible(false);
     this.pool.push(s.img);
     c.shrine = undefined;
-    w.run.setBuff({ id: buff.id, mods: buff.mods, t: SHRINE_TIME });
-    sfx('evolve');
     w.fx.ring(s.x, s.y, 150, 0xfeae34, 0.5);
-    w.toast(t('shrineGot', { name: t(`shrine_${buff.id}` as 'shrine_fury'), fx: t(`shrine_${buff.id}_fx` as 'shrine_fury_fx') }), 'item');
+    w.touchShrine(s.x, s.y);
   }
 }

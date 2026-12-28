@@ -20,6 +20,8 @@ export interface SpriteOverride {
   frame: number;
   /** ขนาดที่จะแสดง (px) — ใช้ผลคูณของ 16 เพื่อให้พิกเซลคมเท่ากัน */
   size: number;
+  /** เปลี่ยนสีทีละสีของชีต (hex → hex ในจานสีเดียวกัน) — ใช้แยกตัวละครที่ใช้ช่องเดียวกัน */
+  swap?: Record<string, string>;
   /** หมุนภาพทีละ 90° ตามเข็มนาฬิกา (กระสุนต้องชี้ไปทางขวา) */
   quarterTurns?: number;
 }
@@ -33,6 +35,8 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   hero_morrow: td(99, 32), // หญิงชุดม่วง
   hero_vex: td(112, 32), // นักล่าคาดผ้าเขียว
   hero_sable: td(88, 32), // ผู้ปลุกศพ
+  // คนเฝ้าป่าช้าหมวกเขา: ช่องเดียวกับผู้ถือตะเกียง/สัปเหร่อ จึงเปลี่ยนเหล็กเป็นเขียวพิษ
+  hero_bram: { ...td(87, 32), swap: { '#c0cbdc': '#69ffd4', '#8b9bb4': '#43e1b3', '#5a6988': '#25956a' } },
   // ศัตรู
   en_zombie: td(108, 32), // ผีดิบเขียว
   en_bat: td(120, 32),
