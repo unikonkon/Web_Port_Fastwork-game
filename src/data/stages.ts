@@ -1,5 +1,6 @@
 import type { Rng } from '../core/rng';
 import type { L } from '../core/types';
+import { STAGE_BOSSES, TRAIT_IDS, type BossTrait } from './enemies';
 import { THEME_IDS, type ThemeId } from './themes';
 
 /**
@@ -96,6 +97,9 @@ export interface RouteOption {
   twist: TwistId;
   goal: GoalId;
   reward: RouteRewardId;
+  /** บอสปิดด่านของเส้นทาง (ไม่ระบุ = บอสใหญ่ของฉาก) */
+  boss?: string;
+  trait?: BossTrait;
 }
 
 const pick = <T,>(list: readonly T[], rng: Rng): T => list[Math.floor(rng() * list.length)];
@@ -109,14 +113,19 @@ function shuffle<T>(list: T[], rng: Rng): T[] {
   return list;
 }
 
-/** เส้นทาง 3 ทาง: ฉากอื่นทั้ง 3 ฉาก อันตราย 0 / 1 / 2 และเป้าหมาย 3 แบบ อย่างละทาง (สลับลำดับแบบสุ่ม) */
-export function rollRoutes(current: ThemeId, rng: Rng): RouteOption[] {
+/**
+ * เส้นทาง 3 ทาง: ฉากอื่นทั้ง 3 ฉาก อันตราย 0 / 1 / 2 เป้าหมาย 3 แบบ และบอสปิดด่าน 3 ตัว อย่างละทาง (สลับลำดับแบบสุ่ม)
+ * stage = ด่านที่กำลังจะเข้า (เริ่มจาก 0), allTraits = ทุกเส้นทางบอสมีคุณสมบัติพิเศษ (ระดับสูง)
+ */
+export function rollRoutes(current: ThemeId, rng: Rng, stage: number, allTraits: boolean): RouteOption[] {
+  const pool = STAGE_BOSSES[stage];
+  const bosses = pool ? shuffle([...pool], rng) : [];
   const themes = THEME_IDS.filter((id) => id !== current);
   const dangers = shuffle<0 | 1 | 2>([0, 1, 2], rng);
   const goals = shuffle<GoalId>(['seal', 'escort', 'hunt'], rng);
   const twists = Object.values(TWISTS);
   return themes.map((theme, i) => {
     const d = dangers[i];
-    return { theme, twist: pick(twists.filter((t) => t.danger === d), rng).id, goal: goals[i], reward: pick(BY_DANGER[d], rng) };
+    return { theme, twist: pick(twists.filter((t) => t.danger === d), rng).id, goal: goals[i], reward: pick(BY_DANGER[d], rng), boss: bosses[i], trait: d > 0 || allTraits ? pick(TRAIT_IDS, rng) : undefined };
   });
 }

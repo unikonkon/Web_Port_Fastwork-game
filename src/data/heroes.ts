@@ -71,8 +71,8 @@ export const HEROES: HeroDef[] = [
     role: { th: 'จอมเวทพายุดาว', en: 'Starcaller' },
     passiveName: { th: 'ดาวพหุคูณ', en: 'Multicast' },
     passiveDesc: {
-      th: 'สกิลสายยิงทุกสกิลได้กระสุน +1 นัด แต่ HP สูงสุดลดลง 20%',
-      en: '+1 projectile on all projectile skills, but −20% max HP',
+      th: 'สกิลสายยิงทุกสกิลได้กระสุน +1 นัด แต่ HP สูงสุดลดลง 10%',
+      en: '+1 projectile on all projectile skills, but −10% max HP',
     },
     playstyle: {
       th: 'สายยิงระยะไกล กระสุนเยอะที่สุดแต่เลือดน้อย ต้องเดินรักษาระยะ เหมาะกับการเก็บสกิลสายยิง',
@@ -80,7 +80,7 @@ export const HEROES: HeroDef[] = [
     },
     color: 0x8a3fb0,
     accent: 0xe0a8ff,
-    stats: { maxHp: 80, projectiles: 1 },
+    stats: { maxHp: 90, projectiles: 1 },
     startSkill: 'arcane_bolt',
     passive: 'multishot',
     unlockTier: 0,

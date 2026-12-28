@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
-import { AFFIXES, type Affix, type EnemyDef } from '../data/enemies';
+import { AFFIXES, type Affix, type BossTrait, type EnemyDef } from '../data/enemies';
 
 let nextId = 1;
 
@@ -54,6 +54,13 @@ export class Enemy {
   /** บอส: เฟสปัจจุบัน และลำดับท่าถัดไป */
   phaseIdx = 0;
   atkIdx = 0;
+  /** บอส: ด่านกั้นระหว่างเฟสที่กำลังร่าย และเวลาที่เหลือ */
+  gate: '' | 'ward' | 'adds' = '';
+  gateT = 0;
+  /** พุ่งชนต่อเนื่องอีกกี่ครั้ง */
+  combo = 0;
+  trait: BossTrait | null = null;
+  traitT = 0;
   // ── ทำงานเป็นทีม / คุณสมบัติอีลิตชุดใหม่
   /** ได้บัฟจากมือกลองศึก (วินาทีที่เหลือ) */
   buffT = 0;
@@ -70,7 +77,7 @@ export class Enemy {
   // ── ศัตรูประจำฉาก (systems/ThemeAI.ts)
   /** หายจากสนามชั่วคราว (มุดดิน / นอนรอลุก): เวลาที่เหลือ — ไม่โดนตี ไม่ขยับ ไม่ทำดาเมจ */
   hideT = 0;
-  hideMode: 'burrow' | 'down' = 'down';
+  hideMode: 'burrow' | 'down' | 'rise' | 'blink' | 'dig' = 'down';
   /** ลุกขึ้นมาแล้วครั้งหนึ่ง (ตัวปรับ "ศพไม่ยอมตาย") */
   risen = false;
   /** ของในฉากที่กำลังมุ่งไป (หลุมศพ / ถัง) และตำแหน่งของมัน */
@@ -119,7 +126,10 @@ export class Enemy {
     this.reactAt = this.dotAcc = 0;
     this.state = this.stateT = this.dirX = this.dirY = 0;
     this.aiT = def.shot ? def.shot.every * (0.4 + Math.random() * 0.6) : def.summon ? def.summon.every * 0.6 : 0.5 + Math.random();
-    this.phaseIdx = this.atkIdx = 0;
+    this.phaseIdx = this.atkIdx = this.gateT = this.combo = 0;
+    this.gate = '';
+    this.trait = null;
+    this.traitT = 3;
     this.life = -1;
     this.buffT = this.vuln = this.vulnT = 0;
     this.wardMax = this.wardHp = affix === 'warded' ? hp * 0.35 : 0;

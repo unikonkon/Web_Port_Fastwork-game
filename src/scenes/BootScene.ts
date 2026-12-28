@@ -252,6 +252,15 @@ export class BootScene extends Phaser.Scene {
       g.fillStyle(0xbbbbbb).fillCircle(6, 9, 5).fillCircle(12, 6, 6).fillCircle(18, 9, 5);
     });
 
+    // ── ไข่ของราชินีแมงมุม
+    gfx('en_egg', 32, 36, (g) => {
+      this.shadow(g, 16, 33, 24);
+      g.fillStyle(0x3f2631).fillEllipse(16, 18, 28, 34);
+      g.fillStyle(0xc0cbdc).fillEllipse(16, 18, 22, 28);
+      g.fillStyle(0xffffff).fillRect(10, 8, 4, 6);
+      g.fillStyle(0x9b4ca3).fillRect(12, 18, 4, 4).fillRect(18, 14, 4, 4).fillRect(18, 24, 4, 4);
+    });
+
     // ── เกวียนศพ (เป้าหมายด่าน: คุ้มกัน)
     gfx('cart', 48, 36, (g) => {
       this.shadow(g, 24, 33, 42);

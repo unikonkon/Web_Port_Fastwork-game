@@ -1,3 +1,4 @@
+import { armorCut } from '../config';
 import type { L, Stats } from '../core/types';
 import type { SkillStats } from '../data/skills';
 import { t } from '../i18n';
@@ -97,7 +98,7 @@ export function formatStats(s: Stats): string[] {
   return [
     `${L('maxHp')} ${Math.round(s.maxHp)}`,
     `${L('regen')} ${+s.regen.toFixed(1)}`,
-    `${L('armor')} ${s.armor}`,
+    `${L('armor')} ${s.armor}${s.armor > 0 ? ` (${t('armorCut', { n: Math.round(armorCut(s.armor) * 100) })})` : ''}`,
     `${L('speed')} ${pct(s.speed)}`,
     `${L('physDmg')} ${pct(s.physDmg)}`,
     `${L('magicDmg')} ${pct(s.magicDmg)}`,

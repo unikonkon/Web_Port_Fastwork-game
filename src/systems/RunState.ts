@@ -64,6 +64,8 @@ export interface WorldMods {
 
 /** โบนัสดาเมจจากการ์ด "พรแห่งความมืด" */
 const MIGHT_STEP = 0.04;
+/** ฟื้น HP จากการกำจัด: สัดส่วนของ HP สูงสุดต่อวินาที และที่สะสมไว้ได้ */
+const DRAIN = { rate: 0.008, bank: 0.03 };
 const SHOP_BASE: Record<ShopKind, number> = { item: 55, heal: 30, reroll: 25, banish: 25, core: 140 };
 
 /**
@@ -86,6 +88,7 @@ export class RunState {
   /** ธาตุที่สั่นพ้องอยู่ (มีแหล่งธาตุเดียวกัน 2 อย่างขึ้นไป) */
   reso: Record<Element, boolean> = { fire: false, frost: false, shock: false, poison: false };
   hp = 0;
+  private drain = 0;
   level = 1;
   xp = 0;
   xpNext = RunState.xpFor(1);
@@ -185,6 +188,18 @@ export class RunState {
     const before = this.hp;
     this.hp = Math.min(this.stats.maxHp, this.hp + amount);
     return this.hp - before;
+  }
+
+  /** ฟื้น HP จากการกำจัดศัตรู: มีเพดานต่อวินาที (ฝูงใหญ่ไม่ทำให้เป็นอมตะ) */
+  healOnKill(amount: number): void {
+    const a = Math.min(amount, this.drain);
+    if (a > 0) this.drain -= this.heal(a);
+  }
+
+  /** เติมโควตาการฟื้นจากการกำจัด (เรียกทุกเฟรม) */
+  refillDrain(dt: number): void {
+    const { maxHp } = this.stats;
+    this.drain = Math.min(maxHp * DRAIN.bank, this.drain + maxHp * DRAIN.rate * dt);
   }
 
   recompute(): void {

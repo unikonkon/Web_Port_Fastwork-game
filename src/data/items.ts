@@ -70,7 +70,7 @@ export const BASE_ITEMS: ItemDef[] = [
   },
   {
     id: 'blood_vial', name: { th: 'ขวดโลหิต', en: 'Blood Vial' }, tier: 1, mods: {}, fx: { siphon: 0.4 },
-    desc: { th: 'ฟื้น HP 0.4 ทุกครั้งที่กำจัดศัตรู', en: 'Restore 0.4 HP per kill' },
+    desc: { th: 'ฟื้น HP 0.4 ทุกครั้งที่กำจัดศัตรู (ไม่เกิน 0.8% ของ HP ต่อวิ)', en: 'Restore 0.4 HP per kill (up to 0.8% of max HP a second)' },
   },
   {
     id: 'bone_ward', name: { th: 'โล่กระดูก', en: 'Bone Ward' }, tier: 1, mods: {}, fx: { ward: 14 },
@@ -112,7 +112,7 @@ export const BASE_ITEMS: ItemDef[] = [
 export const COMBINED_ITEMS: ItemDef[] = [
   { id: 'reapers_edge', name: { th: 'คมเคียวมรณะ', en: 'Reaper’s Edge' }, tier: 2, mods: { physDmg: 0.3, critChance: 0.15, critMult: 0.5 } },
   { id: 'astral_prism', name: { th: 'ปริซึมดวงดาว', en: 'Astral Prism' }, tier: 2, mods: { magicDmg: 0.3, cooldown: -0.15 } },
-  { id: 'barrow_heart', name: { th: 'หัวใจเนินศพ', en: 'Barrow Heart' }, tier: 2, mods: { maxHp: 80, regen: 2 } },
+  { id: 'barrow_heart', name: { th: 'หัวใจเนินศพ', en: 'Barrow Heart' }, tier: 2, mods: { maxHp: 60, regen: 1.3 } },
   { id: 'wanderer_cloak', name: { th: 'ผ้าคลุมผู้พเนจร', en: 'Wanderer’s Cloak' }, tier: 2, mods: { speed: 0.22, pickup: 0.9, xpGain: 0.1 } },
   { id: 'bulwark_sigil', name: { th: 'ตราปราการ', en: 'Bulwark Sigil' }, tier: 2, mods: { armor: 5, area: 0.25 } },
   {
@@ -121,7 +121,7 @@ export const COMBINED_ITEMS: ItemDef[] = [
   },
   {
     id: 'ghoul_mantle', name: { th: 'ผ้าคลุมผีดิบ', en: 'Ghoul Mantle' }, tier: 2, mods: { maxHp: 30 }, fx: { siphon: 0.8, ward: 9 },
-    desc: { th: 'ฟื้น HP 0.8 ต่อการกำจัด และโล่กันดาเมจชาร์จทุก 9 วิ', en: 'Restore 0.8 HP per kill; ward recharges every 9s' },
+    desc: { th: 'ฟื้น HP 0.8 ต่อการกำจัด (ไม่เกิน 0.8%/วิ) และโล่กันดาเมจชาร์จทุก 9 วิ', en: 'Restore 0.8 HP per kill (max 0.8%/s); ward recharges every 9s' },
   },
   {
     id: 'phantom_chime', name: { th: 'กระดิ่งมายา', en: 'Phantom Chime' }, tier: 2, mods: {}, fx: { dashCd: -0.45, dashDmg: 70, ultCd: -0.4 },
@@ -141,10 +141,10 @@ export const COMBINED_ITEMS: ItemDef[] = [
 export const RELIC_ITEMS: ItemDef[] = [
   {
     id: 'nightreaver', name: { th: 'ดาบราตรีกาล', en: 'Nightreaver' }, tier: 3, mods: { physDmg: 0.5, critChance: 0.22, critMult: 0.8, maxHp: 40 }, fx: { siphon: 1.2, ward: 7 },
-    desc: { th: 'ฟื้น HP 1.2 ต่อการกำจัด และโล่กันดาเมจชาร์จทุก 7 วิ', en: 'Restore 1.2 HP per kill; ward recharges every 7s' },
+    desc: { th: 'ฟื้น HP 1.2 ต่อการกำจัด (ไม่เกิน 0.8%/วิ) และโล่กันดาเมจชาร์จทุก 7 วิ', en: 'Restore 1.2 HP per kill (max 0.8%/s); ward recharges every 7s' },
   },
   { id: 'starforged_aegis', name: { th: 'โล่หลอมดาว', en: 'Starforged Aegis' }, tier: 3, mods: { magicDmg: 0.5, cooldown: -0.22, armor: 7, area: 0.4 } },
-  { id: 'pilgrim_soul', name: { th: 'วิญญาณผู้จาริก', en: 'Pilgrim Soul' }, tier: 3, mods: { maxHp: 130, regen: 3.2, speed: 0.28, pickup: 1.2, xpGain: 0.2 } },
+  { id: 'pilgrim_soul', name: { th: 'วิญญาณผู้จาริก', en: 'Pilgrim Soul' }, tier: 3, mods: { maxHp: 90, regen: 1.9, speed: 0.28, pickup: 1.2, xpGain: 0.2 } },
   {
     id: 'pestilent_throne', name: { th: 'บัลลังก์โรคร้าย', en: 'Pestilent Throne' }, tier: 3, mods: {}, fx: { venom: 1, corpseBlast: 0.35, plague: 1, minions: 3, minionDmg: 0.9 },
     desc: { th: 'กายภาพติดพิษ ศัตรูระเบิด 35% พิษแพร่ต่อ ลูกสมุน +3 และแรงขึ้น 90%', en: 'Physical hits poison, 35% corpse blast, contagion, +3 minions dealing +90%' },

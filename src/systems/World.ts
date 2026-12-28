@@ -1,3 +1,4 @@
+import type { BossFight } from './BossFight';
 import type { DamageType, Element } from '../core/types';
 import type { EnemyDef } from '../data/enemies';
 import type { ThemeDef } from '../data/themes';
@@ -36,6 +37,16 @@ export interface World {
   readonly stageTime: number;
   /** บอสของด่านนี้ออกมาแล้ว */
   readonly bossUp: boolean;
+  /** ลานสู้บอส และพื้นที่อันตรายจากท่าของบอส */
+  readonly fight: BossFight;
+  /** ผู้คุมวิญญาณอยู่ในสนาม */
+  readonly warden: boolean;
+  /** ผู้เล่นอมตะชั่วขณะ (พุ่งหลบ / ร่างเงา / เพิ่งโดนตี) */
+  readonly untouchable: boolean;
+  /** ตัวคูณดาเมจของสนามและศัตรู ณ ด่านนี้ (ระดับ × ด่าน) */
+  readonly dmgScale: number;
+  /** จุดที่ผู้เล่นจะอยู่ในอีก sec วินาที ถ้าเดินทางเดิมต่อ */
+  lead(sec: number): { x: number; y: number };
   /** มีบอสหรือผู้คุมวิญญาณอยู่ในสนาม */
   readonly threat: boolean;
   /** กำลังดวลเดี่ยว (ผู้เล่นออกจากวงไม่ได้) */

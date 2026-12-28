@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_H, GAME_W, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, STAGES } from '../config';
 import { iconKey } from '../core/icons';
 import { ELEMENTS } from '../data/elements';
+import { BOSS_TRAITS } from '../data/enemies';
 import { ITEM_MAP } from '../data/items';
 import { fmtTime } from '../ui/format';
 import { t } from '../i18n';
@@ -238,7 +239,8 @@ export class HudScene extends Phaser.Scene {
       const big = boss.def.kind === 'boss';
       const y = this.bossText.y + r(30);
       this.bar(GAME_W / 2 - m.bossW / 2, y, m.bossW, r(10), boss.hp / boss.maxHp, big ? C.purple : C.red, big ? C.purpleHi : C.redHi, r(26));
-      this.bossText.setText(t(boss.def.name));
+      const gate = g.fight?.label;
+      this.bossText.setText([t(boss.def.name), boss.trait ? t(BOSS_TRAITS[boss.trait].name) : '', gate].filter(Boolean).join(' · ')).setColor(gate ? '#fee761' : '#ff706d');
       // จุดอ่อน/ต้านทานธาตุของบอส ใต้แถบ HP
       const { weak, resist } = boss.def;
       const info = [weak ? `${t('weakTo')} ${t(ELEMENTS[weak].name)}` : '', resist ? `${t('resists')} ${t(ELEMENTS[resist].name)}` : ''].filter(Boolean).join(' · ');

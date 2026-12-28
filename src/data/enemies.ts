@@ -5,11 +5,18 @@ import type { ThemeId } from './themes';
 export type EnemyKind = 'normal' | 'miniboss' | 'boss' | 'warden' | 'prop';
 export type EnemyMove = 'chase' | 'zigzag' | 'wobble';
 /** พฤติกรรมพิเศษ (ไม่ระบุ = เดินเข้าหาผู้เล่น) */
-export type EnemyAi = 'shooter' | 'charger' | 'summoner' | 'flee' | 'healer' | 'buffer' | ThemeAiKind;
+export type EnemyAi = 'shooter' | 'charger' | 'summoner' | 'flee' | 'healer' | 'buffer' | 'stalker' | 'egg' | ThemeAiKind;
 /** พฤติกรรมของศัตรูประจำฉาก (systems/ThemeAI.ts) */
 export type ThemeAiKind = 'burrow' | 'lantern' | 'leech' | 'burner';
 /** ท่าโจมตีของบอส — ทุกท่ามีสัญญาณเตือนก่อนโดน ยกเว้นกระสุนที่มองเห็นและหลบได้ */
-export type BossAttack = 'ring' | 'fan' | 'spiral' | 'slam' | 'multislam' | 'charge' | 'summon';
+export type BossAttack =
+  | 'ring' | 'fan' | 'spiral' | 'slam' | 'multislam' | 'charge' | 'summon'
+  // ท่าประจำตัว (systems/BossAI.ts)
+  | 'lunge' | 'toll' | 'firelines' | 'toxin' | 'graves' | 'dig' | 'dusk' | 'web' | 'eggs' | 'shades';
+/** ด่านกั้นตอนเข้าเฟส: ward = ม่านที่ต้องตีให้แตก, adds = ไม่รับดาเมจจนกว่าผู้คุ้มกันจะหมด */
+export type BossGate = 'ward' | 'adds';
+/** คุณสมบัติสุ่มของบอส */
+export type BossTrait = 'frenzied' | 'embers' | 'echo' | 'veiled';
 /** คุณสมบัติสุ่มของอีลิต */
 export type Affix = 'swift' | 'armored' | 'volatile' | 'regen' | 'splitting' | 'frostbound' | 'warded' | 'caller';
 
@@ -22,6 +29,8 @@ export interface BossPhase {
   attacks: BossAttack[];
   /** ตัวคูณความเร็วเดินในเฟสนี้ */
   speed?: number;
+  /** ต้องผ่านด่านกั้นก่อนเฟสนี้จะเริ่ม */
+  gate?: BossGate;
 }
 
 export interface ChargeDef {
@@ -47,6 +56,8 @@ export interface EnemyDef {
   /** ระยะที่ตัวยิงไกล/ตัวเรียกพวกพยายามรักษาไว้ */
   range?: number;
   shot?: { every: number; speed: number };
+  /** ขว้างข้ามฝูง: วงเตือนตรงจุดที่ผู้เล่นกำลังจะไป */
+  lob?: { every: number; r: number; delay: number };
   charge?: ChargeDef;
   summon?: { id: string; count: number; every: number };
   death?: { explode?: { radius: number; delay: number }; split?: { id: string; count: number } };
@@ -54,6 +65,8 @@ export interface EnemyDef {
   phases?: BossPhase[];
   /** บอส: ลูกน้องที่เรียกด้วยท่า summon */
   minion?: string;
+  /** บอส: ผู้คุ้มกันของด่านกั้นแบบ adds */
+  guardian?: string;
   /** ย้อมสีเฉพาะตัว (แทนสีของธีม) */
   tint?: number;
   /** ธาตุที่แพ้ (รับดาเมจ ×1.5) / ธาตุที่ต้าน (รับดาเมจ ×0.5) — ดาเมจกายภาพไม่มีธาตุจึงเท่าเดิมเสมอ */
@@ -141,6 +154,31 @@ export const ENEMIES: Record<string, EnemyDef> = {
     weak: 'fire', resist: 'shock',
     tip: { th: 'ยืนห่างและปลุกผีดิบขึ้นมาเรื่อย ๆ จนกว่าจะถูกกำจัด', en: 'Hangs back and keeps raising ghouls until slain' },
   },
+  // ── ตัวที่เข้าถึงผู้เล่นได้ (ด่าน 2–3): ฝูงที่เดินช้าตายก่อนถึงตัว ตัวเหล่านี้บังคับให้ต้องขยับ
+  hound: {
+    id: 'hound', name: { th: 'หนูล่าเนื้อ', en: 'Dire Rat' }, texture: 'en_hound', kind: 'normal', hp: 34, speed: 128, damage: 11, xp: 3, radius: 12, move: 'zigzag',
+    ai: 'charger', charge: { range: 260, windup: 0.5, speed: 480, time: 0.55, rest: 0.9 }, tint: 0xff9a8a,
+    weak: 'frost',
+    tip: { th: 'วิ่งเร็วแล้วกระโจนดักทางที่คุณกำลังเดินไป เห็นเส้นแดงให้เปลี่ยนทิศ', en: 'Runs you down and pounces where you are heading — change direction when the red line shows' },
+  },
+  lobber: {
+    id: 'lobber', name: { th: 'ยักษ์ขว้างกระดูก', en: 'Bone Lobber' }, texture: 'en_lobber', kind: 'normal', hp: 80, speed: 44, damage: 14, xp: 6, radius: 12, move: 'chase',
+    ai: 'shooter', range: 400, lob: { every: 3.6, r: 66, delay: 1.05 }, tint: 0xc0cbdc,
+    weak: 'poison', resist: 'shock',
+    tip: { th: 'ขว้างข้ามฝูงไปดักหน้าคุณ อย่าเดินทางเดิมเมื่อเห็นวงแดง', en: 'Throws over the horde to where you are going — do not keep walking into the red ring' },
+  },
+  stalker: {
+    id: 'stalker', name: { th: 'เงาตามล่า', en: 'Shade Stalker' }, texture: 'en_stalker', kind: 'normal', hp: 55, speed: 62, damage: 14, xp: 6, radius: 12, move: 'chase',
+    ai: 'stalker', tint: 0xa58bff,
+    weak: 'fire', resist: 'poison',
+    tip: { th: 'หายตัวแล้วโผล่ใกล้คุณตรงวงสีม่วง ออกจากวงแล้วสวนกลับตอนมันเพิ่งโผล่', en: 'Vanishes and strikes from the violet ring beside you — step out, then hit it as it appears' },
+  },
+  egg: {
+    id: 'egg', name: { th: 'ไข่แมงมุม', en: 'Brood Egg' }, texture: 'en_egg', kind: 'normal', hp: 60, speed: 0, damage: 0, xp: 2, radius: 14, move: 'chase',
+    ai: 'egg', summon: { id: 'skeleton', count: 4, every: 5 }, tint: 0xffffff,
+    weak: 'fire', resist: 'poison',
+    tip: { th: 'ฟักเป็นแมงมุม 4 ตัวใน 5 วิ ทุบก่อนฟัก', en: 'Hatches four spiders after 5s — crush it first' },
+  },
   // ── ศัตรูที่ทำงานเป็นทีม
   bulwark: {
     id: 'bulwark', name: { th: 'ทหารโล่สุสาน', en: 'Crypt Bulwark' }, texture: 'en_bulwark', kind: 'normal', hp: 85, speed: 40, damage: 14, xp: 6, radius: 13, move: 'chase',
@@ -168,67 +206,109 @@ export const ENEMIES: Record<string, EnemyDef> = {
     id: 'grave_golem', name: { th: 'ปีศาจก้ามแดง', en: 'Crimson Fiend' }, texture: 'en_golem', kind: 'miniboss',
     hp: 2600, speed: 48, damage: 25, xp: 60, radius: 30, move: 'chase', charge: BOSS_CHARGE,
     phases: [
-      { below: 1, every: 3.0, attacks: ['ring', 'slam'] },
-      { below: 0.5, every: 2.3, attacks: ['ring', 'charge', 'slam'], speed: 1.15 },
+      { below: 1, every: 2.9, attacks: ['ring', 'slam', 'charge'] },
+      { below: 0.5, every: 2.2, attacks: ['ring', 'charge', 'slam'], speed: 1.15, gate: 'ward' },
     ],
     weak: 'frost', resist: 'fire',
-    tip: { th: 'ทุบพื้นตรงจุดที่คุณยืน และพุ่งชนเมื่อเลือดต่ำกว่าครึ่ง', en: 'Slams where you stand; starts charging below half health' },
+    tip: { th: 'ทุบพื้นดักทางที่คุณเดินไป ล่อให้พุ่งชนขอบลานแล้วมันจะมึน', en: 'Slams where you are heading. Bait its charge into the arena wall to stun it' },
   },
   banshee: {
     id: 'banshee', name: { th: 'แม่นางโหยหวน', en: 'Wailing Matron' }, texture: 'en_banshee', kind: 'miniboss',
     hp: 9000, speed: 66, damage: 30, xp: 120, radius: 28, move: 'wobble', minion: 'ghost',
     phases: [
       { below: 1, every: 2.6, attacks: ['fan', 'ring', 'summon'] },
-      { below: 0.5, every: 2.0, attacks: ['spiral', 'fan', 'summon'], speed: 1.1 },
+      { below: 0.5, every: 2.0, attacks: ['spiral', 'fan', 'summon'], speed: 1.1, gate: 'ward' },
     ],
     weak: 'shock', resist: 'frost', fly: true,
     tip: { th: 'ยิงกระสุนเป็นพัดและเกลียว พร้อมเรียกวิญญาณมาช่วย', en: 'Fires fans and spirals of shots and calls wraiths' },
   },
 
+  toller: {
+    id: 'toller', name: { th: 'คนตีระฆังศพ', en: 'The Toller' }, texture: 'en_toller', kind: 'miniboss',
+    hp: 2500, speed: 40, damage: 24, xp: 60, radius: 30, move: 'chase', tint: 0xfee761,
+    phases: [
+      { below: 1, every: 3.0, attacks: ['toll', 'slam', 'ring'] },
+      { below: 0.5, every: 2.5, attacks: ['toll', 'multislam', 'toll', 'ring'], speed: 1.1, gate: 'ward' },
+    ],
+    weak: 'shock', resist: 'poison',
+    tip: { th: 'คลื่นระฆังแผ่ออกเป็นวง วิ่งไปที่ช่องว่างหรือพุ่งหลบผ่าน', en: 'Its toll spreads in a ring — reach the gap or dash through' },
+  },
+  baron: {
+    id: 'baron', name: { th: 'พญาหนูสุสาน', en: 'The Rat Baron' }, texture: 'en_baron', kind: 'miniboss',
+    hp: 2300, speed: 62, damage: 22, xp: 60, radius: 28, move: 'chase', minion: 'mite', tint: 0xffb0a0,
+    charge: { range: 9999, windup: 0.6, speed: 560, time: 0.5, rest: 0.45 },
+    phases: [
+      { below: 1, every: 3.2, attacks: ['lunge', 'summon'] },
+      { below: 0.5, every: 2.5, attacks: ['lunge', 'fan', 'lunge', 'summon'], speed: 1.15, gate: 'ward' },
+    ],
+    weak: 'fire', resist: 'shock',
+    tip: { th: 'กระโจนติดกันสามครั้ง ดักทางทุกครั้ง ต้องเปลี่ยนทิศทุกเส้น', en: 'Pounces three times in a row, leading you each time — turn on every line' },
+  },
+  templar: {
+    id: 'templar', name: { th: 'อัศวินเตาเผา', en: 'The Furnace Templar' }, texture: 'en_templar', kind: 'miniboss',
+    hp: 9500, speed: 50, damage: 30, xp: 120, radius: 30, move: 'chase', charge: BOSS_CHARGE, minion: 'firebrand', tint: 0xff9a5a,
+    phases: [
+      { below: 1, every: 2.7, attacks: ['firelines', 'charge', 'fan'] },
+      { below: 0.5, every: 2.1, attacks: ['firelines', 'charge', 'slam', 'summon'], speed: 1.1, gate: 'ward' },
+    ],
+    weak: 'frost', resist: 'fire',
+    tip: { th: 'ไฟปะทุเป็นแนวตัดหน้าคุณ ยืนในช่องระหว่างแนว', en: 'Lines of fire cut across your path — stand between them' },
+  },
+  plaguedoc: {
+    id: 'plaguedoc', name: { th: 'หมอโรคห่า', en: 'The Plague Doctor' }, texture: 'en_plaguedoc', kind: 'miniboss',
+    hp: 11000, speed: 52, damage: 28, xp: 120, radius: 28, move: 'wobble', minion: 'bloater', tint: 0x9be36b,
+    phases: [
+      { below: 1, every: 2.6, attacks: ['toxin', 'fan', 'summon'] },
+      { below: 0.5, every: 2.1, attacks: ['toxin', 'spiral', 'toxin', 'summon'], speed: 1.1, gate: 'ward' },
+    ],
+    weak: 'fire', resist: 'poison',
+    tip: { th: 'ขว้างแอ่งพิษให้พื้นที่ยืนเหลือน้อยลงเรื่อย ๆ อย่าใช้พื้นที่เปลือง', en: 'Its toxin pools eat up the arena — do not waste the ground you have' },
+  },
+
   // ── บอสใหญ่ (ตัวละฉาก)
   sexton: {
     id: 'sexton', name: { th: 'สัปเหร่อคลั่ง', en: 'The Mad Sexton' }, texture: 'en_sexton', kind: 'boss',
-    hp: 30000, speed: 50, damage: 38, xp: 0, radius: 38, move: 'chase', charge: BOSS_CHARGE, minion: 'zombie',
+    hp: 30000, speed: 50, damage: 38, xp: 0, radius: 38, move: 'chase', charge: BOSS_CHARGE, minion: 'zombie', guardian: 'brute',
     phases: [
-      { below: 1, every: 2.8, attacks: ['slam', 'ring', 'summon'] },
-      { below: 0.6, every: 2.3, attacks: ['charge', 'slam', 'ring', 'summon'], speed: 1.1 },
-      { below: 0.3, every: 1.9, attacks: ['multislam', 'charge', 'ring'], speed: 1.2 },
+      { below: 1, every: 2.7, attacks: ['graves', 'slam', 'ring'] },
+      { below: 0.66, every: 2.3, attacks: ['dig', 'graves', 'slam', 'ring'], speed: 1.1, gate: 'adds' },
+      { below: 0.33, every: 1.9, attacks: ['dig', 'multislam', 'graves', 'charge', 'ring'], speed: 1.2, gate: 'ward' },
     ],
     weak: 'fire', resist: 'poison',
-    tip: { th: 'ทุบพื้น เรียกผีดิบ และพุ่งชน ยิ่งเลือดน้อยยิ่งถี่', en: 'Slams, raises ghouls and charges — faster as it weakens' },
+    tip: { th: 'เปิดหลุมศพล้อมคุณโดยเว้นช่องไว้หนึ่งช่อง และมุดดินไปโผล่ใต้เท้า', en: 'Opens graves around you with a single gap, and digs up beneath your feet' },
   },
   knight: {
     id: 'knight', name: { th: 'อัศวินสิ้นนาม', en: 'The Nameless Knight' }, texture: 'en_knight', kind: 'boss',
-    hp: 32500, speed: 54, damage: 40, xp: 0, radius: 38, move: 'chase', charge: BOSS_CHARGE, minion: 'charger',
+    hp: 32500, speed: 54, damage: 40, xp: 0, radius: 38, move: 'chase', charge: BOSS_CHARGE, minion: 'charger', guardian: 'bulwark',
     phases: [
-      { below: 1, every: 2.6, attacks: ['charge', 'fan'] },
-      { below: 0.6, every: 2.2, attacks: ['charge', 'fan', 'slam'], speed: 1.1 },
-      { below: 0.3, every: 1.7, attacks: ['charge', 'charge', 'spiral', 'summon'], speed: 1.2 },
+      { below: 1, every: 2.5, attacks: ['charge', 'fan', 'slam'] },
+      { below: 0.66, every: 2.2, attacks: ['dusk', 'fan', 'charge', 'slam'], speed: 1.1, gate: 'adds' },
+      { below: 0.33, every: 1.8, attacks: ['dusk', 'spiral', 'charge', 'summon'], speed: 1.2, gate: 'ward' },
     ],
     weak: 'shock', resist: 'frost',
-    tip: { th: 'พุ่งชนถี่มาก อ่านเส้นแดงแล้วพุ่งหลบออกข้าง', en: 'Charges relentlessly — read the red line and dash aside' },
+    tip: { th: 'ดับไฟแล้วพุ่งจากความมืดสามครั้งติดกัน อ่านเส้นแดง ล่อให้ชนขอบลานแล้วมันจะมึน', en: 'Snuffs the light and charges three times from the dark — read the lines, and bait it into the wall' },
   },
   queen: {
     id: 'queen', name: { th: 'ราชินีแมงมุม', en: 'The Brood Queen' }, texture: 'en_queen', kind: 'boss',
-    hp: 35000, speed: 50, damage: 40, xp: 0, radius: 40, move: 'chase', minion: 'skeleton',
+    hp: 35000, speed: 50, damage: 40, xp: 0, radius: 40, move: 'chase', minion: 'skeleton', guardian: 'splitter',
     phases: [
-      { below: 1, every: 2.8, attacks: ['summon', 'ring', 'slam'] },
-      { below: 0.6, every: 2.3, attacks: ['summon', 'spiral', 'multislam'], speed: 1.1 },
-      { below: 0.3, every: 1.9, attacks: ['summon', 'spiral', 'multislam', 'fan'], speed: 1.2 },
+      { below: 1, every: 2.7, attacks: ['web', 'slam', 'ring', 'summon'] },
+      { below: 0.66, every: 2.3, attacks: ['eggs', 'web', 'spiral', 'multislam'], speed: 1.1, gate: 'adds' },
+      { below: 0.33, every: 1.9, attacks: ['eggs', 'web', 'multislam', 'fan', 'spiral'], speed: 1.2, gate: 'ward' },
     ],
     weak: 'frost', resist: 'poison',
-    tip: { th: 'ฟักลูกแมงมุมไม่หยุด ต้องมีสกิลกวาดฝูง', en: 'Hatches spiders nonstop — bring area damage' },
+    tip: { th: 'พ่นใยให้คุณช้าลง และวางไข่ที่ต้องทุบก่อนฟักใน 5 วิ', en: 'Slows you with webs and lays eggs you must crush within 5s' },
   },
   sovereign: {
     id: 'sovereign', name: { th: 'ราชันย์กลวง', en: 'The Hollow Sovereign' }, texture: 'en_sovereign', kind: 'boss',
-    hp: 37500, speed: 52, damage: 40, xp: 0, radius: 40, move: 'chase', charge: BOSS_CHARGE, minion: 'ghost',
+    hp: 37500, speed: 52, damage: 40, xp: 0, radius: 40, move: 'chase', charge: BOSS_CHARGE, minion: 'ghost', guardian: 'stalker',
     phases: [
-      { below: 1, every: 2.4, attacks: ['ring', 'slam', 'fan'] },
-      { below: 0.66, every: 2.0, attacks: ['spiral', 'charge', 'summon', 'multislam'], speed: 1.1 },
-      { below: 0.33, every: 1.6, attacks: ['spiral', 'multislam', 'charge', 'ring', 'summon'], speed: 1.25 },
+      { below: 1, every: 2.4, attacks: ['shades', 'slam', 'ring', 'fan'] },
+      { below: 0.66, every: 2.1, attacks: ['shades', 'charge', 'toll', 'multislam'], speed: 1.1, gate: 'adds' },
+      { below: 0.33, every: 1.7, attacks: ['shades', 'toll', 'charge', 'multislam', 'spiral'], speed: 1.25, gate: 'ward' },
     ],
     weak: 'poison', resist: 'shock',
-    tip: { th: 'ใช้ทุกท่า มี 3 เฟส เฟสสุดท้ายถี่และเร็วที่สุด', en: 'Uses every attack across three phases; the last is relentless' },
+    tip: { th: 'แยกร่างเงามาล้อมยิงพร้อมกันจากสามทาง แล้วสลับที่กับเงา', en: 'Splits into shades that fire from three sides at once, then trades places with one' },
   },
   warden: {
     id: 'warden', name: { th: 'ผู้คุมวิญญาณ', en: 'The Pale Warden' }, texture: 'en_warden', kind: 'warden',
@@ -280,7 +360,21 @@ export const ENEMIES: Record<string, EnemyDef> = {
   },
 };
 
-export const MINIBOSS_ORDER = ['grave_golem', 'banshee'] as const;
+/** บอสปิดด่าน 1–2: สุ่มจากกลุ่มของด่าน (ด่าน 2 = เส้นทางละตัว บอกบนการ์ดเส้นทาง) */
+export const STAGE_BOSSES: readonly (readonly string[])[] = [
+  ['grave_golem', 'toller', 'baron'],
+  ['banshee', 'templar', 'plaguedoc'],
+];
+
+/** คุณสมบัติสุ่มของบอส: เส้นทางอันตราย 1 ขึ้นไป และทุกตัวตั้งแต่ระดับ TRAIT_ALWAYS */
+export const BOSS_TRAITS: Record<BossTrait, { name: L; desc: L }> = {
+  frenzied: { name: { th: 'เร่งร้อน', en: 'Frenzied' }, desc: { th: 'โจมตีถี่ขึ้น', en: 'attacks more often' } },
+  embers: { name: { th: 'รอยเพลิง', en: 'Smouldering' }, desc: { th: 'ทิ้งไฟไว้ตามทางเดิน', en: 'leaves fire in its wake' } },
+  echo: { name: { th: 'เสียงสะท้อน', en: 'Echoing' }, desc: { th: 'ทุกท่ามีวงทุบตามมา', en: 'a slam follows every attack' } },
+  veiled: { name: { th: 'ม่านวิญญาณ', en: 'Veiled' }, desc: { th: 'สร้างม่านใหม่ทุก 14 วิ', en: 'regrows a barrier every 14s' } },
+};
+export const TRAIT_IDS = Object.keys(BOSS_TRAITS) as BossTrait[];
+export const TRAIT_ALWAYS = 4;
 export const WARDEN_ID = 'warden';
 /** บอสใหญ่ของแต่ละฉาก */
 export const BOSS_BY_THEME: Record<ThemeId, string> = {
@@ -293,9 +387,9 @@ export const BOSS_IDS = Object.values(BOSS_BY_THEME);
 
 /** ลำดับในสมุดบันทึกศัตรู */
 export const BESTIARY_ORDER = [
-  'zombie', 'bat', 'skeleton', 'ghost', 'brute', 'spitter', 'charger', 'bloater', 'splitter', 'mite', 'witch', 'bulwark', 'mender', 'drummer', 'mimic',
+  'zombie', 'bat', 'skeleton', 'ghost', 'brute', 'spitter', 'charger', 'bloater', 'splitter', 'mite', 'witch', 'hound', 'lobber', 'stalker', 'bulwark', 'mender', 'drummer', 'egg', 'mimic',
   'burrower', 'lantern', 'leech', 'firebrand',
-  'grave_golem', 'banshee', 'sexton', 'knight', 'queen', 'sovereign', 'warden',
+  'grave_golem', 'toller', 'baron', 'banshee', 'templar', 'plaguedoc', 'sexton', 'knight', 'queen', 'sovereign', 'warden',
 ];
 
 export const AFFIXES: Record<Affix, { name: L; desc: L; tint: number }> = {
@@ -329,4 +423,5 @@ export const SQUADS: SquadDef[] = [
   { id: 'warband', front: ['skeleton', 5], back: ['charger', 2], core: 'drummer' },
   { id: 'coven', front: ['bulwark', 2], back: ['witch', 1], core: 'mender' },
   { id: 'rot', front: ['zombie', 6], back: ['bloater', 2], core: 'mender' },
+  { id: 'hunt', front: ['hound', 4], back: ['stalker', 1] },
 ];

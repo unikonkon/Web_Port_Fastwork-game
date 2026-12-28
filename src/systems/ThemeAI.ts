@@ -1,3 +1,4 @@
+import { ENEMIES } from '../data/enemies';
 import { UNDYING } from '../data/stages';
 import { t } from '../i18n';
 import type { Enemy } from '../entities/Enemy';
@@ -18,6 +19,13 @@ const SOAK_SIZE = 0.13;
 const SOAK_DMG = 0.15;
 const LURE_R = 210;
 const EARTH = 0xc89058;
+const VIOLET = 0xa58bff;
+/** เงาตามล่า: จังหวะหายตัว / เวลาที่หายไป / วงที่โผล่ */
+const BLINK = { every: 5, gone: 1.15, r: 62, min: 170, max: 620 };
+/** ผุดจากดินใกล้ผู้เล่น: เวลาเตือนก่อนโผล่ */
+const RISE_TIME = 1.15;
+/** สัปเหร่อมุดดิน: วงที่โผล่ และช่วงท้ายที่ล็อกจุดแล้ว */
+const DIG = { r: 125, lock: 0.75 };
 
 /**
  * พฤติกรรมของศัตรูประจำฉาก — แต่ละตัวใช้กลไกของฉากตัวเอง
@@ -44,6 +52,12 @@ export class ThemeAI {
         break;
       case 'burner':
         this.burner(e, dt, sp);
+        break;
+      case 'stalker':
+        if (sp > 0 && (e.aiT -= dt) <= 0) this.blink(e, d);
+        break;
+      case 'egg':
+        this.hatch(e, dt);
         break;
     }
   }
@@ -82,6 +96,39 @@ export class ThemeAI {
     fx.burst(e.x, e.y, EARTH, 10);
   }
 
+  // ── เงาตามล่า: หายตัวไปโผล่ดักหน้าผู้เล่น
+  private blink(e: Enemy, d: number): void {
+    e.aiT = 1;
+    if (d < BLINK.min || d > BLINK.max) return;
+    const to = this.w.lead(BLINK.gone * 0.8);
+    e.tx = to.x;
+    e.ty = to.y;
+    e.hideT = BLINK.gone;
+    e.hideMode = 'blink';
+    e.sprite.setVisible(false);
+    this.w.fx.burst(e.x, e.y, VIOLET, 10);
+  }
+
+  // ── ไข่ของราชินี: ครบเวลาแล้วฟัก
+  private hatch(e: Enemy, dt: number): void {
+    const s = e.def.summon!;
+    const w = this.w;
+    this.vx = this.vy = 0;
+    e.soakT += dt;
+    w.hazards.circle(e.x, e.y, 26, e.soakT / s.every, 0xd176d0);
+    if (e.soakT < s.every) return;
+    w.fx.burst(e.x, e.y, 0xc0cbdc, 12);
+    for (let i = 0; i < s.count; i++) w.spawnAt(ENEMIES[s.id], e.x + (Math.random() - 0.5) * 40, e.y + (Math.random() - 0.5) * 40, { quiet: true });
+    w.despawn(e);
+  }
+
+  /** ผุดจากดินตรงจุดที่ยืนอยู่ (เกิดใกล้ผู้เล่นแทนการเดินมาจากขอบจอ) */
+  rise(e: Enemy): void {
+    e.hideT = RISE_TIME;
+    e.hideMode = 'rise';
+    e.sprite.setVisible(false);
+  }
+
   /** ล้มลงครั้งแรก (ตัวปรับ "ศพไม่ยอมตาย"): นอนแล้วลุกขึ้นใหม่ */
   fall(e: Enemy): void {
     e.risen = true;
@@ -104,6 +151,41 @@ export class ThemeAI {
       w.fx.ring(e.x, e.y, 30, 0x8be36b, 0.25);
       return;
     }
+    const p = w.player;
+    if (e.hideMode === 'rise') {
+      w.hazards.circle(e.x, e.y, e.radius + 9, 1 - Math.max(0, e.hideT) / RISE_TIME, EARTH);
+      if (e.hideT > 0) return;
+      this.show(e);
+      w.fx.burst(e.x, e.y, EARTH, 5);
+      return;
+    }
+    if (e.hideMode === 'blink') {
+      w.hazards.circle(e.tx, e.ty, BLINK.r, 1 - Math.max(0, e.hideT) / BLINK.gone, VIOLET);
+      if (e.hideT > 0) return;
+      this.show(e);
+      e.x = e.tx;
+      e.y = e.ty;
+      e.aiT = BLINK.every;
+      e.stunT = 0.7; // เพิ่งโผล่: ช่วงให้สวนกลับ
+      w.hazards.add({ x: e.x, y: e.y, r: BLINK.r, delay: 0, dmg: e.damage * 1.2, color: VIOLET });
+      return;
+    }
+    if (e.hideMode === 'dig') {
+      if (e.hideT > DIG.lock) {
+        const to = w.lead(0.35);
+        w.fight.confine(to, e.radius);
+        e.tx += (to.x - e.tx) * Math.min(1, dt * 6);
+        e.ty += (to.y - e.ty) * Math.min(1, dt * 6);
+      }
+      w.hazards.circle(e.tx, e.ty, DIG.r, e.hideT > DIG.lock ? 0 : 1 - e.hideT / DIG.lock, EARTH);
+      if (e.hideT > 0) return;
+      this.show(e);
+      e.x = e.tx;
+      e.y = e.ty;
+      e.attackT = 1.4;
+      w.hazards.add({ x: e.x, y: e.y, r: DIG.r, delay: 0, dmg: e.damage * 1.3, color: EARTH });
+      return;
+    }
     // หลุมถูกทุบระหว่างมุด: โผล่มามึน รับดาเมจเพิ่ม
     const g = e.prey;
     if (!g || !g.alive || g.id !== e.preyId) {
@@ -120,7 +202,6 @@ export class ThemeAI {
     }
     if (e.hideT < BURROW_WARN) w.hazards.circle(g.x, g.y, BURST_R, 1 - e.hideT / BURROW_WARN, EARTH);
     if (e.hideT > 0) return;
-    const p = w.player;
     const a = Math.atan2(p.y - g.y, p.x - g.x);
     this.show(e);
     e.x = g.x + Math.cos(a) * (g.radius + e.radius + 4);

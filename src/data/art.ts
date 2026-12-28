@@ -54,7 +54,15 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   en_lantern: td(87, 32), // ผู้ถือตะเกียง
   en_leech: td(108, 32), // ปลิงดูดพิษ
   en_firebrand: td(121, 32), // ผีเพลิง
+  // ตัวที่เข้าถึงผู้เล่นได้ (ด่าน 2–3)
+  en_hound: td(123, 48), // หนูล่าเนื้อ
+  en_lobber: td(109, 32), // ยักษ์ขว้างกระดูก
+  en_stalker: td(111, 32), // เงาตามล่า
   // มินิบอส / บอส (ขยายใหญ่)
+  en_toller: td(86, 80), // คนตีระฆังศพ
+  en_baron: td(124, 80), // พญาหนูสุสาน
+  en_templar: td(96, 80), // อัศวินเตาเผา
+  en_plaguedoc: td(100, 80), // หมอโรคห่า
   en_golem: td(110, 80), // ปีศาจก้ามแดง
   en_banshee: td(121, 80), // แม่นางโหยหวน
   en_sovereign: td(111, 96), // ราชันย์กลวง (ร่างคลุมผ้าตาแดง)

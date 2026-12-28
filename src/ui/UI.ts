@@ -24,7 +24,7 @@ import { CURSE_MAP, curseBonus, CURSES, type CurseId } from '../data/curses';
 import { dailyConfig } from '../data/daily';
 import { getTier, TIERS } from '../data/difficulty';
 import { ELEMENT_IDS, ELEMENTS, RESO_NEED } from '../data/elements';
-import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, ENEMIES, MINIBOSS_ORDER, type EnemyDef } from '../data/enemies';
+import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, BOSS_TRAITS, ENEMIES, type EnemyDef } from '../data/enemies';
 import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
 import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
@@ -1479,7 +1479,8 @@ export class UI {
     const card = (o: RouteOption, i: number) => {
       const th = THEMES[o.theme];
       const tw = TWISTS[o.twist];
-      const boss = ENEMIES[final ? BOSS_BY_THEME[o.theme] : MINIBOSS_ORDER[(p.stage - 1) % MINIBOSS_ORDER.length]];
+      const boss = ENEMIES[o.boss ?? BOSS_BY_THEME[o.theme]];
+      const trait = o.trait && BOSS_TRAITS[o.trait];
       const rw = ROUTE_REWARDS[o.reward];
       const goal = GOALS[o.goal];
       const wk = this.weakHtml(boss);
@@ -1493,7 +1494,7 @@ export class UI {
           <li class="goal">${this.icon(goal.icon, 's')} <b>${esc(t(goal.name))}</b> — ${esc(t(goal.desc))}</li>
           <li class="mech">${esc(t(th.mechanic))}</li>
           <li>${esc(t(th.shift))}</li>
-          <li>${esc(t(final ? 'routeBossFinal' : 'routeBossStage', { name: t(boss.name) }))}${wk ? `<small class="wk">${wk}</small>` : ''}</li>
+          <li>${esc(t(final ? 'routeBossFinal' : 'routeBossStage', { name: t(boss.name) }))}${trait ? ` <b class="trait">${esc(t(trait.name))}</b> <span class="trait-d">(${esc(t(trait.desc))})</span>` : ''}${wk ? `<small class="wk">${wk}</small>` : ''}</li>
           <li><span class="recipe ready">${this.icon(rw.icon, 's')} ${esc(t('routeReward', { name: t(rw.name) }))}</span></li>
         </ul>
       </button>`;

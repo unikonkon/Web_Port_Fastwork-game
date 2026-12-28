@@ -21,21 +21,21 @@ export const WAVES: WaveDef[] = [
   { rate: 2.7, weights: { zombie: 2, bat: 2, skeleton: 2, spitter: 0.5 }, elite: 0.008, squads: 1 },
   { rate: 3.3, weights: { bat: 2, skeleton: 3, ghost: 1, spitter: 0.6, charger: 0.5 }, elite: 0.01 },
   // ── ด่าน 2
-  { rate: 3.9, weights: { skeleton: 3, ghost: 2, brute: 0.5, charger: 0.6, bloater: 0.5, bulwark: 0.4 }, elite: 0.01, squads: 1 },
-  { rate: 4.5, weights: { zombie: 2, skeleton: 2, ghost: 2, brute: 1, spitter: 0.6, splitter: 0.5, mender: 0.12 }, elite: 0.012, squads: 1 },
-  { rate: 5.1, weights: { bat: 3, ghost: 3, brute: 1, charger: 0.7, bloater: 0.6, witch: 0.15, drummer: 0.12 }, elite: 0.012, squads: 1 },
-  { rate: 5.8, weights: { skeleton: 3, ghost: 3, brute: 1.5, spitter: 0.7, splitter: 0.6, bulwark: 0.5, mender: 0.14 }, elite: 0.013, squads: 2 },
+  { rate: 3.9, weights: { skeleton: 3, ghost: 2, brute: 0.5, charger: 0.6, bloater: 0.5, bulwark: 0.4, hound: 0.3 }, elite: 0.01, squads: 1 },
+  { rate: 4.5, weights: { zombie: 2, skeleton: 2, ghost: 2, brute: 1, spitter: 0.6, splitter: 0.5, mender: 0.12, hound: 0.42, lobber: 0.3 }, elite: 0.012, squads: 1 },
+  { rate: 5.1, weights: { bat: 3, ghost: 3, brute: 1, charger: 0.7, bloater: 0.6, witch: 0.15, drummer: 0.12, hound: 0.48, stalker: 0.4 }, elite: 0.012, squads: 1 },
+  { rate: 5.8, weights: { skeleton: 3, ghost: 3, brute: 1.5, spitter: 0.7, splitter: 0.6, bulwark: 0.5, mender: 0.14, hound: 0.48, lobber: 0.4, stalker: 0.4 }, elite: 0.013, squads: 2 },
   // ── ด่าน 3
-  { rate: 6.5, weights: { zombie: 2, bat: 2, skeleton: 2, ghost: 3, brute: 2, charger: 0.8, bloater: 0.7, witch: 0.2, drummer: 0.15 }, elite: 0.014, squads: 2 },
-  { rate: 7.3, weights: { skeleton: 3, ghost: 3, brute: 2, spitter: 0.8, charger: 0.8, splitter: 0.7, bulwark: 0.6, mender: 0.16 }, elite: 0.015, squads: 2 },
-  { rate: 8.1, weights: { zombie: 2, bat: 2, skeleton: 3, ghost: 3, brute: 2.5, charger: 0.8, bloater: 0.7, witch: 0.2, drummer: 0.18 }, elite: 0.016, squads: 2 },
-  { rate: 9.0, weights: { skeleton: 3, ghost: 3, brute: 2.5, spitter: 0.8, charger: 0.8, splitter: 0.7, witch: 0.2, bulwark: 0.6, mender: 0.18, drummer: 0.18 }, elite: 0.016, squads: 3 },
+  { rate: 6.5, weights: { zombie: 2, bat: 2, skeleton: 2, ghost: 3, brute: 2, charger: 0.8, bloater: 0.7, witch: 0.2, drummer: 0.15, hound: 2, lobber: 0.8, stalker: 0.8 }, elite: 0.014, squads: 2 },
+  { rate: 7.3, weights: { skeleton: 3, ghost: 3, brute: 2, spitter: 0.8, charger: 0.8, splitter: 0.7, bulwark: 0.6, mender: 0.16, hound: 2, lobber: 1, stalker: 1 }, elite: 0.015, squads: 2 },
+  { rate: 8.1, weights: { zombie: 2, bat: 2, skeleton: 3, ghost: 3, brute: 2.5, charger: 0.8, bloater: 0.7, witch: 0.2, drummer: 0.18, hound: 2.4, lobber: 1, stalker: 1.2 }, elite: 0.016, squads: 2 },
+  { rate: 9.0, weights: { skeleton: 3, ghost: 3, brute: 2.5, spitter: 0.8, charger: 0.8, splitter: 0.7, witch: 0.2, bulwark: 0.6, mender: 0.18, drummer: 0.18, hound: 2.4, lobber: 1.2, stalker: 1.2 }, elite: 0.016, squads: 3 },
   // บอสใหญ่ออกแล้ว
-  { rate: 4.0, weights: { skeleton: 2, ghost: 2, brute: 1, charger: 0.4, bulwark: 0.3 }, elite: 0.01 },
+  { rate: 4.0, weights: { skeleton: 2, ghost: 2, brute: 1, charger: 0.4, bulwark: 0.3, hound: 0.4 }, elite: 0.01 },
 ];
 
 /** ระหว่างสู้บอสปิดด่าน (ด่าน 1–2): ศัตรูเกิดช้าลง ให้มีจังหวะสู้บอส */
-export const STAGE_BOSS_SPAWN = 0.55;
+export const STAGE_BOSS_SPAWN = 0.4;
 
 /** โหมดไม่สิ้นสุด: หลังล้มบอสแล้ว วนใช้คลื่นช่วงที่ 6–11 */
 export const ENDLESS_LOOP: [number, number] = [6, 11];

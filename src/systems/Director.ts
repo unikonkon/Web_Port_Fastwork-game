@@ -205,12 +205,13 @@ export class Director {
     const w = this.w;
     const now = w.now;
     const p = w.player;
-    if (this.queue.length && now >= this.queue[0].at) this.start(this.queue.shift()!.kind);
+    // ระหว่างสู้บอส ลานปิดอยู่ เดินไปหาเหตุการณ์ไม่ได้: รอให้จบก่อน
+    if (this.queue.length && now >= this.queue[0].at && !w.fight.on) this.start(this.queue.shift()!.kind);
     if (!this.queue.length && this.freeRoam) {
       this.queue.push({ at: now + (70 + this.rng() * 40) / PACE, kind: KINDS[Math.floor(this.rng() * KINDS.length)] });
     }
     if (this.freeRoam && this.bountyAt === Infinity) this.bountyAt = now + (100 + this.rng() * 40) / PACE;
-    if (now >= this.bountyAt) {
+    if (now >= this.bountyAt && !w.fight.on) {
       this.bountyAt = this.freeRoam ? now + (100 + this.rng() * 40) / PACE : Infinity;
       this.startBounty();
     }

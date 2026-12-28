@@ -347,6 +347,15 @@ export const STRINGS = {
   shiftName_bone_marsh: { th: 'น้ำพิษท่วม', en: 'Flood' },
   shiftName_necropolis: { th: 'ไฟใต้ดินปะทุ', en: 'Eruptions' },
   shiftEnd: { th: 'สนามกลับมาสงบแล้ว', en: 'The field settles' },
+  // ───── สู้บอส ─────
+  arenaBroken: { th: 'ผู้คุมวิญญาณพังลาน — หนี!', en: 'The Warden breaks the arena — run!' },
+  bossCrash: { th: 'ชนขอบ!', en: 'Crash!' },
+  gateWard: { th: '{name} กางม่าน — ตีม่านให้แตก!', en: '{name} raises a barrier — break it!' },
+  gateAdds: { th: '{name} ไม่รับดาเมจ — กำจัดผู้คุ้มกันก่อน!', en: '{name} cannot be hurt — slay its guards first!' },
+  gateWardLeft: { th: 'ม่าน {n}%', en: 'Barrier {n}%' },
+  gateAddsLeft: { th: 'ผู้คุ้มกันเหลือ {n}', en: '{n} guards left' },
+  gateBroken: { th: 'เปิดช่อง!', en: 'Exposed!' },
+  armorCut: { th: 'ลดดาเมจ {n}%', en: '−{n}% damage taken' },
   burrowFoiled: { th: 'ตัดทาง!', en: 'Foiled!' },
 } satisfies Record<string, L>;
 

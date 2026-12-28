@@ -1865,6 +1865,9 @@ ul.plain li > .ic.s:last-child {
 .c-route .goal {
   color: var(--teal-hi);
 }
+.c-route .trait {
+  color: var(--red-text);
+}
 .wk {
   display: block;
   font-size: 13px;
@@ -2200,10 +2203,36 @@ ul.plain li.sub-li .path {
     margin-left: 50px;
   }
   .c-route li {
-    line-height: 1.35;
+    line-height: 1.28;
   }
-  .c-route .mech {
+  /* คำอธิบายลักษณะพิเศษของบอสขึ้นซ้ำในข้อความเตือนตอนบอสมา */
+  .c-route .mech,
+  .c-route .trait-d {
     display: none;
+  }
+  body[data-screen='route'] .levelup > h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+  body[data-screen='route'] .levelup > .sub {
+    margin: 0;
+    font-size: 13px;
+  }
+  body[data-screen='route'] .levelup {
+    gap: 4px;
+  }
+  body[data-screen='route'] .full {
+    padding-block: 6px;
+  }
+  body[data-screen='route'] .cards {
+    padding-top: 14px;
+  }
+  /* เว้นที่ให้ป้ายหมายเลขมุมล่างเฉพาะบรรทัดสุดท้าย ข้อความอื่นใช้ความกว้างเต็มการ์ด */
+  .c-route ul {
+    padding-right: 0;
+  }
+  .c-route li:last-child {
+    padding-right: 34px;
   }
   .wk,
   .path {

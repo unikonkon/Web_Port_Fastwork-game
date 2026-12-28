@@ -58,6 +58,8 @@ export class StageRules {
   /** ไฟดับ 0..1 และแสงที่ผู้เล่นยืนอยู่ 0..1 (ค่อย ๆ เปลี่ยน) */
   black = 0;
   lit = 0;
+  /** บอสดับไฟ: วินาทีที่เหลือ */
+  dusk = 0;
   /** พื้นแห้งที่เคลื่อนที่ได้ (รอบเกวียนศพ) */
   dry: Circle | null = null;
 
@@ -86,7 +88,8 @@ export class StageRules {
     this.seed = seed | 0;
     this.phase = 0;
     this.phaseT = this.beat = this.tick = 0;
-    this.black = this.lit = this.playerSlow = 0;
+    this.black = this.lit = this.playerSlow = this.dusk = 0;
+    this.w.hazards.over(false);
     this.spawnMul = 1;
     this.label = '';
     this.dry = null;
@@ -216,6 +219,11 @@ export class StageRules {
     }
     if (this.closing && !w.duel) this.updateRing(dt, cam, tick);
     this.updateShift(dt, cam, tick);
+    if (this.dusk > 0) {
+      this.dusk = w.bossUp || w.fight.on ? this.dusk - dt : 0;
+      this.black = Math.min(0.96, this.black + dt * 2.4);
+      w.hazards.over(this.dusk > 0);
+    }
     this.updateLights(dt);
   }
 
@@ -272,7 +280,7 @@ export class StageRules {
     if (out) {
       w.hazards.pointer(cam, z.x, z.y, GREEN);
       this.label = t('inMist');
-      if (tick) w.hurtPlayer(CLOSING.dmg * w.run.tier.dmg);
+      if (tick) w.hurtPlayer(CLOSING.dmg * Math.sqrt(w.dmgScale));
     }
   }
 
@@ -290,7 +298,7 @@ export class StageRules {
       return;
     }
     if (this.phase === 3) {
-      if (this.black > 0) this.black = Math.max(0, this.black - dt * 0.8);
+      if (this.black > 0 && this.dusk <= 0) this.black = Math.max(0, this.black - dt * 0.8);
       return;
     }
     this.phaseT -= dt;
@@ -326,7 +334,7 @@ export class StageRules {
         const p = w.player;
         if (!this.isDry(p.x, p.y)) {
           this.playerSlow = FLOOD_SLOW;
-          if (tick) w.hurtPlayer(FLOOD_DMG * w.run.tier.dmg);
+          if (tick) w.hurtPlayer(FLOOD_DMG * Math.sqrt(w.dmgScale));
         }
         break;
       }
@@ -384,7 +392,7 @@ export class StageRules {
     const n = 9;
     for (let i = 0; i < n; i++) {
       const d = (i - (n - 1) / 2) * 112;
-      w.hazards.add({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 60, delay: 1 + i * 0.1, dmg: LINE_DMG * w.run.tier.dmg, enemyPct: 0.4, color: 0xff8a3c });
+      w.hazards.add({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 60, delay: 1 + i * 0.1, dmg: LINE_DMG * w.dmgScale, enemyPct: 0.4, color: 0xff8a3c });
     }
   }
 

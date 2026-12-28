@@ -386,7 +386,7 @@ export class Terrain {
     this.poolTick -= dt;
     const tick = this.poolTick <= 0;
     if (tick) this.poolTick = 0.5;
-    const dmgMul = w.run.tier.dmg;
+    const dmgMul = Math.sqrt(w.dmgScale); // พื้นสนามแรงขึ้นช้ากว่าศัตรู
     const view = Math.max(GAME_W, GAME_H) * 0.75;
 
     for (let cx = pcx - 2; cx <= pcx + 2; cx++) {

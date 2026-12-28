@@ -34,6 +34,11 @@ export const BASE_PICKUP_RANGE = 70; // px
 export const PLAYER_RADIUS = 12;
 export const PLAYER_IFRAMES = 0.45; // s
 
+/** เกราะ: ลดดาเมจเป็นสัดส่วน (2 → 12%, 7 → 33%, 14 → 50%) มีเพดาน — ไม่ใช่ลบตรง ๆ ซึ่งทำให้ศัตรูตัวเล็กตีไม่เข้า */
+export function armorCut(armor: number): number {
+  return Math.min(0.6, Math.max(0, armor) / (Math.max(0, armor) + 14));
+}
+
 export const GRID_CELL = 64;
 
 /** ลำดับการวาด (depth) */

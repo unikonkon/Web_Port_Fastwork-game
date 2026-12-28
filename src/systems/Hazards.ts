@@ -43,6 +43,16 @@ export class Hazards {
     this.g.clear();
   }
 
+  /** ยกสัญญาณเตือนขึ้นเหนือความมืด (บอสดับไฟ: มืดแต่ยังอ่านท่าได้) */
+  over(on: boolean): void {
+    this.g.setDepth(on ? DEPTH.fog + 0.5 : DEPTH.decor + 1);
+  }
+
+  /** เส้นโยงบาง ๆ (บอส ↔ ผู้คุ้มกัน) */
+  link(x1: number, y1: number, x2: number, y2: number, color: number): void {
+    this.g.lineStyle(2, color, 0.45).lineBetween(x1, y1, x2, y2);
+  }
+
   add(spec: HazardSpec): void {
     this.list.push({ ...spec, t: 0 });
   }
