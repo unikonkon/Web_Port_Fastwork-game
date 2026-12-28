@@ -1764,7 +1764,7 @@ export class GameScene extends Phaser.Scene implements World {
       }
       default:
         sfx('levelup');
-        this.offer = run.generateOffer(3);
+        this.offer = run.generateOffer();
         this.openModal();
         this.emitOffer();
     }
@@ -1802,7 +1802,7 @@ export class GameScene extends Phaser.Scene implements World {
   private rerollOffer(): void {
     if (!this.modalOpen || this.run.rerolls <= 0 || !this.offer.length) return;
     this.run.rerolls--;
-    this.offer = this.run.generateOffer(3);
+    this.offer = this.run.generateOffer();
     this.emitOffer();
   }
 
@@ -1811,7 +1811,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (!this.modalOpen || !o || this.run.banishes <= 0 || (o.kind !== 'skill_new' && o.kind !== 'item')) return;
     this.run.banishes--;
     this.run.banned.add(o.id);
-    this.offer = this.run.generateOffer(3);
+    this.offer = this.run.generateOffer();
     this.emitOffer();
   }
 

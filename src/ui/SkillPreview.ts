@@ -25,6 +25,22 @@ export interface PreviewConfig {
   skill: SkillDef;
   /** 1..5 = เลเวล, 6 = ร่างปลุกพลัง */
   level: number;
+  /** บิลด์จริงกลางรอบ (หน้าต่างเลเวลอัป): ใช้แทนตารางเลเวลและค่าพลังตั้งต้นของฮีโร่ */
+  build?: PreviewBuild;
+  /** สัดส่วนสูง/กว้างของจอ (ค่าเริ่มต้น 0.6) */
+  aspect?: number;
+}
+
+export interface PreviewBuild {
+  /** ค่าสกิลจริง — รวมการกลายพันธุ์ที่เลือกไว้ / ร่างปลุกพลัง */
+  st: SkillStats;
+  evolved: boolean;
+  /** ค่าพลังของผู้เล่น — รวมไอเทมและพร */
+  stats: Stats;
+  /** จำนวนนัด/ลูกสมุนจริง รวมโบนัสแล้ว */
+  count: number;
+  /** ตัวคูณดาเมจของสิ่งที่อัญเชิญ */
+  summonMul: number;
 }
 
 const VIEW_W = 520; // ความกว้างโลกที่มองเห็น (หน่วยเดียวกับในเกม)
@@ -196,6 +212,7 @@ export class SkillPreview {
   private lobs: PLob[] = [];
   private trailX = 0;
   private trailY = 0;
+  private aspect = ASPECT;
   private halfW = VIEW_W / 2;
   private halfH = (VIEW_W * ASPECT) / 2;
 
@@ -206,10 +223,12 @@ export class SkillPreview {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.cfg = cfg;
+    this.aspect = cfg.aspect ?? ASPECT;
+    this.halfH = (VIEW_W * this.aspect) / 2;
     const cssW = canvas.clientWidth || 440;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssW * ASPECT * dpr);
+    canvas.height = Math.round(cssW * this.aspect * dpr);
     this.reset();
     this.last = performance.now();
     const loop = (ts: number) => {
@@ -232,10 +251,10 @@ export class SkillPreview {
 
   // ═══════════════════════════ setup ═══════════════════════════
   private reset(): void {
-    const { hero, skill, level } = this.cfg;
-    this.stats = { ...BASE_STATS, ...hero.stats };
-    this.evolved = level > 5;
-    this.st = this.evolved ? skill.evolved : skill.levels[Math.max(0, Math.min(4, level - 1))];
+    const { hero, skill, level, build } = this.cfg;
+    this.stats = build ? build.stats : { ...BASE_STATS, ...hero.stats };
+    this.evolved = build ? build.evolved : level > 5;
+    this.st = build ? build.st : this.evolved ? skill.evolved : skill.levels[Math.max(0, Math.min(4, level - 1))];
     this.now = 0;
     this.facing = 0;
     this.punch = 0;
@@ -409,13 +428,15 @@ export class SkillPreview {
   }
 
   private get count(): number {
-    const { skill, hero } = this.cfg;
+    const { skill, hero, build } = this.cfg;
+    if (build) return build.count;
     if (skill.kind === 'summon') return this.st.count + (hero.passive === 'legion' ? LEGION_MINIONS : 0);
     return this.st.count + (skill.kind === 'projectile' ? this.stats.projectiles : 0);
   }
 
   /** ตัวคูณดาเมจของสิ่งที่อัญเชิญ (พรสวรรค์ของฮีโร่สายอัญเชิญ) */
   private get summonMul(): number {
+    if (this.cfg.build) return this.cfg.build.summonMul;
     return this.cfg.hero.passive === 'legion' ? 1 + LEGION_DMG : 1;
   }
 
@@ -884,7 +905,8 @@ export class SkillPreview {
             if (p.hit.has(e.id)) continue;
             p.hit.add(e.id);
           }
-          this.damage(e, this.st.damage, 45, p.x - p.vx, p.y - p.vy);
+          // กระสุนของวิญญาณรับใช้นับเป็นดาเมจลูกสมุน (เหมือน SkillSystem)
+          this.damage(e, this.st.damage * (this.cfg.skill.behaviour === 'familiar' ? this.summonMul : 1), 45, p.x - p.vx, p.y - p.vy);
           if (p.mode !== 'boomerang' && --p.pierce < 0) {
             // เด้งไปหาศัตรูตัวถัดไปที่ยังไม่โดน (เหมือน GameScene.ricochet)
             const next = p.bounces > 0 ? this.nearest(p.x, p.y, 260, 6).find((o) => !p.hit.has(o.id)) : undefined;
@@ -1022,7 +1044,7 @@ export class SkillPreview {
       ctx.save();
       ctx.scale(s, s);
       ctx.fillStyle = ctx.createPattern(ground, 'repeat') ?? '#1a1f1a';
-      ctx.fillRect(0, 0, VIEW_W, VIEW_W * ASPECT);
+      ctx.fillRect(0, 0, VIEW_W, VIEW_W * this.aspect);
       ctx.restore();
     } else {
       ctx.fillStyle = '#1a1f1a';

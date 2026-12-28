@@ -38,11 +38,10 @@ import { getLang, setLang, t } from '../i18n';
 import { STRINGS } from '../i18n/strings';
 import type { GameInit, MutatePayload, RoutePayload, RunEndPayload } from '../scenes/GameScene';
 import type { Actions } from '../systems/Actions';
-import type { Offer, RunState, ShopEntry } from '../systems/RunState';
-import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, skillDiffRows, statLabel } from './format';
+import type { Offer, OwnedSkill, RunState, ShopEntry } from '../systems/RunState';
+import { baseDps, skillDps, totalDps } from './estimate';
+import { esc, fmtTime, formatMods, formatSkillDiff, formatStats, skillDiffRows, statDiffRows, statLabel, type DiffRow } from './format';
 import { SkillPreview } from './SkillPreview';
-import { BELL_FINAL } from '../systems/Summons';
-import { dieMul } from '../systems/SkillSystem';
 
 type Screen =
   | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
@@ -54,6 +53,15 @@ const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'mutate'
 const THEME_ART: Record<ThemeId, string> = { graveyard: 'pp_grave', crypt: 'sd_pillar', bone_marsh: 'sd_stump', necropolis: 'pp_barrel' };
 /** จอสัมผัส: ซ่อนป้ายปุ่มคีย์บอร์ด และใช้คำแนะนำแบบแตะจอ */
 const TOUCH = window.matchMedia('(hover: none)').matches;
+/** จอที่ไม่มีที่วางจอจำลองเหนือการ์ดเลเวลอัป — จอจำลองลอยทับการ์ดฝั่งตรงข้ามแทน (ต้องตรงกับ media query ใน styles.css) */
+const SIM_FLOAT = window.matchMedia('(max-height: 599px), (max-width: 899px)');
+/** สัดส่วนจอจำลองในหน้าต่างเลเวลอัป (กว้าง 2 : สูง 1) */
+const SIM_ASPECT = 0.5;
+
+/** แถวในบล็อก "หลังเลือก" ของการ์ด: ค่าก่อน → หลัง (pct = ส่วนต่างเป็น % ต่อท้าย) */
+interface AfterRow extends DiffRow {
+  pct?: string;
+}
 
 interface LevelUpPayload {
   offers: Offer[];
@@ -95,6 +103,13 @@ export class UI {
   private pvSkill = HERO_MAP.aster.startSkill;
   private pvLevel = 1;
   private readonly preview: SkillPreview;
+  /** เลเวลอัป: การ์ดที่จอจำลองกำลังแสดง (-1 = ยังไม่แสดง) */
+  private simCard = -1;
+  /** เลเวลอัปบนจอสัมผัส: การ์ดที่แตะครั้งแรกแล้ว (ดูตัวอย่าง) รอแตะซ้ำเพื่อเลือก */
+  private armed = -1;
+  /** ชนิดตัวชี้ล่าสุด ('mouse' | 'touch' | 'pen' | 'key') — แยกการแตะจริงออกจากปุ่มลัดตัวเลข */
+  private lastPointer = '';
+  private rendering = false;
 
   constructor(private readonly game: Phaser.Game) {
     this.root = document.getElementById('ui')!;
@@ -127,6 +142,13 @@ export class UI {
       const el = (ev.target as HTMLElement).closest<HTMLElement>('.list > button, .cmd > button, .cards > .card, .hero-tabs > .hero-tab');
       if (el && !el.hasAttribute('disabled') && document.activeElement !== el) el.focus({ preventScroll: true });
     });
+    // เลเวลอัป: จอจำลองตามตัวชี้ (เมาส์ชี้ / ลูกศร / Tab ล้วนย้ายโฟกัสมาที่การ์ด)
+    this.root.addEventListener('focusin', (ev) => {
+      if (this.screen !== 'levelup' || this.rendering) return;
+      const card = (ev.target as HTMLElement).closest<HTMLElement>('.cards > .card');
+      if (card) this.showSim(Number(card.dataset.arg));
+    });
+    this.root.addEventListener('pointerdown', (ev) => (this.lastPointer = ev.pointerType), { capture: true });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && settings.autoPause && this.screen === 'run') this.openPause();
     });
@@ -345,6 +367,8 @@ export class UI {
       case 'card': {
         const i = Number(arg);
         if (this.banishMode) bus.emit('levelup:banish', i);
+        // จอสัมผัสไม่มีการชี้: แตะครั้งแรก = ดูตัวอย่างของใบนั้น, แตะใบเดิมซ้ำ = เลือก
+        else if (this.lastPointer === 'touch' && this.armed !== i && this.screenEl.querySelector('.lv-sim')) this.armCard(i);
         else {
           this.levelUp = null;
           this.show('run');
@@ -416,6 +440,7 @@ export class UI {
 
   private onKey(ev: KeyboardEvent): void {
     const k = ev.key;
+    this.lastPointer = 'key';
     if (k === 'Escape' || k === 'p' || k === 'P') {
       if (this.screen === 'run') this.openPause();
       else if (this.screen === 'pause') this.resume();
@@ -473,7 +498,7 @@ export class UI {
       if (def) def.click();
       return;
     }
-    if (MODALS.has(this.screen) && ['1', '2', '3'].includes(k)) {
+    if (MODALS.has(this.screen) && ['1', '2', '3', '4'].includes(k)) {
       this.screenEl.querySelectorAll<HTMLElement>('.cards > .card')[Number(k) - 1]?.click();
     } else if (this.screen === 'levelup' && (k === 'r' || k === 'R')) {
       (this.root.querySelector('[data-act="reroll"]') as HTMLElement | null)?.click();
@@ -617,11 +642,91 @@ export class UI {
       (keep && this.screenEl.querySelector<HTMLElement>(keep)) ||
       shopRows[Math.min(Math.max(shopIdx, 0), shopRows.length - 1)] ||
       this.screenEl.querySelector<HTMLElement>('[data-default]:not([disabled]), .cards > .card:not([disabled])');
+    this.rendering = true;
     target?.focus({ preventScroll: true });
+    this.rendering = false;
 
     const cv = s === 'hero' ? this.screenEl.querySelector<HTMLCanvasElement>('#skill-preview') : null;
+    this.simCard = this.armed = -1;
     if (cv) this.preview.mount(cv, { hero: HERO_MAP[this.hero], skill: SKILL_MAP[this.pvSkill], level: this.pvLevel });
-    else this.preview.stop();
+    else if (s === 'levelup' && !SIM_FLOAT.matches) {
+      // จอใหญ่: จอจำลองอยู่เหนือการ์ดตลอด — เริ่มที่ใบที่ตัวชี้อยู่
+      const on = target?.matches('.cards > .card') ? Number(target.dataset.arg) : 0;
+      this.showSim(on);
+    } else this.preview.stop();
+  }
+
+  // ═══════════════════════════ level-up preview ═══════════════════════════
+  /**
+   * สกิลที่จอจำลองแสดงเมื่อชี้การ์ดใบหนึ่ง (จากสถานะรอบหลังเลือกใบนั้น):
+   * การ์ดสกิล = สกิลใบนั้น, การ์ดอื่น = สกิลที่เพิ่งปลุกพลัง > สกิลที่ดาเมจ/วิเพิ่มมากที่สุด > สกิลที่แรงที่สุดของบิลด์
+   */
+  private simSkill(o: Offer, run: RunState, next: RunState): OwnedSkill | undefined {
+    if (o.kind === 'skill_new' || o.kind === 'skill_up') return next.getSkill(o.id);
+    const woke = next.skills.find((s) => s.evolved && !run.getSkill(s.def.id)?.evolved);
+    if (woke) return woke;
+    let best: OwnedSkill | undefined;
+    let top = 0.05;
+    for (const s of next.skills) {
+      const was = run.getSkill(s.def.id);
+      const gain = skillDps(next, s) - (was ? skillDps(run, was) : 0);
+      if (gain > top) [best, top] = [s, gain];
+    }
+    if (best) return best;
+    top = -1;
+    for (const s of next.skills) {
+      const v = skillDps(next, s);
+      if (v > top) [best, top] = [s, v];
+    }
+    return best;
+  }
+
+  /** ย้ายจอจำลองไปแสดงการ์ดใบที่ i: จำลองสกิลด้วยบิลด์หลังเลือกใบนั้น (ค่าสกิล + กลายพันธุ์ + ไอเทม + พร) */
+  private showSim(i: number): void {
+    const run = this.run;
+    const o = this.levelUp?.offers[i];
+    const box = this.screenEl.querySelector<HTMLElement>('.lv-sim');
+    const cv = box?.querySelector<HTMLCanvasElement>('canvas');
+    const cap = box?.querySelector<HTMLElement>('.lv-cap');
+    if (!run || !o || !box || !cv || !cap || i === this.simCard) return;
+    const next = run.whatIf(o);
+    const s = this.simSkill(o, run, next);
+    if (!s) return;
+    this.simCard = i;
+    // จอลอย: ไปอยู่ฝั่งตรงข้ามกับใบที่ดู จะได้ไม่บังใบนั้น
+    const r = this.screenEl.querySelectorAll<HTMLElement>('.cards > .card')[i]?.getBoundingClientRect();
+    box.classList.toggle('left', !!r && r.left + r.width / 2 > window.innerWidth / 2);
+    box.classList.add('show');
+    const isSkill = o.kind === 'skill_new' || o.kind === 'skill_up';
+    // การ์ดที่ไม่ใช่สกิลแต่ทำให้สกิลปลุกพลังทันที (ไอเทมคู่ของสกิลเลเวลเต็ม): จอแสดงร่างปลุกพลังนั้น
+    const woke = s.evolved && !run.getSkill(s.def.id)?.evolved;
+    const picked = o.kind === 'item' ? t(ITEM_MAP[o.id].name) : o.kind === 'heal' ? t('healOption') : t('mightOption');
+    cap.innerHTML = `<h3>${t('simTitle')}</h3>
+      <div class="pv-head">
+        <span class="ico cell">${this.icon(s.def.id)}</span>
+        <div><b>${esc(t(s.evolved ? s.def.evoName : s.def.name))}</b><p class="tag">${s.evolved ? this.icon('evo', 's') + esc(t('simEvolved')) : t('lv', { n: s.level })}</p></div>
+      </div>
+      <p class="hint">${esc(isSkill ? t('simSkill') : t(woke ? 'simWoke' : 'simMain', { name: picked }))}</p>
+      ${TOUCH ? '' : `<p class="hint how">${t('simHow')}</p>`}`;
+    const stats = { ...next.stats, critChance: Math.min(1, next.stats.critChance + (s.flags.crit ?? 0)) };
+    this.preview.mount(cv, {
+      hero: run.hero,
+      skill: s.def,
+      level: s.level,
+      // สัดส่วนจริงของกรอบบนจอ (ขอบ 3px ทำให้ไม่ใช่ 2:1 เป๊ะ) — ภาพจะไม่ถูกบีบ
+      aspect: cv.clientWidth ? cv.clientHeight / cv.clientWidth : SIM_ASPECT,
+      build: { st: s.st, evolved: s.evolved, stats, count: next.countOf(s), summonMul: 1 + next.fx.minionDmg },
+    });
+  }
+
+  /** จอสัมผัส: แตะครั้งแรก — ติดป้าย "แตะอีกครั้งเพื่อเลือก" ที่ใบนั้นและย้ายจอจำลองมา */
+  private armCard(i: number): void {
+    this.armed = i;
+    const cards = this.screenEl.querySelectorAll<HTMLElement>('.cards > .card');
+    cards.forEach((c, k) => c.classList.toggle('armed', k === i));
+    // Safari บน iOS ไม่ย้ายโฟกัสให้ปุ่มที่แตะ — ย้ายเอง ตัวชี้จะได้อยู่ใบเดียวกับที่แตะ
+    cards[i]?.focus({ preventScroll: true });
+    this.showSim(i);
   }
 
   private renderedScreen: Screen | null = null;
@@ -813,13 +918,7 @@ export class UI {
 
   /** จำนวนครั้ง/วิ โดยประมาณ สำหรับคอลัมน์ ดาเมจ/วิ≈ */
   private dpsOf(d: SkillDef, st: SkillStats, bonus: number): number {
-    const n = st.count + bonus;
-    if (d.behaviour === 'orbit') return (st.damage * n * st.speed) / (Math.PI * 2);
-    if (d.behaviour === 'aura' || d.behaviour === 'trail') return st.damage / st.cooldown;
-    // ระฆัง: ตีทุก 0.4 วิตลอดอายุ + เสียงสุดท้าย ×4, ลูกเต๋า: แต้มเฉลี่ย 3.5 = ดาเมจ ×1.375
-    if (d.behaviour === 'vortex') return (st.damage * n * (Math.floor(st.duration / 0.4) + BELL_FINAL)) / st.cooldown;
-    if (d.behaviour === 'dice') return (st.damage * dieMul(3.5) * n) / st.cooldown;
-    return (st.damage * n) / st.cooldown;
+    return baseDps(d, st, st.count + bonus);
   }
 
   /** ตารางค่าสกิล Lv1–5 + ★ ของสกิลที่กำลังดู (กดแถวเพื่อดูตัวอย่างเลเวลนั้น) */
@@ -1122,16 +1221,47 @@ export class UI {
     </div>`;
   }
 
+  /** แถว "ก่อน → หลัง" ของดาเมจ/วิรวมทั้งบิลด์ (ค่าประมาณ) — ไม่คืนอะไรถ้าไม่เปลี่ยน */
+  private dpsRow(run: RunState, next: RunState): AfterRow | null {
+    const a = totalDps(run);
+    const b = totalDps(next);
+    if (Math.abs(b - a) < 0.05) return null;
+    const f = (v: number) => (v < 10 ? `${+v.toFixed(1)}` : `${Math.round(v)}`);
+    const pct = a > 0 ? Math.round((b / a - 1) * 100) : 0;
+    return { label: t('dpsEst'), from: f(a), to: f(b), worse: b < a, pct: pct ? `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%` : '' };
+  }
+
+  /** บล็อก "หลังเลือก": ค่าที่จะเปลี่ยนแบบก่อน → หลัง ตามด้วยสิ่งที่จะเกิดทันที (ผสมไอเทม / ปลุกพลัง) */
+  private afterHtml(rows: AfterRow[], notes: string[]): string {
+    if (!rows.length && !notes.length) return '';
+    const r = rows
+      .map(
+        (x) =>
+          `<span class="af-row"><span>${esc(x.label)}</span><span class="v">${esc(x.from)}${this.ar('→')}<b class="${x.worse ? 'loss' : 'gain'}">${esc(x.to)}</b>${x.pct ? `<em class="${x.worse ? 'loss' : ''}">${esc(x.pct)}</em>` : ''}</span></span>`,
+      )
+      .join('');
+    return `<span class="after inset"><small>${t('afterPick')}</small>${r}${notes.map((n) => `<span class="recipe ready">${esc(n)}</span>`).join('')}</span>`;
+  }
+
   private offerCard(o: Offer, i: number): string {
     const run = this.run;
+    // สถานะรอบถ้าเลือกใบนี้ — ทุกค่าในบล็อก "หลังเลือก" คำนวณจากคู่นี้
+    const next = run?.whatIf(o);
     let icon = '';
     let name = '';
     let tag = '';
+    // lines / foot = HTML ที่ escape แล้ว, rows / notes = ข้อความดิบ
     let lines: string[] = [];
+    const rows: AfterRow[] = [];
+    const notes: string[] = [];
+    let foot = '';
     let isNew = false;
     let cls = '';
-    let pips = '';
-    // lines = HTML ที่ escape แล้ว
+    const dps = run && next ? this.dpsRow(run, next) : null;
+    // สกิลที่จะปลุกพลังเองทันทีเมื่อเลือกใบนี้ (เลเวลเต็ม + มีไอเทมคู่)
+    for (const s of next?.skills ?? []) {
+      if (s.evolved && !run?.getSkill(s.def.id)?.evolved) notes.push(t('evolvesNow', { skill: t(s.def.name), name: t(s.def.evoName) }));
+    }
     switch (o.kind) {
       case 'skill_new':
       case 'skill_up': {
@@ -1142,22 +1272,25 @@ export class UI {
         cls = 'c-skill';
         if (o.kind === 'skill_new') {
           isNew = true;
-          lines = [esc(t(d.desc))];
+          lines = [this.ar(esc(t(d.desc)))];
           if (d.element) lines.push(this.elementLine(d.element, run));
           lines.push(this.catalystLine(d.catalyst, !!run?.hasCatalyst(d)));
-          pips = this.pips(0, 1);
+          if (dps) rows.push(dps);
+          if (run && next) rows.push({ label: t('rowSkillSlots'), from: `${run.skills.length}/${run.skillSlots}`, to: `${next.skills.length}/${next.skillSlots}`, worse: false });
+          foot = this.pips(0, 1);
         } else {
           const own = run?.getSkill(d.id);
+          const after = next?.getSkill(d.id);
           const cur = own?.level ?? 1;
-          const muts = own?.muts ?? [];
           tag = `${t('lv', { n: cur })} → ${cur + 1 >= SKILL_MAX_LEVEL ? t('lvMax') : t('lv', { n: cur + 1 })}`;
-          // ค่าที่แสดงรวมการกลายพันธุ์ที่เลือกไว้แล้ว = ตัวเลขจริงในสนาม
-          lines = formatSkillDiff(applyMutations(d.levels[cur - 1], muts), applyMutations(d.levels[cur], muts)).map((l) => this.hl(l));
+          // ค่าที่แสดง = ตัวเลขจริงในสนาม (รวมการกลายพันธุ์ที่เลือกไว้ และร่างปลุกพลังถ้าใบนี้ทำให้ปลุกทันที)
+          rows.push(...(own && after ? skillDiffRows(own.st, after.st) : skillDiffRows(d.levels[cur - 1], d.levels[cur])));
+          if (dps) rows.push(dps);
           const branch = MUT_LEVELS.indexOf(cur + 1 as 3 | 5);
           if (branch >= 0 && mutationsFor(d.id, (branch + 1) as 1 | 2).length) lines.push(`<span class="recipe ready">${this.icon('mutate', 's')} ${esc(t('mutNext'))}</span>`);
-          // ใบที่ทำให้เลเวลเต็ม: บอกไอเทมคู่ที่จะปลุกพลังให้ทันที
-          if (cur + 1 >= SKILL_MAX_LEVEL) lines.push(this.catalystLine(d.catalyst, !!run?.hasCatalyst(d)));
-          pips = this.pips(cur, cur + 1);
+          // ใบที่ทำให้เลเวลเต็มแต่ยังไม่มีไอเทมคู่: บอกว่าต้องหาชิ้นไหน
+          if (cur + 1 >= SKILL_MAX_LEVEL && !after?.evolved) lines.push(this.catalystLine(d.catalyst, false));
+          foot = this.pips(cur, cur + 1);
         }
         break;
       }
@@ -1168,16 +1301,27 @@ export class UI {
         tag = t('item');
         cls = 'c-item';
         isNew = true;
-        lines = formatMods(it.mods).map((l) => this.hl(l));
-        if (it.desc) lines.push(esc(t(it.desc)));
-        // ไอเทมคู่ของสกิลที่ถืออยู่: ถือไว้แล้วสกิลจะปลุกพลังเองเมื่อเลเวลเต็ม
+        const held = run?.items ?? [];
+        // มีคู่ผสมอยู่แล้ว: ชิ้นนี้หายไปกลายเป็นของขั้นสูงทันที — ค่าที่แสดงคือผลหลังผสม
+        const result = next && !next.items.includes(it.id) ? ITEM_MAP[next.items[next.items.length - 1]] : undefined;
+        const desc = result?.desc ?? it.desc;
+        if (desc) lines.push(esc(t(desc)));
+        if (run && next) {
+          rows.push(...statDiffRows(run.stats, next.stats));
+          if (dps) rows.push(dps);
+          if (next.items.length !== held.length) rows.push({ label: t('rowItemSlots'), from: `${held.length}/${MAX_ITEM_SLOTS}`, to: `${next.items.length}/${MAX_ITEM_SLOTS}`, worse: false });
+        } else lines.push(...formatMods(it.mods).map((l) => this.hl(l)));
+        const partnerId = run?.partnerHeld(it.id);
+        if (result && partnerId) notes.unshift(t('combinesNow', { a: t(ITEM_MAP[partnerId].name), b: t(result.name) }));
+        // ไอเทมคู่ของสกิลที่ถืออยู่แต่เลเวลยังไม่เต็ม: ถือไว้แล้วสกิลจะปลุกพลังเองเมื่อเลเวลเต็ม
         const pair = run?.skills.find((sk) => !sk.evolved && sk.def.catalyst === it.id);
-        if (pair) lines.push(`<span class="recipe ready">${esc(t('catalystFor', { skill: t(pair.def.name) }))}</span>`);
+        if (pair && !next?.getSkill(pair.def.id)?.evolved) lines.push(`<span class="recipe ready">${esc(t('catalystFor', { skill: t(pair.def.name) }))}</span>`);
         const r = buildPath(it.id)[0];
         if (r) {
           const partner = ITEM_MAP[r.a === it.id ? r.b : r.a];
-          const owned = run?.items.includes(partner.id);
-          lines.push(`<span class="recipe ${owned ? 'ready' : ''}">${esc(t('combinesWith', { a: t(partner.name), b: t(ITEM_MAP[r.result].name) }))}</span>${this.pathHtml(it.id, run?.items ?? [], false)}`);
+          // ยังไม่มีคู่: บอกชื่อชิ้นที่ต้องหา (มีคู่แล้วบอกในบล็อก "หลังเลือก" แทน)
+          if (!result) foot += `<span class="recipe">${this.ar(esc(t('combinesWith', { a: t(partner.name), b: t(ITEM_MAP[r.result].name) })))}</span>`;
+          foot += this.pathHtml(it.id, held, false);
         }
         break;
       }
@@ -1186,24 +1330,27 @@ export class UI {
         name = t('healOption');
         lines = [esc(t('healDesc'))];
         cls = 'c-misc';
+        if (run && next) rows.push({ label: 'HP', from: `${Math.round(run.hp)}/${Math.round(run.stats.maxHp)}`, to: `${Math.round(next.hp)}/${Math.round(next.stats.maxHp)}`, worse: false });
         break;
       case 'might':
         icon = this.icon('might');
         name = t('mightOption');
         lines = [esc(t('mightDesc'))];
         cls = 'c-misc';
+        if (run && next) rows.push(...statDiffRows(run.stats, next.stats));
+        if (dps) rows.push(dps);
         break;
     }
     const canBanish = this.banishMode && (o.kind === 'skill_new' || o.kind === 'item');
     const disabled = this.banishMode && !canBanish;
-    return `<button class="card offer win pick above pop ${cls} ${canBanish ? 'banishable' : ''}" data-act="card" data-arg="${i}" ${disabled ? 'disabled' : ''}>
+    return `<button class="card offer lv win pick above pop ${cls} ${canBanish ? 'banishable' : ''}" data-act="card" data-arg="${i}" ${disabled ? 'disabled' : ''}>
       <span class="key" aria-hidden="true">${i + 1}</span>
       ${isNew ? `<span class="flag">${t('new')}</span>` : ''}
-      <span class="ico cell">${icon}</span>
-      <h3>${esc(name)}</h3>
-      <p class="tag">${this.ar(esc(tag))}</p>
-      <ul>${lines.map((l) => `<li>${this.ar(l)}</li>`).join('')}</ul>
-      ${pips}
+      <span class="head"><span class="ico cell">${icon}</span><span class="ttl"><h3>${esc(name)}</h3><p class="tag">${this.ar(esc(tag))}</p></span></span>
+      ${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}
+      ${this.afterHtml(rows, notes)}
+      <span class="foot">${foot}</span>
+      <span class="again">${t('tapAgain')}</span>
     </button>`;
   }
 
@@ -1245,9 +1392,12 @@ export class UI {
     const p = this.levelUp;
     if (!p) return '';
     return `<div class="full dim center">
-      <div class="levelup">
-        <h2>${t('levelUp')}<small>${t('lv', { n: p.level })}</small></h2>
-        <p class="sub">${this.banishMode ? t('banishHint') : t('chooseOne')}</p>
+      <div class="levelup lvup">
+        <div class="lv-title">
+          <h2>${t('levelUp')}<small>${t('lv', { n: p.level })}</small></h2>
+          <p class="sub">${this.banishMode ? t('banishHint') : t(TOUCH ? 'simHowTouch' : 'chooseOne')}</p>
+        </div>
+        <div class="lv-sim"><canvas class="pv-canvas"></canvas><div class="lv-cap" aria-live="polite"></div></div>
         <div class="cards">${p.offers.map((o, i) => this.offerCard(o, i)).join('')}</div>
         <div class="actions">
           <button class="btn small" data-act="reroll" ${p.rerolls > 0 && !this.banishMode ? '' : 'disabled'}>${this.icon('dice')}${t('reroll', { n: p.rerolls })}</button>

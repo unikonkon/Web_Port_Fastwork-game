@@ -30,10 +30,29 @@ export function formatMods(mods: Partial<Stats>): string[] {
   });
 }
 
-export interface SkillDiffRow {
-  text: string;
+/** ค่าหนึ่งบรรทัดแบบก่อน → หลัง */
+export interface DiffRow {
+  label: string;
+  from: string;
+  to: string;
   /** ค่าหลังเปลี่ยนแย่ลง (ดาเมจลด / คูลดาวน์นานขึ้น ฯลฯ) — การกลายพันธุ์มีทั้งได้และเสีย */
   worse: boolean;
+}
+
+export interface SkillDiffRow extends DiffRow {
+  text: string;
+}
+
+/** ค่าพลังของผู้เล่นที่ต่างกันระหว่าง 2 สถานะ เช่น "คูลดาวน์ 100% → 92%" (ใช้บนการ์ด: ก่อนเลือก → หลังเลือก) */
+export function statDiffRows(a: Stats, b: Stats): DiffRow[] {
+  const fmt = (k: keyof Stats, v: number): string =>
+    k === 'critMult' ? `×${+v.toFixed(2)}` : k === 'projectiles' ? `+${v}` : PERCENT.has(k) ? `${Math.round(v * 100)}%` : k === 'maxHp' ? `${Math.round(v)}` : `${+v.toFixed(1)}`;
+  const out: DiffRow[] = [];
+  for (const k of Object.keys(STAT_LABEL) as (keyof Stats)[]) {
+    if (Math.abs(a[k] - b[k]) < 1e-6) continue;
+    out.push({ label: t(STAT_LABEL[k]), from: fmt(k, a[k]), to: fmt(k, b[k]), worse: k === 'cooldown' ? b[k] > a[k] : b[k] < a[k] });
+  }
+  return out;
 }
 
 /** ส่วนต่างระหว่างค่าสกิล 2 ชุด เช่น "ดาเมจ 12 → 14" พร้อมบอกว่าดีขึ้นหรือแย่ลง */
@@ -46,7 +65,7 @@ export function skillDiffRows(a: SkillStats, b: SkillStats): SkillDiffRow[] {
     fmt = (n: number) => `${+n.toFixed(2)}`,
     lowerIsBetter = false,
   ) => {
-    if (Math.abs(x - y) > 1e-6) out.push({ text: `${t(key)} ${fmt(x)} → ${fmt(y)}`, worse: lowerIsBetter ? y > x : y < x });
+    if (Math.abs(x - y) > 1e-6) out.push({ label: t(key), from: fmt(x), to: fmt(y), text: `${t(key)} ${fmt(x)} → ${fmt(y)}`, worse: lowerIsBetter ? y > x : y < x });
   };
   row('stat_damage', a.damage, b.damage);
   row('stat_cooldown', a.cooldown, b.cooldown, (n) => `${+n.toFixed(2)}s`, true);

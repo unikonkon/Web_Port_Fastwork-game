@@ -23,6 +23,8 @@ export const MAX_GEMS = 350;
 export const START_SKILL_SLOTS = 4;
 export const MAX_SKILL_SLOTS = 6;
 export const MAX_ITEM_SLOTS = 6;
+/** จำนวนการ์ดที่ให้เลือกตอนเลเวลอัป (ปุ่มเลข 1–4) */
+export const OFFER_COUNT = 4;
 export const SKILL_MAX_LEVEL = 5;
 export const REROLLS_PER_RUN = 2;
 export const BANISHES_PER_RUN = 2;

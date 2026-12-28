@@ -630,7 +630,8 @@ h2 .ic {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 980px;
+  /* การ์ดเลเวลอัป 4 ใบ × 300px + ช่องว่าง 3 ช่อง */
+  max-width: 1242px;
 }
 .levelup h2 small {
   font-size: 0.55em;
@@ -2211,5 +2212,323 @@ ul.plain li.sub-li .path {
 @media (max-width: 700px) {
   .shop-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ───────── การ์ดเลเวลอัป (.lv): หัวการ์ดแนวนอน + บล็อก "หลังเลือก" + แถวล่าง ───────── */
+.card.lv .head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.card.lv .ico {
+  width: 54px;
+  height: 54px;
+}
+.card.lv .ttl {
+  min-width: 0;
+}
+.card.lv h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+.card.lv ul {
+  margin-top: 10px;
+  padding-right: 0;
+}
+/* ค่าก่อน → หลัง ถ้าเลือกใบนี้: ชื่อค่าชิดซ้าย ตัวเลขชิดขวา */
+.after {
+  display: block;
+  margin-top: 10px;
+  padding: 7px 10px 8px;
+}
+.after small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--sand);
+}
+.af-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--pale);
+}
+.af-row .v {
+  margin-left: auto;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.af-row .arr {
+  margin: 0 5px;
+}
+.af-row em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--teal);
+}
+.af-row em.loss {
+  color: var(--red-text);
+}
+/* แถวล่าง: จุดเลเวล (สกิล) หรือเส้นทางผสม (ไอเทม) — เว้นขวาให้ปุ่มลัด */
+.card.lv .foot {
+  display: block;
+  min-height: 36px;
+  margin-top: auto;
+  padding: 10px 34px 0 0;
+}
+.card.lv .pips {
+  margin-top: 0;
+  padding-top: 8px;
+}
+@media (hover: none) {
+  .card.lv .foot {
+    padding-right: 0;
+  }
+}
+/* จอแนวนอน: 4 ใบแบ่งความกว้างเท่ากันในแถวเดียว, จอแคบกว่า 800px เรียง 2 × 2 */
+.levelup.lvup {
+  width: 100%;
+}
+@media (min-width: 600px) {
+  .card.lv {
+    min-width: 0;
+  }
+}
+@media (min-width: 600px) and (max-width: 799px) {
+  .lvup .cards {
+    flex-wrap: wrap;
+  }
+  .card.lv {
+    flex: 1 1 40%;
+    max-width: 360px;
+  }
+}
+/* ───────── เลเวลอัป: จอจำลองตามการ์ดที่ตัวชี้อยู่ ─────────
+   จอใหญ่: หัวข้อ | จอจำลอง | คำบรรยาย เรียงแถวเดียวเหนือการ์ด (จอจำลองอยู่กลาง) */
+.levelup.lvup {
+  display: grid;
+  /* minmax(0, …): คอลัมน์ต้องหดตามจอได้ ไม่ขยายตามเนื้อหาการ์ด */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas:
+    'title sim cap'
+    'cards cards cards'
+    'actions actions actions';
+  column-gap: 20px;
+  align-items: center;
+}
+.lv-title {
+  grid-area: title;
+  justify-self: end;
+  text-align: right;
+}
+.lv-title .sub {
+  margin-bottom: 0;
+  text-align: inherit;
+}
+.lv-sim {
+  display: contents;
+}
+/* สูงตามที่จอเหลือ: การ์ด + ปุ่ม + ขอบใช้ราว 480px ที่เหลือเป็นของจอจำลอง */
+.lv-sim .pv-canvas {
+  grid-area: sim;
+  width: auto;
+  height: clamp(150px, 100vh - 480px, 250px);
+  aspect-ratio: 2 / 1;
+}
+.lv-cap {
+  grid-area: cap;
+  justify-self: start;
+  max-width: 300px;
+}
+.lv-cap h3 {
+  margin-bottom: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--sand);
+  -webkit-text-stroke: 4px var(--out);
+  paint-order: stroke fill;
+}
+.lv-cap .pv-head {
+  margin-bottom: 6px;
+}
+.lv-cap .pv-head b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.3;
+}
+.lv-cap .tag .ic {
+  margin-right: 4px;
+  vertical-align: -3px;
+}
+.lv-cap .hint {
+  line-height: 1.45;
+  color: var(--ink);
+}
+.lv-cap .how {
+  color: var(--pale);
+}
+.lvup .cards {
+  grid-area: cards;
+  min-width: 0;
+  padding-top: 14px;
+}
+.lvup .actions {
+  grid-area: actions;
+  justify-self: center;
+}
+/* จอสัมผัส: ใบที่แตะครั้งแรก — แถวล่างกลายเป็นป้ายบอกให้แตะซ้ำ */
+.card.lv .again {
+  display: none;
+  margin-top: auto;
+  padding: 3px 8px;
+  background: var(--teal);
+  border: 2px solid var(--out);
+  color: var(--out);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+.card.lv.armed {
+  border-color: var(--teal);
+}
+.card.lv.armed .foot {
+  display: none;
+}
+.card.lv.armed .again {
+  display: block;
+}
+/* จอเตี้ยหรือแคบ: ไม่มีที่เหนือการ์ด — จอจำลองลอยทับครึ่งล่างของการ์ดฝั่งตรงข้ามกับใบที่ดู
+   (ไม่รับการชี้/แตะ: ชี้หรือแตะทะลุไปถึงการ์ดข้างใต้ได้ แล้วจอจะย้ายฝั่งเอง) */
+@media (max-height: 599px), (max-width: 899px) {
+  .levelup.lvup {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'title'
+      'cards'
+      'actions';
+  }
+  .lv-title {
+    justify-self: center;
+    text-align: center;
+  }
+  .lv-sim {
+    display: none;
+    position: fixed;
+    z-index: 3;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: 10px;
+    width: min(290px, 42vw);
+    padding: 6px;
+    background: var(--navy);
+    border: 3px solid var(--out);
+    box-shadow: 0 0 0 2px var(--teal);
+    pointer-events: none;
+  }
+  .lv-sim.show {
+    display: block;
+  }
+  .lv-sim.left {
+    right: auto;
+    left: max(10px, env(safe-area-inset-left));
+  }
+  .lv-sim .pv-canvas {
+    width: 100%;
+    height: auto;
+  }
+  .lv-cap {
+    max-width: none;
+    padding: 6px 2px 0;
+  }
+  .lv-cap h3,
+  .lv-cap .how {
+    display: none;
+  }
+  .lv-cap .pv-head {
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+  .lv-cap .pv-head .ico {
+    width: 36px;
+    height: 36px;
+  }
+  .lv-cap .pv-head b {
+    font-size: 15px;
+  }
+  .lv-cap .hint {
+    font-size: 12px;
+    color: var(--pale);
+  }
+}
+@media (max-height: 520px) {
+  /* จอเตี้ย: หัวข้อชิดซ้าย ปุ่มสุ่มใหม่/ตัดทิ้งขึ้นไปอยู่ขวาบน — การ์ดได้ความสูงเกือบทั้งจอ */
+  .levelup.lvup {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title actions'
+      'cards cards';
+  }
+  .lv-title {
+    justify-self: start;
+    text-align: left;
+  }
+  .lvup .sub {
+    font-size: 13px;
+  }
+  .lvup .actions {
+    margin: 0;
+  }
+  .lvup .cards {
+    padding-top: 16px;
+  }
+  .card.lv .head {
+    gap: 8px;
+  }
+  .card.lv .ico {
+    width: 40px;
+    height: 40px;
+  }
+  .card.lv h3 {
+    font-size: 15px;
+  }
+  /* ป้าย "ใหม่!" ห้อยลงมาถึงแถวชื่อ: เว้นขวาของชื่อไว้ให้ */
+  .card.lv .flag + .head h3 {
+    padding-right: 54px;
+  }
+  .card.lv {
+    padding-inline: 10px;
+  }
+  /* การ์ดแคบ: ตัดส่วนต่าง % ออก ให้ค่าก่อน → หลังอยู่บรรทัดเดียวกับชื่อค่า */
+  .af-row em {
+    display: none;
+  }
+  .af-row .arr {
+    margin: 0 3px;
+  }
+  .card.lv ul {
+    margin-top: 6px;
+  }
+  .after {
+    margin-top: 6px;
+    padding: 4px 7px 5px;
+  }
+  .af-row {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .card.lv .foot {
+    min-height: 0;
+    padding-top: 6px;
+  }
+  .card.lv .pips {
+    padding-top: 2px;
   }
 }

@@ -1,4 +1,4 @@
-import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, REROLLS_PER_RUN, SKILL_MAX_LEVEL, START_SKILL_SLOTS } from '../config';
+import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, OFFER_COUNT, REROLLS_PER_RUN, SKILL_MAX_LEVEL, START_SKILL_SLOTS } from '../config';
 import type { Rng } from '../core/rng';
 import type { Element, Stats } from '../core/types';
 import type { CurseId } from '../data/curses';
@@ -502,7 +502,7 @@ export class RunState {
   }
 
   // ═══════════════════════════ การ์ดเลเวลอัป ═══════════════════════════
-  generateOffer(n = 3, rng: Rng = this.rng): Offer[] {
+  generateOffer(n = OFFER_COUNT, rng: Rng = this.rng): Offer[] {
     const pool: { o: Offer; w: number }[] = [];
     for (const s of this.skills) {
       if (!s.evolved && s.level < SKILL_MAX_LEVEL) pool.push({ o: { kind: 'skill_up', id: s.def.id }, w: 3 });
@@ -530,6 +530,24 @@ export class RunState {
     if (!this.cursed('famine')) fillers.unshift({ kind: 'heal', id: 'heal' });
     while (out.length < n && fillers.length) out.push(fillers.shift()!);
     return out;
+  }
+
+  /**
+   * สำเนาของรอบ "ถ้าเลือกการ์ดใบนี้" — ใช้คำนวณตัวอย่างก่อน/หลังบนการ์ดเท่านั้น ไม่แตะรอบจริง
+   * รวมสิ่งที่จะเกิดต่อทันที: ไอเทมผสมกัน และสกิลเลเวลเต็มที่ปลุกพลังด้วยไอเทมคู่
+   */
+  whatIf(o: Offer): RunState {
+    const c: RunState = Object.create(RunState.prototype);
+    Object.assign(c, this, {
+      skills: this.skills.map((s) => ({ ...s, muts: [...s.muts] })),
+      items: [...this.items],
+      itemHistory: new Set(this.itemHistory),
+      pacts: [...this.pacts],
+      reso: { ...this.reso },
+    });
+    c.applyOffer(o);
+    c.resonate();
+    return c;
   }
 
   /** ใช้การ์ดที่เลือก — คืนไอเทมที่ผสมได้ (ถ้ามี) */
