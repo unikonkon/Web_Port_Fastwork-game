@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คืนสุสาน 3 มิติ</title>
+<meta name="claude:search" content="หน้าเปรียบเทียบแนวทางเปลี่ยนเกมคืนสุสาน (Grave Night) เป็น 3D พร้อมตัวอย่างที่เล่นได้ สลับภาพ 5 แบบได้ทันที: 2D เดิม, HD-2D, โวเซล, โลว์โพลี และกล้องหลังตัวละคร. เกมแนว survivor-like คล้าย Vampire Survivors และ Megabonk ฉากสุสานกลางคืน ตามด้วยตารางเทียบงานและขั้นตอนทำจริง.">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--out:#3f2631;--deep:#181425;--navy:#262b44;--win:#3a4466;--slate:#5a6988;--hi:#8b9bb4;--pale:#c0cbdc;--ink:#f4efe6;--teal:#43e1b3;--red:#e84537;--gold:#feae34}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:12px}
+body{margin:0;background:var(--deep);color:var(--ink);font:400 16px/1.6 Kanit,system-ui,sans-serif;overflow-x:clip}
+h1{font-weight:800;font-size:clamp(30px,4.6vw,46px);line-height:1.25;margin:0}
+h2{font-weight:800;font-size:clamp(24px,3vw,32px);line-height:1.35;margin:0 0 14px;text-wrap:balance}
+h3{font-weight:600;font-size:19px;line-height:1.4;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--teal);text-underline-offset:3px}
+.band{padding:clamp(30px,4.5vw,60px) max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{padding:20px max(5vw,16px) 14px}
+header .in{display:flex;flex-wrap:wrap;gap:4px 28px;align-items:end;justify-content:space-between}
+header p{margin:0;color:var(--pale)}
+/* แถบเลือกแบบ */
+.tabs{display:flex;overflow-x:auto;background:var(--navy);border-block:3px solid var(--out);padding:5px max(5vw,16px);gap:4px}
+.tabs button{flex:none;min-height:48px;padding:6px 18px 6px 34px;border:0;background:none;color:var(--ink);font:600 17px/1.4 Kanit,system-ui,sans-serif;cursor:pointer;position:relative}
+.tabs button[aria-pressed=true]{background:var(--win);box-shadow:inset 0 2px 0 var(--hi),inset 2px 0 0 var(--hi),inset 0 -2px 0 var(--deep),inset -2px 0 0 var(--deep)}
+.tabs button[aria-pressed=true]::before{content:"";position:absolute;left:13px;top:50%;margin-top:-7px;border:7px solid transparent;border-left:10px solid var(--teal);border-right:0}
+.tabs button:hover{background:var(--slate)}
+:focus-visible{outline:3px solid var(--teal);outline-offset:-3px}
+/* เวที */
+#stage{position:relative;height:min(70svh,680px);min-height:380px;background:#0d1020;overflow:hidden;user-select:none;-webkit-user-select:none;outline-offset:-3px}
+#stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none}
+#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:16px;background:#0d1020;z-index:3}
+.hud{position:absolute;pointer-events:none;font-weight:600;text-shadow:0 2px 0 var(--out),2px 0 0 var(--out),-2px 0 0 var(--out),0 -2px 0 var(--out);z-index:2}
+#xp{inset:0 0 auto;height:12px;background:var(--deep);border:2px solid var(--out)}
+#xp i,#hp i{display:block;height:100%;width:0;background:var(--teal)}
+#clock{top:18px;left:0;right:0;text-align:center;font-size:32px;line-height:1.3}
+#lv{top:20px;right:16px;text-align:right;font-size:18px;line-height:1.4}
+#hp{left:16px;bottom:16px;width:min(230px,42vw);height:22px;border:3px solid var(--out);background:var(--deep)}
+#hp i{background:var(--red)}
+#fps{right:16px;bottom:14px;font-size:14px;color:var(--pale);text-align:right}
+#hint{left:16px;top:20px;font-size:14px;max-width:46%;line-height:1.5}
+#down{inset:0;display:none;place-content:center;font-size:28px;text-align:center}
+#stick{position:absolute;width:96px;height:96px;margin:-48px;border:3px solid var(--pale);border-radius:50%;opacity:.5;display:none;pointer-events:none;z-index:2}
+#stick i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px;border-radius:50%;background:var(--pale)}
+/* ใต้เวที */
+.under{background:var(--win);border-block:3px solid var(--out)}
+.under .in{padding:18px 0 20px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px 40px}
+.under{padding-inline:max(5vw,16px)}
+.under p{margin:0}
+.under h2{margin:0 0 6px;font-size:24px}
+.count{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.count span{flex-basis:100%;font-weight:500}
+.count button{min-height:44px;padding:6px 18px;font:600 16px Kanit,system-ui,sans-serif;color:var(--ink);background:var(--navy);border:3px solid var(--out);cursor:pointer}
+.count button[aria-pressed=true]{background:var(--teal);color:var(--out)}
+.pick{background:var(--teal);color:#1d1420}
+.pick a{color:inherit}
+.pick .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px 56px}
+.pick ul{margin:0;padding-left:20px;max-width:66ch}
+.pick li{margin-bottom:8px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:12px 18px 12px 0;border-bottom:2px solid var(--win);line-height:1.5}
+thead th{color:var(--pale);font-weight:500}
+tbody th{font-weight:600;font-size:18px;white-space:nowrap}
+.lines{background:var(--navy)}
+.bar{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0 0 18px}
+.bar b{font-weight:600}
+.bar i{display:block;height:26px;background:var(--slate)}
+.bar.no i{background:var(--teal)}
+.bar.hot i{background:var(--gold)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 56px}
+ol{margin:0;padding-left:24px}
+ol li{margin-bottom:14px;max-width:66ch}
+ol li::marker{color:var(--teal);font-weight:600}b{font-weight:600}
+.dim{color:var(--pale)}
+@media(max-width:820px){.under .in,.pick .in,.two{grid-template-columns:minmax(0,1fr)}
+.stack thead{display:none}.stack tr{display:block;padding:14px 0;border-bottom:2px solid var(--win)}.stack th,.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;color:var(--hi);font-size:14px}#hint{font-size:13px}}
+@media(max-width:600px){#hint{top:62px;max-width:70%}#clock{font-size:26px}}
+</style>
+</head>
+<body>
+<header><div class="in"><h1>คืนสุสานแบบ 3 มิติ ทำได้ 4 ทาง</h1><p>ลองเล่นได้เลย กดสลับแบบระหว่างเล่นได้ เกมไม่เริ่มใหม่</p></div></header>
+<nav class="tabs" id="tabs" aria-label="เลือกแบบภาพ"></nav>
+<div id="stage" tabindex="0" aria-label="ตัวอย่างเกม เดินด้วยปุ่ม WASD หรือลูกศร">
+  <div id="wait">กำลังโหลดตัวอย่าง 3 มิติ…</div>
+  <div class="hud" id="xp"><i></i></div><div class="hud" id="clock">00:00</div>
+  <div class="hud" id="lv"></div><div class="hud" id="hp"><i></i></div><div class="hud" id="fps"></div>
+  <div class="hud" id="hint"></div><div class="hud" id="down">ล้มแล้ว กำลังเริ่มใหม่</div>
+  <div id="stick"><i></i></div>
+</div>
+<section class="under"><div class="in"><div><h2 id="cName"></h2><p id="cText"></p></div>
+<div class="count" id="count"><span>จำนวนศัตรูในสนาม (ลองดู FPS บนเครื่องของคุณ)</span></div></div></section>
+
+<section class="band pick"><div class="in"><h2>แนะนำให้เริ่มที่ HD-2D แล้วค่อยขยับไปโวเซล</h2>
+<ul><li>ใช้สไปรต์ Kenney เดิมได้ทุกตัว ตรงกับข้อกำหนดใน PRODUCT.md ที่ต้องคงภาพพิกเซลชุดนี้ไว้</li>
+<li>กติกาเกมไม่เปลี่ยน ค่าสมดุลเดิมส่วนใหญ่ยังใช้ได้ แก้เฉพาะชั้นวาดภาพและส่วนที่ผูกกับขอบจอ</li>
+<li>ชั้นวาดภาพที่สร้างตอนนี้ใช้ต่อได้ ตัวอย่างข้างบนสลับแบบโดยไม่แตะส่วนคำนวณเกมเลย จึงเปลี่ยนเป็นโวเซลทีหลังได้โดยไม่ต้องเริ่มใหม่</li></ul></div></section>
+
+<section class="band"><div class="in"><h2>เทียบ 4 แนวทาง</h2>
+<table class="stack"><thead><tr><th>แนวทาง</th><th>งานภาพที่ต้องทำใหม่</th><th>งานโค้ด</th><th>ผลต่อการเล่น</th><th>เกมที่ใช้แนวนี้</th></tr></thead><tbody id="cmp"></tbody></table>
+<p class="dim" style="margin-top:16px">ระดับงานเป็นการประเมินจากโค้ดปัจจุบัน ยังไม่ได้ลงมือย้ายจริง</p></div></section>
+
+<section class="band lines"><div class="in two"><div><h2>โค้ดกว่าครึ่งใช้ต่อได้เลย</h2>
+<div class="bar no"><b>9,830 บรรทัด ไม่ผูกกับตัววาดภาพ</b><i style="width:100%"></i><span class="dim">ข้อมูลสกิล ไอเทม ศัตรู, RunState, BossAI, ระบบบันทึก, เมนูและการ์ด HTML</span></div>
+<div class="bar"><b>4,987 บรรทัด ผูกกับ Phaser เป็นจุด ๆ</b><i style="width:50.7%"></i><span class="dim">19 ไฟล์ เช่น Effects, Terrain, Summons, Hazards, HudScene</span></div>
+<div class="bar hot"><b>2,267 บรรทัด อยู่ใน GameScene ไฟล์เดียว</b><i style="width:23.1%"></i><span class="dim">กติกากับการวาดปนกัน ต้องแยกออกจากกันก่อน เป็นงานเสี่ยงที่สุด</span></div></div>
+<div><h2>สิ่งที่ช่วย และสิ่งที่ต้องระวัง</h2>
+<h3>เกมคำนวณตำแหน่งเองอยู่แล้ว</h3><p>ศัตรูแต่ละตัวเก็บ x, y แยกจากภาพ และไม่ได้ใช้ระบบฟิสิกส์ของ Phaser เลย ตำแหน่งเดิมจึงส่งให้ฉาก 3D วาดได้ตรง ๆ</p>
+<h3>ขอบจอไม่ใช่สี่เหลี่ยมอีกต่อไป</h3><p>กล้องเอียงเห็นด้านบนไกลกว่าด้านล่าง จุดเกิดศัตรู การเล็งเป้าบนจอ ลูกศรชี้เป้า และการวางของในฉาก ตอนนี้อิงจอ 1280×720 ต้องปรับทั้งหมด</p>
+<h3>สัญญาณเตือนต้องอยู่บนพื้นจริง</h3><p>วงเตือนและเส้นพุ่งชนของบอสต้องวาดแนบพื้น และต้องไม่ถูกต้นไม้หรือเสาบัง</p></div></div></section>
+
+<section class="band"><div class="in two"><div><h2>ลำดับงานถ้าเลือก HD-2D</h2><ol>
+<li><b>แยกการวาดออกจากกติกา</b> ใน GameScene ให้เกม 2D เดิมยังเล่นได้เหมือนเดิมทุกอย่าง</li>
+<li><b>ต่อ Three.js เป็นตัววาดสนาม</b> พื้น ตัวละคร ศัตรู กระสุน ของดรอป และกล้องเอียง</li>
+<li><b>ย้ายเอฟเฟกต์และสัญญาณเตือน</b> สกิล 20 ตัว ท่าบอส โซนอันตราย และความมืดของฉาก</li>
+<li><b>แต่งฉาก 4 ธีม</b> แสงจันทร์ โคมไฟ หมอก และของในฉากแบบมีความหนา</li>
+<li><b>วัดผลบนมือถือจริง</b> เป้าเดิมคือ 60 FPS ที่ศัตรู 300–500 ตัว พร้อมตัวเลือกปิดเงา</li></ol></div>
+<div><h2>เครื่องมือที่ใช้ทำได้</h2>
+<h3>Three.js (แนะนำ)</h3><p>ใช้ TypeScript และ Vite ชุดเดิม เมนู HTML เดิมวางทับได้ทันที ตัวอย่างหน้านี้ใช้ตัวนี้</p>
+<h3>Babylon.js หรือ PlayCanvas</h3><p>เป็นเอนจินเต็มตัว มีเครื่องมือมาให้มากกว่า แต่เกมนี้มีระบบชน เสียง และการบันทึกของตัวเองอยู่แล้ว จึงได้ประโยชน์เพิ่มไม่มาก</p>
+<h3>Godot หรือ Unity</h3><p>เหมาะถ้าจะขายบน Steam หรือทำแอป แต่ต้องเขียนเกมใหม่เกือบทั้งหมด และไฟล์สำหรับเล่นบนเว็บใหญ่ขึ้นมาก</p></div></div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script>const SHEET="data:image/png;base64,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";</script>
+<script>
+{
+const $=i=>document.getElementById(i);
+/* ───────── ข้อมูลหน้า ───────── */
+const steam=(id,n)=>`<a href="https://store.steampowered.com/app/${id}/">${n}</a>`;
+const MODES=[
+ {id:'flat',tab:'2D เดิม',name:'แบบ 2D เดิม (ไว้เทียบ)',text:'มองจากบนลงล่างตรง ๆ ภาพแบน ไม่มีแสงเงา ใช้สไปรต์ชุดเดียวกับเกมตอนนี้',ch:'sprite',pr:'sprite',fov:4,h:21,pitch:90,yaw:0},
+ {id:'hd2d',tab:'HD-2D',name:'HD-2D: สไปรต์เดิมในฉาก 3 มิติ',text:'ตัวละครยังเป็นภาพพิกเซลแผ่นเดิมที่หันเข้าหากล้อง แต่ฉาก แสง และเงาเป็น 3D จริง ได้มิติทันทีโดยไม่ต้องวาดตัวละครใหม่',ch:'sprite',pr:'voxel',fov:34,h:14.5,pitch:44,yaw:0},
+ {id:'voxel',tab:'โวเซล',name:'โวเซล: พองสไปรต์เดิมเป็นก้อน 3 มิติ',text:'โค้ดแปลงสไปรต์ 16×16 เดิมเป็นโมเดลก้อนลูกบาศก์อัตโนมัติ ตัวละครหันตามทิศที่เดินได้จริง ตัวใหญ่อย่างบอสควรแต่งมือเพิ่ม',ch:'voxel',pr:'voxel',fov:34,h:13,pitch:50,yaw:0},
+ {id:'lowpoly',tab:'โลว์โพลี',name:'โลว์โพลี: โมเดล 3 มิติเต็มตัว',text:'โมเดลใหม่ทั้งหมด มุมกล้องเฉียงแบบเกมแอ็กชัน RPG แขนขาขยับได้ โมเดลในตัวอย่างนี้ปั้นด้วยโค้ดแบบง่าย งานจริงจะใช้ชุดโมเดลสำเร็จที่ละเอียดกว่า',ch:'low',pr:'low',fov:30,h:14,pitch:47,yaw:45},
+ {id:'chase',tab:'กล้องหลังตัวละคร',name:'กล้องหลังตัวละคร: เปลี่ยนเป็นเกมอีกแนว',text:'อยู่ในฝูงศัตรูเต็มตัวและตื่นเต้นที่สุด แต่มองไม่เห็นข้างหลัง ต้องออกแบบการเกิดศัตรู ท่าบอส และปุ่มมือถือใหม่ ลากเมาส์เพื่อหมุนกล้อง',ch:'voxel',pr:'voxel',fov:58,h:7.6,pitch:17,yaw:0}];
+const CMP=[
+ ['HD-2D','น้อย: ใช้สไปรต์เดิม เพิ่มแค่ของในฉากและแสง','กลาง: เปลี่ยนชั้นวาดภาพ','แทบไม่เปลี่ยน',steam(921570,'Octopath Traveler')+', '+steam(1313140,'Cult of the Lamb')],
+ ['โวเซล','ปานกลาง: แปลงอัตโนมัติได้ แต่บอสและตัวใหญ่ต้องแต่งมือ','กลาง: เหมือน HD-2D และเพิ่มการหันตัวกับท่าเดิน','แทบไม่เปลี่ยน','<a href="https://www.crossyroad.com/">Crossy Road</a>, '+steam(1672970,'Minecraft Dungeons')],
+ ['โลว์โพลี','มาก: ศัตรูและบอส 32 แบบต้องมีโมเดลและท่าทางใหม่ และเลิกใช้ภาพพิกเซลเดิม','มาก: เพิ่มระบบโหลดโมเดลและเล่นท่าทางทีละหลายร้อยตัว','เปลี่ยนน้อย',steam(2066020,'Soulstone Survivors')],
+ ['กล้องหลังตัวละคร','เท่าโวเซลหรือโลว์โพลี แล้วแต่โมเดลที่เลือก และต้องแต่งฉากระยะไกลเพิ่ม','มากที่สุด: กล้อง การบังคับ และท่าบอสต้องทำใหม่','เปลี่ยนทั้งเกม ต้องปรับสมดุลใหม่ และเล่นบนมือถือยากขึ้น',steam(3405340,'Megabonk')]];
+const HD=['','งานภาพที่ต้องทำใหม่','งานโค้ด','ผลต่อการเล่น','เกมที่ใช้แนวนี้'];
+$('cmp').innerHTML=CMP.map(r=>'<tr>'+r.map((c,i)=>i?`<td data-l="${HD[i]}">${c}</td>`:`<th scope="row">${c}</th>`).join('')+'</tr>').join('');
+$('tabs').innerHTML=MODES.map(m=>`<button id="t-${m.id}" data-m="${m.id}" aria-pressed="false">${m.tab}</button>`).join('');
+const COUNTS=[60,150,300,480];
+$('count').insertAdjacentHTML('beforeend',COUNTS.map(c=>`<button id="n${c}" data-n="${c}">${c} ตัว</button>`).join(''));
+
+let mode=MODES[1],target=150;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const coarse=matchMedia('(pointer: coarse)').matches;
+function setMode(id,push){
+  mode=MODES.find(m=>m.id===id)||MODES[1];
+  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.m===mode.id);
+  $('cName').textContent=mode.name;$('cText').textContent=mode.text;
+  $('hint').textContent=coarse?(mode.id==='chase'?'ลากซีกซ้าย = เดิน, ซีกขวา = หมุนกล้อง':'ลากบนจอ = เดิน'):(mode.id==='chase'?'WASD = เดิน, ลากเมาส์ = หมุนกล้อง':'WASD = เดิน, 1–5 = สลับแบบ');
+  if(push)try{history.replaceState(null,'','#'+mode.id)}catch{}
+}
+function setCount(n){target=n;for(const b of $('count').querySelectorAll('button'))b.setAttribute('aria-pressed',+b.dataset.n===n)}
+setMode(location.hash.slice(1));setCount(150);
+addEventListener('hashchange',()=>setMode(location.hash.slice(1)));
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m,1)};
+$('count').onclick=e=>{const b=e.target.closest('button');if(b)setCount(+b.dataset.n)};
+
+/* ───────── ส่วนคำนวณเกม: ไม่รู้จักตัววาดภาพเลย (หน่วยเป็นช่อง 1 ช่อง = 32px ในเกมจริง) ───────── */
+const KIND={ // ค่า hp / speed / radius จาก src/data/enemies.ts
+ zombie:{frame:108,hp:12,sp:42,r:11,size:1,w:5},bat:{frame:120,hp:7,sp:92,r:9,size:1,w:2,fly:.9},
+ spider:{frame:122,hp:18,sp:58,r:11,size:1,w:3},ghost:{frame:121,hp:28,sp:54,r:12,size:1,w:2,fly:.35},
+ brute:{frame:109,hp:110,sp:38,r:17,size:1.5,w:.6}};
+const KEYS=Object.keys(KIND),WSUM=KEYS.reduce((a,k)=>a+KIND[k].w,0);
+const S={t:0,x:0,z:0,face:0,hp:80,max:80,xp:0,lv:1,kills:0,walk:0,moving:false,dead:0,hurt:0,foes:[],shots:[],gems:[],bits:[],nova:null,novaT:3,fireT:0,orbA:0};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function kindPick(){let r=Math.random()*WSUM;for(const k of KEYS)if((r-=KIND[k].w)<0)return k;return'zombie'}
+function spawn(near){const k=kindPick(),d=KIND[k],a=rnd(0,6.283),q=near?rnd(5,21):rnd(17,22);
+  S.foes.push({k,d,x:S.x+Math.cos(a)*q,z:S.z+Math.sin(a)*q,hp:d.hp,ph:rnd(0,6.28),face:0,flash:0,kx:0,kz:0,orbT:0,rise:near?0:1})}
+function reset(){Object.assign(S,{hp:S.max,xp:0,lv:1,kills:0,t:0,dead:0,foes:[],shots:[],gems:[],nova:null});for(let i=0;i<target*.6;i++)spawn(true)}
+function hit(e,dmg,fx,fz,kn){if(e.hp<=0)return;e.hp-=dmg;e.flash=.1;const l=Math.hypot(e.x-fx,e.z-fz)||1;e.kx+=(e.x-fx)/l*kn;e.kz+=(e.z-fz)/l*kn;
+  if(e.hp<=0){S.kills++;if(S.gems.length<350)S.gems.push({x:e.x,z:e.z,ph:e.ph});
+    for(let i=0;i<7&&S.bits.length<400;i++)S.bits.push({x:e.x,y:.5*e.d.size,z:e.z,vx:rnd(-3,3),vy:rnd(2,6),vz:rnd(-3,3),t:rnd(.4,.8),k:e.k})}}
+const grid=new Map(),cell=(x,z)=>(Math.floor(x)+5000)*10007+Math.floor(z)+5000;
+/* ของในฉาก: สุ่มคงที่ตามช่องแผนที่ แบบเดียวกับ systems/Decor.ts */
+const CH=9;
+function hash(x,y,i){let h=(x*374761393+y*668265263+i*2147483647)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296}
+const chunks=new Map();
+function chunk(cx,cz){const k=cx+','+cz;let c=chunks.get(k);if(c)return c;c=[];
+  const kinds=['tomb','tomb','cross','tomb','rock','barrel','tree','lamp'];
+  for(let i=0;i<4;i++){if(hash(cx,cz,i*7+1)<.22)continue;const x=(cx+.12+.76*hash(cx,cz,i*7+3))*CH,z=(cz+.12+.76*hash(cx,cz,i*7+4))*CH;
+    if(Math.hypot(x,z)<2.5||c.some(p=>Math.hypot(p.x-x,p.z-z)<1.6))continue;
+    c.push({k:kinds[Math.floor(hash(cx,cz,i*7+2)*kinds.length)],x,z,rot:(hash(cx,cz,i*7+5)-.5)*.5})}
+  if(hash(cx,cz,91)<.3){const x=(cx+.2)*CH,z=(cz+.5)*CH;for(let i=0;i<4;i++)if(!c.some(p=>Math.hypot(p.x-x-i,p.z-z)<1.2))c.push({k:'fence',x:x+i,z,rot:0})}
+  if(chunks.size>600)chunks.clear();chunks.set(k,c);return c}
+function eachProp(R,fn){const a=Math.floor((S.x-R)/CH),b=Math.floor((S.x+R)/CH),c=Math.floor((S.z-R)/CH),d=Math.floor((S.z+R)/CH);
+  for(let i=a;i<=b;i++)for(let j=c;j<=d;j++)for(const p of chunk(i,j))fn(p)}
+function step(dt,ix,iz){
+  S.t+=dt;if(S.dead>0){S.dead-=dt;if(S.dead<=0)reset();return}
+  const il=Math.hypot(ix,iz);S.moving=il>.1;
+  if(S.moving){const v=4.7/Math.max(1,il);S.x+=ix*v*dt;S.z+=iz*v*dt;S.walk+=dt;S.face=Math.atan2(ix,iz)}
+  eachProp(3,p=>{const r=p.k==='tree'?.55:.7,dx=S.x-p.x,dz=S.z-p.z,l=Math.hypot(dx,dz);if(l<r&&l>0){S.x=p.x+dx/l*r;S.z=p.z+dz/l*r}});
+  if(S.foes.length<target)for(let n=Math.min(target-S.foes.length,Math.max(1,Math.ceil(target*dt*.35)));n--;)spawn();
+  while(S.foes.length>target+5)S.foes.pop();
+  grid.clear();for(const e of S.foes){const c=cell(e.x,e.z);const g=grid.get(c);g?g.push(e):grid.set(c,[e])}
+  S.hurt=Math.max(0,S.hurt-dt);S.hp=Math.min(S.max,S.hp+dt*3);S.orbA+=dt*3.4;
+  const orbs=[0,1,2].map(i=>({x:S.x+Math.cos(S.orbA+i*2.094)*2.2,z:S.z+Math.sin(S.orbA+i*2.094)*2.2}));S.orbs=orbs;
+  for(const e of S.foes){const dx=S.x-e.x,dz=S.z-e.z,l=Math.hypot(dx,dz)||1;
+    if(l>27){const a=rnd(0,6.283);e.x=S.x+Math.cos(a)*20;e.z=S.z+Math.sin(a)*20;continue}
+    let vx=dx/l,vz=dz/l;const sp=e.d.sp/32;
+    if(e.k==='bat'||e.k==='ghost'){const w=Math.sin(S.t*(e.k==='bat'?6:2.4)+e.ph)*.8;[vx,vz]=[vx-vz*w,vz+vx*w]}
+    e.face=Math.atan2(dx,dz);e.x+=(vx*sp+e.kx)*dt;e.z+=(vz*sp+e.kz)*dt;const f=Math.exp(-9*dt);e.kx*=f;e.kz*=f;e.flash-=dt;e.orbT-=dt;e.rise=Math.max(0,e.rise-dt*2);
+    const cx=Math.floor(e.x),cz=Math.floor(e.z),r=e.d.r/32;let seen=0;
+    for(let i=-1;i<2&&seen<8;i++)for(let j=-1;j<2;j++){const g=grid.get((cx+i+5000)*10007+cz+j+5000);if(g)for(const o of g){if(o===e)continue;if(++seen>8)break;const ax=e.x-o.x,az=e.z-o.z,q=Math.hypot(ax,az)||.01,m=(r+o.d.r/32)*1.25;if(q<m){e.x+=ax/q*(m-q)*.25;e.z+=az/q*(m-q)*.25}}}
+    if(l<r+.4&&S.hurt<=0){S.hp-=7;S.hurt=.45;if(S.hp<=0){S.dead=1.6;S.hp=0}}
+    if(e.orbT<=0)for(const o of orbs)if(Math.hypot(o.x-e.x,o.z-e.z)<r+.4){hit(e,9,S.x,S.z,5);e.orbT=.35;break}}
+  S.fireT-=dt;if(S.fireT<=0){S.fireT=Math.max(.16,.42-S.lv*.012);
+    const n=Math.min(6,2+Math.floor(S.lv/3));const c=S.foes.map(e=>[Math.hypot(e.x-S.x,e.z-S.z),e]).filter(q=>q[0]<11).sort((a,b)=>a[0]-b[0]).slice(0,n);
+    for(const[l,e]of c)S.shots.push({x:S.x,z:S.z,vx:(e.x-S.x)/l*13,vz:(e.z-S.z)/l*13,t:1.1})}
+  for(const b of S.shots){b.x+=b.vx*dt;b.z+=b.vz*dt;b.t-=dt;for(let i=-1;i<2&&b.t>0;i++)for(let j=-1;j<2&&b.t>0;j++){const g=grid.get((Math.floor(b.x)+i+5000)*10007+Math.floor(b.z)+j+5000);if(g)for(const e of g)if(e.hp>0&&Math.hypot(e.x-b.x,e.z-b.z)<e.d.r/32+.25){hit(e,14,S.x,S.z,4);b.t=0;break}}}
+  S.novaT-=dt;if(S.novaT<=0){S.novaT=4.5;S.nova={x:S.x,z:S.z,r:0,hit:new Set()}}
+  if(S.nova){const n=S.nova;n.r+=dt*11;for(const e of S.foes)if(!n.hit.has(e)&&Math.hypot(e.x-n.x,e.z-n.z)<n.r){n.hit.add(e);hit(e,22,n.x,n.z,9)}if(n.r>6.5)S.nova=null}
+  for(const g of S.gems){const dx=S.x-g.x,dz=S.z-g.z,l=Math.hypot(dx,dz);if(l<2.6){g.x+=dx/l*10*dt;g.z+=dz/l*10*dt}if(l<.5){g.got=1;S.xp++;if(S.xp>=5+S.lv*4){S.xp=0;S.lv++}}else if(l>26)g.got=1}
+  for(const b of S.bits){b.vy-=16*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;if(b.y<.05){b.y=.05;b.vy*=-.35;b.vx*=.6;b.vz*=.6}b.t-=dt}
+  S.foes=S.foes.filter(e=>e.hp>0);S.shots=S.shots.filter(b=>b.t>0);S.gems=S.gems.filter(g=>!g.got);S.bits=S.bits.filter(b=>b.t>0)}
+/* เล่นเองจนกว่าจะมีคนบังคับ */
+let autoA=0;
+function autopilot(dt){autoA+=dt*.28;let x=Math.cos(autoA)*.9,z=Math.sin(autoA)*.9;for(const e of S.foes){const dx=S.x-e.x,dz=S.z-e.z,l=Math.hypot(dx,dz);if(l<3.2&&l>0){x+=dx/l*(3.2-l)*.55;z+=dz/l*(3.2-l)*.55}}const l=Math.hypot(x,z)||1;return[x/l,z/l]}
+
+/* ───────── อินพุต ───────── */
+const keys=new Set(),st=$('stage');let touched=calm,yawUser=0,joy=null,drag=null;
+const DIR={KeyW:[0,-1],ArrowUp:[0,-1],KeyS:[0,1],ArrowDown:[0,1],KeyA:[-1,0],ArrowLeft:[-1,0],KeyD:[1,0],ArrowRight:[1,0]};
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const arrow=e.code.startsWith('Arrow');
+  if(DIR[e.code]&&(!arrow||document.activeElement===st)){keys.add(e.code);touched=true;if(arrow)e.preventDefault()}
+  const n=/^Digit([1-5])$/.exec(e.code);if(n)setMode(MODES[n[1]-1].id,1)});
+addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+st.addEventListener('pointerdown',e=>{st.focus({preventScroll:true});const b=st.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  try{st.setPointerCapture(e.pointerId)}catch{}
+  if(mode.id==='chase'&&(e.pointerType==='mouse'||x>b.width/2)){drag={id:e.pointerId,x:e.clientX};return}
+  joy={id:e.pointerId,x,y,dx:0,dy:0};touched=true;$('stick').style.cssText=`display:block;left:${x}px;top:${y}px`;$('stick').firstChild.style.transform=''});
+st.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId){yawUser-=(e.clientX-drag.x)*.006;drag.x=e.clientX}
+  if(joy&&joy.id===e.pointerId){const b=st.getBoundingClientRect();let x=e.clientX-b.left-joy.x,y=e.clientY-b.top-joy.y;const l=Math.hypot(x,y),m=Math.min(1,44/(l||1));x*=m;y*=m;joy.dx=x/44;joy.dy=y/44;$('stick').firstChild.style.transform=`translate(${x}px,${y}px)`}});
+for(const t of['pointerup','pointercancel'])st.addEventListener(t,e=>{if(joy&&joy.id===e.pointerId){joy=null;$('stick').style.display='none'}if(drag&&drag.id===e.pointerId)drag=null});
+
+/* ───────── ตัววาดภาพ ───────── */
+const fail=m=>{$('wait').style.display='grid';$('wait').textContent=m};
+if(!window.THREE)fail('โหลดไลบรารี 3 มิติไม่ได้ ลองเปิดหน้านี้ใหม่อีกครั้ง');
+else{const img=new Image();img.onload=()=>{try{start(img)}catch(e){console.error(e);fail('อุปกรณ์นี้เปิดภาพ 3 มิติ (WebGL) ไม่ได้')}};img.src=SHEET}
+function start(sheet){
+const T=THREE,PI=Math.PI,V=(x,y,z)=>new T.Vector3(x,y,z);
+const R=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});R.setPixelRatio(Math.min(devicePixelRatio,1.75));
+R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;st.prepend(R.domElement);
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(34,1,.5,500);cam.rotation.order='YXZ';
+sc.background=new T.Color(0x12162b);sc.fog=new T.Fog(0x12162b,30,60);
+const amb=new T.AmbientLight(0xffffff,PI),hemi=new T.HemisphereLight(0xc4ccf2,0x4a5240,0),moon=new T.DirectionalLight(0xe2e6ff,0);
+moon.castShadow=true;moon.shadow.mapSize.set(2048,2048);Object.assign(moon.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:1,far:70});moon.shadow.bias=-.0006;moon.shadow.normalBias=.03;
+sc.add(amb,hemi,moon,moon.target);
+const torch=new T.PointLight(0xffb469,0,11,1.6);sc.add(torch);
+const lamps=[0,1,2,3].map(()=>{const l=new T.PointLight(0xff9a3c,0,9,1.6);sc.add(l);return l});
+
+/* สไปรต์ */
+const cv=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const tex=c=>{const t=new T.CanvasTexture(c);t.magFilter=T.NearestFilter;t.minFilter=T.NearestFilter;t.generateMipmaps=false;t.colorSpace=T.SRGBColorSpace;return t};
+const frame=n=>{const c=cv(16),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(sheet,n%12*16,Math.floor(n/12)*16,16,16,0,0,16,16);return c};
+/* รวมชิ้นส่วนเป็น geometry เดียวพร้อมสีต่อจุด */
+function merge(list){const P=[],N=[],C=[],col=new T.Color();for(const[g0,c]of list){const g=g0.index?g0.toNonIndexed():g0;P.push(...g.attributes.position.array);N.push(...g.attributes.normal.array);col.set(c);for(let i=0;i<g.attributes.position.count;i++)C.push(col.r,col.g,col.b)}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));return g}
+/* พองสไปรต์ 16×16 เป็นก้อนโวเซล: ยิ่งใกล้กลางตัวยิ่งหนา ด้านหลังใช้สีขอบเสื้อผ้าแทนใบหน้า */
+function voxel(n,size,H,back){const d=frame(n).getContext('2d').getImageData(0,0,16,16).data,on=(x,y)=>x>=0&&y>=0&&x<16&&y<16&&d[(y*16+x)*4+3]>128;
+  const px=(x,y)=>[d[(y*16+x)*4],d[(y*16+x)*4+1],d[(y*16+x)*4+2]],dark=c=>c[0]+c[1]+c[2]<160;
+  const D=[],colr=[];for(let y=0;y<16;y++)for(let x=0;x<16;x++){let m=0;if(on(x,y)){m=9;for(let i=-4;i<5;i++)for(let j=-4;j<5;j++)if(!on(x+i,y+j))m=Math.min(m,Math.abs(i)+Math.abs(j))}D.push(m);
+    let c=[0,0,0];if(m){c=px(x,y);if(dark(c)&&m<3){let b=null,q=9;for(let i=-3;i<4;i++)for(let j=-3;j<4;j++){const l=Math.abs(i)+Math.abs(j);if(l<q&&on(x+i,y+j)&&!dark(px(x+i,y+j))){q=l;b=px(x+i,y+j)}}if(b)c=b.map(v=>v*.74)}}colr.push(c)}
+  const half=(x,y)=>on(x,y)?Math.min(H,D[y*16+x]+.5):0,fill=(x,y,z)=>Math.abs(z+.5)<half(x,y);
+  const P=[],N=[],C=[],s=size/16,col=new T.Color();
+  const face=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+  for(let y=0;y<16;y++){let bc=null;for(let x=0;x<16&&!bc;x++)if(D[y*16+x]>1&&!dark(px(x,y)))bc=px(x,y);
+   for(let x=0;x<16;x++)for(let z=-H;z<H;z++){if(!fill(x,y,z))continue;const c=back&&z<0?(bc||colr[y*16+x]).map(v=>v*.88):colr[y*16+x];col.setRGB(c[0]/255,c[1]/255,c[2]/255,T.SRGBColorSpace);
+    for(const[a,b,e]of face){if(fill(x+a,y-b,z+e))continue;const u=[b||e?1:0,a?1:0,0],w=e?[0,1,0]:[0,0,1];if(a){u[0]=0}
+      const o=[x-8+.5+a*.5,15-y+.5+b*.5,z+.5+e*.5],q=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>o.map((v,k)=>(v+(u[k]*i+w[k]*j)*.5)*s));
+      const cr=(u[1]*w[2]-u[2]*w[1])*a+(u[2]*w[0]-u[0]*w[2])*b+(u[0]*w[1]-u[1]*w[0])*e;
+      for(const k of cr>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]){P.push(...q[k]);N.push(a,b,e);C.push(col.r,col.g,col.b)}}}}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));
+  if(n===122)g.rotateX(-Math.PI/2);g.computeBoundingBox();g.translate(0,-g.boundingBox.min.y,0);return g}
+/* ชุดวัตถุที่วาดพร้อมกันครั้งเดียว */
+const all=[];
+class Batch{constructor(g,m,max,shadow=true){this.m=new T.InstancedMesh(g,m,max);this.m.frustumCulled=false;this.m.castShadow=shadow;this.m.receiveShadow=shadow&&!m.map;this.m.instanceMatrix.setUsage(T.DynamicDrawUsage);this.m.setColorAt(0,new T.Color(1,1,1));this.max=max;this.n=0;sc.add(this.m);all.push(this)}
+  add(mt,c){if(this.n>=this.max)return;this.m.setMatrixAt(this.n,mt);this.m.setColorAt(this.n++,c||WHITE)}
+  flush(){this.m.count=this.n;this.m.visible=this.n>0;if(this.n){this.m.instanceMatrix.needsUpdate=true;this.m.instanceColor.needsUpdate=true}this.n=0}}
+const WHITE=new T.Color(1,1,1),HOT=new T.Color(3,3,3),RED=new T.Color(2.4,.6,.6);
+const solid=new T.MeshLambertMaterial({vertexColors:true}),facet=new T.MeshLambertMaterial({vertexColors:true,flatShading:true}),glow=(c,o=1)=>new T.MeshBasicMaterial({color:c,transparent:o<1,opacity:o,blending:o<1?T.AdditiveBlending:T.NormalBlending,depthWrite:o>=1,fog:false});
+const box=(x,y,z,w,h,d,rx=0,ry=0,rz=0)=>new T.BoxGeometry(w,h,d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);
+const ico=(x,y,z,r,sx=1,sy=1,sz=1,dt=1)=>new T.IcosahedronGeometry(r,dt).scale(sx,sy,sz).translate(x,y,z);
+const cyl=(x,y,z,a,b,h,n=7,rx=0,rz=0)=>new T.CylinderGeometry(a,b,h,n).rotateX(rx).rotateZ(rz).translate(x,y,z);
+
+const quad=s=>new T.PlaneGeometry(s,s).translate(0,s/2,0);
+const spriteB=(n,s,max)=>new Batch(quad(s),new T.MeshLambertMaterial({map:tex(frame(n)),alphaTest:.5,side:T.DoubleSide}),max);
+const CH_FR={hero:84};for(const k of KEYS)CH_FR[k]=KIND[k].frame;
+const sz=k=>k==='hero'?1.1:KIND[k].size*1.05,mx=k=>k==='hero'?1:500;
+const chars={sprite:{},voxel:{},low:{}},props={sprite:{},voxel:{},low:{}};
+for(const k in CH_FR){chars.sprite[k]=spriteB(CH_FR[k],sz(k),mx(k));chars.voxel[k]=new Batch(voxel(CH_FR[k],sz(k),k==='spider'||k==='bat'?2:4,true),solid,mx(k))}
+/* โมเดลโลว์โพลี: [จุดหมุน, แกน, ระยะแกว่ง, เฟส, ชิ้นส่วน] */
+const eye=(x,y,z,r=.035,c=0x1a1020)=>[ico(x,y,z,r,1,1,.6,0),c];
+const legs=(c,x,y,w=.09)=>[[[-x,y,0],'x',.7,0,[[box(0,-y/2,0,w*1.5,y,w*1.7),c]]],[[x,y,0],'x',.7,PI,[[box(0,-y/2,0,w*1.5,y,w*1.7),c]]]];
+const LOW={
+ hero:[[[0,0,0],'',0,0,[[cyl(0,.38,0,.15,.34,.62,8),0x7b3f8c],[cyl(0,.12,0,.35,.37,.1,8),0xd9a441],[ico(0,.8,0,.2),0xf0b98a],[new T.ConeGeometry(.17,.36,6).scale(1,1,.55).rotateX(PI).translate(0,.6,.14),0xe8e4ee],[cyl(0,.93,0,.36,.38,.05,9),0x9b4ca3],[new T.ConeGeometry(.22,.55,7).rotateX(-.22).translate(0,1.2,-.05),0x9b4ca3],[cyl(0,.98,0,.225,.235,.07,8),0xfeae34],eye(-.07,.83,.18),eye(.07,.83,.18)]],
+  [[-.24,.6,0],'x',.5,0,[[cyl(0,-.14,.04,.06,.09,.34,6),0x8c4a9e],[ico(0,-.33,.06,.065),0xf0b98a]]],
+  [[.24,.6,0],'x',.25,PI,[[cyl(0,-.12,.1,.06,.09,.32,6,-.7),0x8c4a9e],[ico(.03,-.2,.26,.065),0xf0b98a],[cyl(.04,-.05,.28,.028,.035,1.15,6),0x8a5a3a],[ico(.04,.58,.28,.1,1,1.3,1,0),0x75e3ff]]]],
+ zombie:[[[0,0,0],'',0,0,[[box(0,.48,0,.36,.4,.22,.12),0x4c5d3a],[box(0,.34,.02,.38,.14,.24),0x6b4a35],[ico(0,.84,.05,.2,1,1.05,1),0x7fbf6a],eye(-.075,.87,.23,.045,0xfff2a8),eye(.075,.87,.23,.045,0xfff2a8),[box(0,.75,.21,.14,.035,.05),0x2a1a20]]],...legs(0x4a3a4a,.1,.28),[[-.23,.62,0],'x',.2,0,[[box(0,0,.18,.09,.09,.42),0x7fbf6a]]],[[.23,.62,0],'x',.2,2,[[box(0,-.04,.18,.09,.09,.42),0x7fbf6a]]]],
+ bat:[[[0,0,0],'',0,0,[[ico(0,.4,0,.17,1,1,1.1),0x8a5538],[new T.ConeGeometry(.06,.16,4).translate(-.09,.6,0),0x6b3f2c],[new T.ConeGeometry(.06,.16,4).translate(.09,.6,0),0x6b3f2c],eye(-.06,.44,.17,.04,0xff5a4a),eye(.06,.44,.17,.04,0xff5a4a)]],
+  [[-.12,.42,0],'z',.8,0,[[new T.ConeGeometry(.24,.5,3).scale(1,1,.12).rotateZ(PI/2).rotateX(PI/2).translate(-.25,0,0),0xbd6c4a]],9],[[.12,.42,0],'z',-.8,0,[[new T.ConeGeometry(.24,.5,3).scale(1,1,.12).rotateZ(-PI/2).rotateX(PI/2).translate(.25,0,0),0xbd6c4a]],9]],
+ spider:[[[0,0,0],'',0,0,[[ico(0,.36,-.18,.27,1,.85,1.1),0x4a2a3a],[ico(0,.44,-.22,.13,1,.9,1.2,0),0xe84537],[ico(0,.3,.17,.16),0x5c3546],eye(-.06,.35,.31,.035,0xff706d),eye(.06,.35,.31,.035,0xff706d),eye(-.12,.32,.27,.025,0xff706d),eye(.12,.32,.27,.025,0xff706d)]],
+  ...[0,1].map(g=>[[0,.3,.05],'y',.22,g*PI,[...[-1,1].flatMap(s=>[0,1].map(i=>{const z=(i*2+(g^(s>0)))*.13-.22;return[[box(s*.27,.08,z,.32,.045,.045,0,0,s*.5),0x3f2631],[box(s*.47,-.05,z,.045,.36,.045,0,0,s*.22),0x3f2631]]}).flat())],1.6])],
+ ghost:[[[0,0,0],'',0,0,[[new T.LatheGeometry([[.34,.05],[.27,.16],[.25,.42],[.24,.62],[.17,.8],[0,.88]].map(p=>new T.Vector2(...p)),9),0xdfe6f5],eye(-.08,.62,.22,.055),eye(.08,.62,.22,.055),[ico(0,.48,.24,.05,1,1.4,.5,0),0x1a1020]]],[[-.24,.46,.05],'x',.4,0,[[ico(0,0,.12,.08,.8,.8,1.7),0xdfe6f5]]],[[.24,.46,.05],'x',.4,2,[[ico(0,0,.12,.08,.8,.8,1.7),0xdfe6f5]]]],
+ brute:[[[0,0,0],'',0,0,[[ico(0,.72,0,.42,1.1,1,.85),0xd9955f],[cyl(0,.42,0,.4,.36,.2,8),0x763b36],[ico(0,1.18,.08,.25),0xeaa56c],[ico(0,1.22,.27,.1,1,1,.6),0xf4efe6],[ico(0,1.22,.33,.045,1,1,.6,0),0xc0302a],[new T.ConeGeometry(.06,.18,5).translate(0,1.48,.05),0xf4efe6]]],...legs(0xb87848,.2,.34,.14),[[-.47,.92,0],'x',.45,PI,[[cyl(0,-.22,.05,.12,.15,.5,6),0xd9955f],[ico(0,-.5,.07,.16),0xeaa56c]]],[[.47,.92,0],'x',.45,0,[[cyl(0,-.22,.05,.12,.15,.5,6),0xd9955f],[ico(0,-.5,.07,.16),0xeaa56c],[cyl(.02,-.5,.42,.13,.05,.75,6,PI/2),0x8a5a3a]]]]};
+for(const k in LOW)chars.low[k]=LOW[k].map(p=>({p,b:new Batch(merge(p[4]),facet,mx(k))}));
+
+/* ของในฉาก */
+const tr=(low)=>{const w=0x6d5560,a=[];const br=(x,y,z,l,rz,ry,t)=>{const g=low?new T.CylinderGeometry(t*.4,t,l,5):new T.BoxGeometry(t*1.6,l,t*1.6);g.translate(0,l/2,0).rotateZ(rz).rotateY(ry).translate(x,y,z);a.push([g,w])};
+  br(0,0,0,1.7,0,0,.19);br(0,1.55,0,1.1,.25,.4,.12);br(0,1.2,0,.95,-.85,.3,.09);br(0,1.4,0,.85,.95,-.5,.09);br(-.27,2.45,.1,.6,-.5,.2,.07);br(.6,1.8,-.2,.55,-.15,0,.06);br(-.62,1.9,.3,.5,.1,0,.06);return merge(a)};
+const lampG=low=>merge(low?[[cyl(0,.75,0,.04,.07,1.5,6),0x4a4a5e],[box(0,1.62,0,.26,.05,.26),0x4a4a5e],[new T.ConeGeometry(.24,.2,6).translate(0,1.98,0),0x4a4a5e]]:[[box(0,.75,0,.13,1.5,.13),0x4a4a5e],[box(0,.08,0,.32,.16,.32),0x4a4a5e],[box(0,1.55,0,.36,.08,.36),0x4a4a5e],[box(0,1.98,0,.4,.1,.4),0x4a4a5e]]);
+const PF={tomb:65,cross:64,rock:66,barrel:82,fence:77};
+for(const k in PF){props.sprite[k]=spriteB(PF[k],1,240);props.voxel[k]=new Batch(voxel(PF[k],k==='tomb'?1.15:1.05,k==='barrel'?6:k==='rock'?4:2,false),solid,240)}
+const st1=0x8590a8,st2=0x69748c;
+const tombG=()=>{const s=new T.Shape();s.moveTo(-.34,0);s.lineTo(-.34,.6);s.absarc(0,.6,.34,PI,0,true);s.lineTo(.34,0);const g=new T.ExtrudeGeometry(s,{depth:.16,bevelEnabled:true,bevelSize:.03,bevelThickness:.03,bevelSegments:1,curveSegments:5}).translate(0,.08,-.1);g.deleteAttribute('uv');return merge([[g,st1],[box(0,.07,0,.95,.14,.46),st2],[box(0,.62,.12,.3,.05,.03),0x4b546b],[box(0,.5,.12,.38,.05,.03),0x4b546b]])};
+props.low={tomb:new Batch(tombG(),facet,240),cross:new Batch(merge([[box(0,.55,0,.17,1.1,.15),st1],[box(0,.76,0,.62,.17,.15),st1],[box(0,.07,0,.5,.14,.4),st2]]),facet,240),
+ rock:new Batch(merge([[ico(0,.2,0,.42,1.1,.8,.9,0),st2],[ico(.34,.1,.2,.2,1,1,1,0),st1]]),facet,240),barrel:new Batch(merge([[cyl(0,.45,0,.3,.3,.9,9),0x9a5f3d],[cyl(0,.25,0,.33,.33,.08,9),0x4a4a5e],[cyl(0,.68,0,.33,.33,.08,9),0x4a4a5e]]),facet,240),
+ fence:new Batch(merge([[box(0,.62,0,1,.06,.06),0x4d5670],[box(0,.24,0,1,.06,.06),0x4d5670],...[-.38,-.13,.12,.37].flatMap(x=>[[cyl(x,.42,0,.03,.03,.84,5),0x59637f],[new T.ConeGeometry(.06,.16,4).translate(x,.9,0),0x59637f]])]),facet,240)};
+for(const[s,l]of[['voxel',0],['low',1]]){props[s].tree=new Batch(tr(l),l?facet:solid,240);props[s].lamp=new Batch(lampG(l),l?facet:solid,240)}
+const flame=new Batch(new T.BoxGeometry(.2,.28,.2).translate(0,1.77,0),glow(0xffc15e),240,false);
+/* หญ้า */
+const tuft=new Batch(merge([-.12,0,.11].map((x,i)=>[new T.ConeGeometry(.045,.3+.1*(i%2),3).rotateZ(-x*1.8).translate(x,.16,i*.05),0x4e6a3a])),solid,900,false);
+/* พื้น */
+const gc=cv(256),gx=gc.getContext('2d');for(let y=0;y<16;y++)for(let x=0;x<16;x++){gx.fillStyle=hash(x>>1,y,5)<.5?'#3b4c33':'#435539';gx.fillRect(x*16,y*16,16,16)}
+for(let i=0;i<620;i++){gx.fillStyle=['#55694a','#2f3e2a','#5f7350'][i%3];gx.fillRect(hash(i,1,1)*256|0,hash(i,2,1)*256|0,i%5?1:2,1)}
+const gt=tex(gc);gt.wrapS=gt.wrapT=T.RepeatWrapping;gt.repeat.set(10,10);gt.anisotropy=4;gt.generateMipmaps=true;gt.minFilter=T.LinearMipmapLinearFilter;
+const ground=new T.Mesh(new T.PlaneGeometry(320,320).rotateX(-PI/2),new T.MeshLambertMaterial({map:gt}));ground.receiveShadow=true;sc.add(ground);
+/* ท้องฟ้า (เห็นเฉพาะกล้องหลังตัวละคร) */
+const sky=new T.Group(),moonM=new T.Mesh(new T.CircleGeometry(5.5,32),new T.MeshBasicMaterial({color:0xf4efe6,fog:false}));moonM.position.set(-38,27,-88);
+const sp=[];for(let i=0;i<420;i++){const a=hash(i,3,3)*6.283,h=.08+hash(i,4,3)*.9;sp.push(Math.cos(a)*95*Math.cos(h),Math.sin(h)*95,Math.sin(a)*95*Math.cos(h))}
+const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(sp,3));sky.add(moonM,new T.Points(sg,new T.PointsMaterial({color:0xc0cbdc,size:2,sizeAttenuation:false,fog:false})));sc.add(sky);
+/* กระสุนและเอฟเฟกต์ */
+const bolt=new Batch(new T.OctahedronGeometry(.17,1),glow(0xc8f6ff),300,false),boltG=new Batch(new T.IcosahedronGeometry(.34,1),glow(0x2f9fdc,.4),300,false);
+const orb=new Batch(new T.IcosahedronGeometry(.18,1),glow(0xc9ffe0),3,false),orbG=new Batch(new T.IcosahedronGeometry(.36,1),glow(0x25a56a,.45),3,false);
+const gem=new Batch(new T.OctahedronGeometry(.17,0).scale(.75,1.15,.75),new T.MeshLambertMaterial({color:0x3fb2ff,emissive:0x1469b8,flatShading:true}),350);
+const bit=new Batch(new T.BoxGeometry(.13,.13,.13),new T.MeshLambertMaterial({color:0xffffff}),400);
+const BC={zombie:0x8fd36a,bat:0xbd6c4a,spider:0xe84537,ghost:0xdfe6f5,brute:0xeaa56c};for(const k in BC)BC[k]=new T.Color(BC[k]);
+const ring=new T.Mesh(new T.RingGeometry(.86,1,56).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x43e1b3,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}));sc.add(ring);
+
+/* ───────── วาดหนึ่งเฟรม ───────── */
+const M=new T.Matrix4(),M2=new T.Matrix4(),Q=new T.Quaternion(),Q2=new T.Quaternion(),E=new T.Euler(0,0,0,'YXZ'),P=V(),SC=V(),AX={x:V(1,0,0),y:V(0,1,0),z:V(0,0,1)};
+const at=(x,y,z,s=1,rx=0,ry=0,rz=0)=>M.compose(P.set(x,y,z),Q.setFromEuler(E.set(rx,ry,rz)),SC.set(s,s,s));
+const c={fov:mode.fov,h:mode.h,pitch:mode.pitch,yaw:mode.yaw,x:0,z:0,lit:mode.id==='flat'?0:1};let yawC=0;
+function figure(k,x,y,z,face,ph,col,moving){
+  const cy=c.yaw*PI/180;
+  if(mode.ch==='sprite'){const flat=mode.id==='flat',lean=flat?-c.pitch*PI/180:-c.pitch*PI/180*.42,s=sz(k);
+    const right=Math.sin(face)*Math.cos(cy)-Math.cos(face)*Math.sin(cy);
+    E.set(lean,cy,0);Q.setFromEuler(E);if(right<-.05)Q.multiply(Q2.setFromAxisAngle(AX.y,PI));
+    const b=moving?Math.abs(Math.sin(ph*9))*.07:0;
+    M.compose(P.set(x,flat?.3+y*.2+(z-S.z)*.004:y+b,z+(flat?s/2:0)),Q,SC.set(1,1+(moving?Math.sin(ph*18)*.03:0),1));chars.sprite[k].add(M,col)}
+  else if(mode.ch==='voxel'){at(x,y+(moving?Math.abs(Math.sin(ph*8))*.12:0),z,1,moving?.08:0,face,moving?Math.sin(ph*8)*.13:0);chars.voxel[k].add(M,col)}
+  else{at(x,y+(moving?Math.abs(Math.sin(ph*7))*.05:0),z,k==='brute'?1.05:1,0,face,moving?Math.sin(ph*7)*.04:0);
+    for(const{p,b}of chars.low[k]){if(!p[1])b.add(M,col);else{M2.makeRotationAxis(AX[p[1]],(moving||k==='bat')?Math.sin(ph*7*(p[5]?p[5]/3:1)+p[3])*p[2]:0).setPosition(...p[0]);b.add(M2.premultiply(M),col)}}}}
+function draw(dt){
+  const k=calm?1:1-Math.exp(-5*dt);let ty=mode.yaw;
+  if(mode.id==='chase'){if(!touched||(!drag&&S.moving)){let d=S.face+PI-yawC;d=Math.atan2(Math.sin(d),Math.cos(d));if(!touched)yawC+=d*Math.min(1,dt*1.1)}ty=(yawC+yawUser)*180/PI}
+  let dy=((ty-c.yaw)%360+540)%360-180;c.yaw+=dy*(mode.id==='chase'?Math.min(1,k*2):k);
+  for(const q of['fov','h','pitch'])c[q]+=(mode[q]-c[q])*k;c.lit+=((mode.id==='flat'?0:1)-c.lit)*k;
+  c.x+=(S.x-c.x)*(1-Math.exp(-9*dt));c.z+=(S.z-c.z)*(1-Math.exp(-9*dt));
+  const asp=cam.aspect,hh=c.h*Math.max(1,Math.min(1.7,1.25/asp)),dist=hh/2/Math.tan(c.fov*PI/360),pr=c.pitch*PI/180,yr=c.yaw*PI/180,ch=mode.id==='chase'?1.5:.4;
+  cam.fov=c.fov;cam.near=Math.max(.3,dist-60);cam.far=dist+170;cam.rotation.set(-pr,yr,0);
+  cam.position.set(c.x+Math.sin(yr)*Math.cos(pr)*dist,ch+Math.sin(pr)*dist,c.z+Math.cos(yr)*Math.cos(pr)*dist);cam.updateProjectionMatrix();
+  sc.fog.near=dist+(mode.id==='chase'?6:7);sc.fog.far=dist+(mode.id==='chase'?34:36);if(mode.id==='flat'){sc.fog.near=dist+50;sc.fog.far=dist+90}
+  sky.visible=mode.id==='chase';sky.position.set(cam.position.x,0,cam.position.z);
+  const L=c.lit;amb.intensity=PI*(1-L)*1.0;hemi.intensity=2.3*L;moon.intensity=3.1*L;torch.intensity=20*L;
+  const mxr=Math.round(c.x),mzr=Math.round(c.z);moon.target.position.set(mxr,0,mzr);moon.position.set(mxr-13,24,mzr+(mode.id==='lowpoly'?4:9));
+  moon.castShadow=L>.3;
+  ground.position.set(Math.round(c.x/16)*16,0,Math.round(c.z/16)*16);
+  torch.position.set(S.x,3.2,S.z+.6);
+  /* ฉาก */
+  const lp=[],set=props[mode.pr],Rv=mode.id==='chase'?36:24;
+  eachProp(Rv,p=>{const kk=p.k;
+    if(mode.pr==='sprite'){if(!set[kk])return;at(p.x,.05+(p.z-S.z)*.001,p.z+.5,1,-PI/2);set[kk].add(M)}
+    else{at(p.x,0,p.z,1,0,kk==='fence'?0:p.rot,kk==='cross'||kk==='tomb'?p.rot*.22:0);set[kk].add(M);if(kk==='lamp'){flame.add(M);lp.push(p)}}});
+  lp.sort((a,b)=>Math.hypot(a.x-S.x,a.z-S.z)-Math.hypot(b.x-S.x,b.z-S.z));
+  lamps.forEach((l,i)=>{const p=lp[i];l.intensity=p?L*(20+(calm?0:Math.sin(S.t*9+i*2)*2)):0;if(p)l.position.set(p.x,1.8,p.z)});
+  if(mode.id!=='flat'){const gx0=Math.floor(S.x/1.6),gz0=Math.floor(S.z/1.6);for(let i=-14;i<15;i++)for(let j=-14;j<15;j++){const h=hash(gx0+i,gz0+j,17);if(h<.35){at((gx0+i+hash(gx0+i,gz0+j,18))*1.6,0,(gz0+j+hash(gx0+i,gz0+j,19))*1.6,.6+h*2,0,h*18);tuft.add(M)}}}
+  /* ตัวละคร */
+  if(S.dead<=0||S.dead>1.2)figure('hero',S.x,0,S.z,S.face,S.walk,S.hurt>.3?RED:WHITE,S.moving);
+  for(const e of S.foes)figure(e.k,e.x,(e.d.fly?e.d.fly+Math.sin(S.t*3+e.ph)*.12:0)-e.rise*(mode.id==='flat'||e.d.fly?0:1.1),e.z,e.face,S.t*.8+e.ph,e.flash>0?HOT:WHITE,true);
+  for(const b of S.shots){at(b.x,.6,b.z,1,S.t*9,0);bolt.add(M);boltG.add(M)}
+  for(const o of S.orbs||[]){at(o.x,.65,o.z);orb.add(M);orbG.add(M)}
+  for(const g of S.gems){at(g.x,.26+Math.sin(S.t*3+g.ph)*.06,g.z,1,0,S.t*2+g.ph);gem.add(M)}
+  for(const b of S.bits){at(b.x,b.y,b.z,Math.min(1,b.t*3),b.t*9,b.t*7);bit.add(M,BC[b.k])}
+  ring.visible=!!S.nova;if(S.nova){ring.position.set(S.nova.x,.12,S.nova.z);ring.scale.setScalar(S.nova.r+.01);ring.material.opacity=1-S.nova.r/6.6}
+  for(const b of all)b.flush();R.render(sc,cam)}
+
+/* ───────── วนเกม ───────── */
+const fit=()=>{const w=st.clientWidth,h=st.clientHeight;R.setSize(w,h,false);cam.aspect=w/h};
+const ro=new ResizeObserver(fit);ro.observe(st);fit();
+let seen=true;const io=new IntersectionObserver(e=>{seen=e[e.length-1].isIntersecting});io.observe(st);
+reset();$('wait').style.display='none';
+let last=performance.now(),fr=0,ft=last,hudT=0;
+const tick=now=>{requestAnimationFrame(tick);const raw=(now-last)/1000;last=now;if(!seen)return void(ft=now,fr=0);
+  const dt=Math.min(.05,raw);let ix=0,iz=0;for(const q of keys){ix+=DIR[q][0];iz+=DIR[q][1]}if(joy){ix+=joy.dx;iz+=joy.dy}
+  let wx,wz;if(!touched)[wx,wz]=autopilot(dt);else{const y=c.yaw*PI/180;wx=ix*Math.cos(y)+iz*Math.sin(y);wz=-ix*Math.sin(y)+iz*Math.cos(y)}
+  if(!(calm&&!keys.size&&!joy))step(dt,wx,wz);
+  draw(dt);fr++;
+  if(now-ft>500){$('fps').textContent=`FPS ${Math.round(fr*1000/(now-ft))}, ศัตรู ${S.foes.length}`;ft=now;fr=0}
+  if(now-hudT>100){hudT=now;const t=Math.floor(S.t);$('clock').textContent=String(t/60|0).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+    $('lv').textContent=`Lv ${S.lv}, กำจัด ${S.kills}`;$('xp').firstChild.style.width=S.xp/(5+S.lv*4)*100+'%';$('hp').firstChild.style.width=S.hp/S.max*100+'%';$('down').style.display=S.dead>0?'grid':'none'}};
+requestAnimationFrame(tick);
+window.__demo={S,R,c}}
+}
+</script>
+</body>
+</html>
