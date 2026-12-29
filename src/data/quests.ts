@@ -24,6 +24,11 @@ export interface SaveStats {
   mutations: number;
   /** จำนวนบอสที่ล้มได้มากที่สุดในโหมดล่าบอสรอบเดียว */
   huntBest: number;
+  /** ผลงานจากการกดเอง (สะสม): ขัดจังหวะ / ทำให้บอสเสียหลัก / ล้มบอสโดยไม่เสีย HP / ล้มบอสได้เกรด S */
+  interrupts: number;
+  breaks: number;
+  flawless: number;
+  sGrades: number;
 }
 
 export interface QuestView {
@@ -115,6 +120,23 @@ export const QUESTS: QuestDef[] = [
   {
     id: 'bosshunt', name: { th: 'สิบศพในคืนเดียว', en: 'Ten in One Night' }, desc: { th: 'ล้มบอสครบทุกตัวในโหมดล่าบอส', en: 'Fell every boss in Boss Hunt' },
     goal: HUNT_TOTAL, value: (s) => s.stats.huntBest, title: { th: 'พรานล่าบอส', en: 'Bossbane' },
+  },
+  // ── วัดฝีมือการกด: ให้ฉายาเท่านั้น
+  {
+    id: 'silencer', name: { th: 'เงียบเดี๋ยวนี้', en: 'Not Another Word' }, desc: { th: 'ขัดจังหวะศัตรูที่กำลังร่ายด้วยการพุ่งชน ท่าไม้ตาย หรือถัง รวม 25 ครั้ง', en: 'Interrupt 25 casts with a dash, your ability or a barrel' },
+    goal: 25, value: (s) => s.stats.interrupts, title: { th: 'ผู้ปิดปากคนตาย', en: 'Silencer of the Dead' },
+  },
+  {
+    id: 'breaker', name: { th: 'ล้มยักษ์', en: 'Off Balance' }, desc: { th: 'ทำให้บอสเสียหลักรวม 10 ครั้ง', en: 'Stagger bosses 10 times in total' },
+    goal: 10, value: (s) => s.stats.breaks, title: { th: 'ผู้โค่นยักษ์', en: 'Giantbreaker' },
+  },
+  {
+    id: 'flawless', name: { th: 'ไร้รอยแผล', en: 'Untouched' }, desc: { th: 'ล้มบอสโดยไม่เสีย HP เลย 1 ครั้ง', en: 'Defeat a boss without losing any HP' },
+    goal: 1, value: (s) => s.stats.flawless, title: { th: 'ผู้ไร้รอยแผล', en: 'The Unscarred' },
+  },
+  {
+    id: 'virtuoso', name: { th: 'เพลงดาบสุสาน', en: 'Grave Virtuoso' }, desc: { th: 'ล้มบอสได้เกรด S รวม 8 ครั้ง', en: 'Earn 8 S grades against bosses' },
+    goal: 8, value: (s) => s.stats.sGrades, title: { th: 'ปรมาจารย์แห่งคืนสุสาน', en: 'Virtuoso of the Grave Night' },
   },
 ];
 

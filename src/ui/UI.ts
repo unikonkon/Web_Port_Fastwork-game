@@ -32,6 +32,7 @@ import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout }
 import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type MutationDef } from '../data/mutations';
 import { LEGEND, MARKS } from '../data/mapmarks';
 import { PACT_MAP } from '../data/pacts';
+import type { BossReport } from '../data/prowess';
 import { QUESTS, type QuestDef } from '../data/quests';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { GOAL_BOSS_HP, GOALS, ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
@@ -192,6 +193,7 @@ export class UI {
 
     bus.on('boot:ready', () => this.show('menu'));
     bus.on('ui:toast', (msg: string, kind = 'info') => this.toast(msg, kind));
+    bus.on('ui:bossGrade', (r: BossReport) => this.pushToast(this.gradeHtml(r), 'grade', 5000));
     bus.on('ui:levelup', (p: LevelUpPayload) => {
       this.levelUp = p;
       this.banishMode = false;
@@ -779,13 +781,23 @@ export class UI {
 
   // ═══════════════════════════ toast ═══════════════════════════
   private toast(msg: string, kind: string): void {
+    this.pushToast(esc(msg), kind, 2400);
+  }
+
+  /** ผลงานสู้บอสหนึ่งตัว: ตราเกรด + ชื่อ + ตัวเลข (ใช้ทั้งข้อความกลางรอบและหน้าสรุปผล) */
+  private gradeHtml(r: BossReport): string {
+    const line = t('gradeLine', { t: fmtTime(r.time), h: r.hits, d: r.dodges, b: r.breaks });
+    return `<b class="grade grade-${r.grade}" role="img" aria-label="${t('gradeOf', { g: r.grade })}">${r.grade}</b><span class="g-main"><b>${esc(t(ENEMIES[r.id].name))}</b><small>${line}</small></span>`;
+  }
+
+  private pushToast(html: string, kind: string, ms: number): void {
     const el = document.createElement('div');
     el.className = `toast toast-${kind}`;
-    el.textContent = msg;
+    el.innerHTML = html;
     this.toasts.appendChild(el);
     while (this.toasts.children.length > 4) this.toasts.firstElementChild?.remove();
-    setTimeout(() => el.classList.add('out'), 2400);
-    setTimeout(() => el.remove(), 2900);
+    setTimeout(() => el.classList.add('out'), ms);
+    setTimeout(() => el.remove(), ms + 500);
   }
 
   // ═══════════════════════════ render ═══════════════════════════
@@ -2006,6 +2018,7 @@ export class UI {
       if (id === 'dash') return [`dash_${run.dashDef.id}`, t('srcDash')];
       if (id === 'thorns') return ['poison', t('srcThorns')];
       if (id === 'corpse') return ['corpse_fuse', t('srcCorpse')];
+      if (id === 'barrel') return ['corpse_fuse', t('srcBarrel')];
       const own = run.getSkill(id);
       return [id, t(own?.evolved ? own.def.evoName : SKILL_MAP[id].name)];
     };
@@ -2078,6 +2091,7 @@ export class UI {
           ${rw.score !== undefined ? `<dt>${t('score')}</dt><dd class="gain">${rw.score}</dd>` : ''}
           <dt>${t('mastery')}</dt><dd>+${rw.masteryGain}</dd>
         </dl>
+        ${r.run.bossLog.length ? `<h3>${t('bossGrades')}</h3><ul class="grades">${r.run.bossLog.map((b) => `<li>${this.gradeHtml(b)}</li>`).join('')}</ul>` : ''}
         ${rewards.length ? `<h3>${t('rewards')}</h3><ul class="rewards">${rewards.map((x) => `<li>${this.icon('evo')} ${esc(x)}</li>`).join('')}</ul>` : ''}</div>
         <div><h3>${t('dmgBySource')}</h3>${this.dealtHtml(r.run)}</div>
         <div><h3>${t('finalBuild')}</h3>${this.buildHtml(r.run)}</div>

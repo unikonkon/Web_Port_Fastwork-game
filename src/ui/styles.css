@@ -1431,6 +1431,59 @@ ul.titles li {
 .toast-item {
   color: var(--teal);
 }
+/* ผลงานสู้บอส: ตราเกรด (S ทอง = รางวัล, A เขียว, B ซีด, C จาง) + ชื่อ + ตัวเลข */
+.toast-grade,
+.grades li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.toast-grade {
+  padding: 6px 14px 6px 8px;
+}
+.grade {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  background: var(--navy);
+  border: 3px solid var(--out);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--pale);
+}
+.grade-S {
+  background: var(--gold);
+  color: var(--out);
+}
+.grade-A {
+  color: var(--teal);
+}
+.grade-C {
+  opacity: 0.75;
+}
+.g-main {
+  display: grid;
+  line-height: 1.3;
+}
+.g-main small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--pale);
+  font-variant-numeric: tabular-nums;
+}
+.pause-grid :is(.inset, .grades) + h3 {
+  margin-top: 10px;
+}
+.grades {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
 @keyframes toast-in {
   from {
     opacity: 0;

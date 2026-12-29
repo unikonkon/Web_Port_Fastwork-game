@@ -44,6 +44,7 @@ export interface SaveData {
 const KEY = 'gravenight_save_v1';
 const STATS0: SaveStats = {
   dashes: 0, ults: 0, reactions: 0, altars: 0, mimics: 0, bestEvos: 0, bestCurseWin: 0, endlessBest: 0, dailyDays: 0, buys: 0, bounties: 0, pacts: 0, mutations: 0, huntBest: 0,
+  interrupts: 0, breaks: 0, flawless: 0, sGrades: 0,
 };
 const DEFAULTS: SaveData = {
   highestCleared: 0,
@@ -200,6 +201,10 @@ export interface RunSummary {
   bounties: number;
   pacts: number;
   mutations: number;
+  interrupts: number;
+  breaks: number;
+  flawless: number;
+  sGrades: number;
   /** ด่านประจำวัน: วันที่ของด่าน */
   dailyDate?: string;
   /** โหมดล่าบอส: ผลของรอบนี้ */
@@ -255,6 +260,10 @@ export function recordRun(s: RunSummary): RunRewards {
   st.bounties += s.bounties;
   st.pacts += s.pacts;
   st.mutations += s.mutations;
+  st.interrupts += s.interrupts;
+  st.breaks += s.breaks;
+  st.flawless += s.flawless;
+  st.sGrades += s.sGrades;
   st.bestEvos = Math.max(st.bestEvos, s.evos);
   if (s.victory) st.bestCurseWin = Math.max(st.bestCurseWin, s.curses.length);
   if (s.mode === 'endless' && s.time > st.endlessBest) {

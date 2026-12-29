@@ -98,6 +98,8 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   // ของในฉากที่ทำลายได้ / สิ่งกีดขวาง / พื้นที่อันตราย
   pp_grave: td(65, 32),
   pp_barrel: td(82, 32),
+  pp_barrel_ash: { ...td(82, 32), swap: { '#bd6c4a': '#9b4ca3', '#eaa56c': '#d176d0' } }, // ถังเถ้าวิญญาณ
+  pp_barrel_toxin: { ...td(82, 32), swap: { '#bd6c4a': '#25956a', '#eaa56c': '#43e1b3' } }, // ถังหมักพิษ
   sd_cross: td(64, 32),
   sd_rock: td(66, 32),
   sd_pillar: td(40, 32),

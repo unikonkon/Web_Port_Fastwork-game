@@ -73,6 +73,7 @@ import { ITEM_MAP, type ItemDef } from '../data/items';
 import type { Loadout } from '../data/loadout';
 import { MUT_MAP, type MutTier } from '../data/mutations';
 import type { PactDef } from '../data/pacts';
+import { CAST, KICK, type BossReport } from '../data/prowess';
 import { SKILL_MAP } from '../data/skills';
 import { GOAL_BOSS_HP, ROUTE_COINS, rollRoutes, TWISTS, type RouteOption, type TwistId } from '../data/stages';
 import { THEME_IDS, THEMES, type ThemeDef, type ThemeId } from '../data/themes';
@@ -160,7 +161,7 @@ const DESPAWN_DIST = SPAWN_RING + 500;
 const KILL_COLORS: Record<string, number> = {
   zombie: 0x8fb36a, bat: 0x9a6fd0, skeleton: 0xa8744a, ghost: 0xcfe8ff, brute: 0xb09a86,
   spitter: 0xc9b8ff, charger: 0xc0cbdc, bloater: 0xffc070, splitter: 0x8b9bb4, mite: 0xbd6c4a, witch: 0xd176d0, mimic: 0xfeae34,
-  bulwark: 0x9fb4d8, mender: 0x8be36b, drummer: 0xff9a5a, burrower: 0xc89058, lantern: 0xffe08a, leech: 0x9b4ca3, firebrand: 0xff8a3c, hound: 0xbd6c4a, lobber: 0xc0cbdc, stalker: 0xa58bff, egg: 0xc0cbdc, grave: 0x8b9bb4, grave_old: 0x8b9bb4, barrel: 0xffb061,
+  bulwark: 0x9fb4d8, mender: 0x8be36b, drummer: 0xff9a5a, burrower: 0xc89058, lantern: 0xffe08a, leech: 0x9b4ca3, firebrand: 0xff8a3c, hound: 0xbd6c4a, lobber: 0xc0cbdc, stalker: 0xa58bff, egg: 0xc0cbdc, grave: 0x8b9bb4, grave_old: 0x8b9bb4, barrel: 0xffb061, barrel_ash: 0xd176d0, barrel_toxin: 0x8be36b,
 };
 const MAX_BULLETS = 220;
 /** จำนวนสูงสุดบนจอของศัตรูชนิดพิเศษ (กันกระสุน/ลูกน้องล้นจอ) */
@@ -179,6 +180,8 @@ const ELITE_CHEST_CHANCE = 0.15 * PACE;
 /** หลังล้มบอสปิดด่าน: เว้นให้เก็บของก่อนหน้าเลือกเส้นทางจะขึ้น (วินาที) */
 const ROUTE_DELAY = 2.6;
 const BUFF_TINT = 0xffb080;
+/** เล็งเอง: ตัวชี้ห่างถังไม่เกินกี่ px จึงนับว่าเล็งถัง */
+const TUB_SNAP = 34;
 /** โหมดไม่สิ้นสุด: บอสตัวถัดไปออกหลังล้มตัวก่อนกี่วินาที และ HP ศัตรูเพิ่มต่อรอบ */
 const ENDLESS_BOSS_EVERY = STAGE_LEN;
 const ENDLESS_HP_STEP = 0.6;
@@ -326,6 +329,12 @@ export class GameScene extends Phaser.Scene implements World {
 
   lead(sec: number): { x: number; y: number } {
     return { x: this.player.x + this.pvx * sec, y: this.player.y + this.pvy * sec };
+  }
+
+  get aimPoint(): { x: number; y: number } | null {
+    if (this.aiming) return { x: this.aimAt.x, y: this.aimAt.y };
+    const m = this.marked;
+    return m && m.hideT <= 0 ? { x: m.x, y: m.y } : null;
   }
 
   get duel(): boolean {
@@ -723,7 +732,24 @@ export class GameScene extends Phaser.Scene implements World {
     if (m && m.hideT <= 0) this.hazards.reticle(m.x, m.y, m.radius + 7);
     if (!this.aiming) return;
     this.hazards.aimLine(this.player.x, this.player.y, this.player.aim);
-    this.hazards.reticle(this.aimAt.x, this.aimAt.y, 11);
+    const tub = this.aimedTub();
+    if (tub) this.hazards.reticle(tub.x, tub.y, tub.radius + 6);
+    else this.hazards.reticle(this.aimAt.x, this.aimAt.y, 11);
+    // ท่าไม้ตายพร้อมและเล็งได้: วงที่จะลง
+    const area = this.actions.aimedArea(this.aimAt);
+    if (area) this.hazards.aura(area.x, area.y, area.r, 0x69ffd4, 0.45);
+  }
+
+  /** ถังระเบิดใต้ตัวชี้ (เล็งเองอยู่เท่านั้น) */
+  private aimedTub(): Enemy | null {
+    const { x, y } = this.aimAt;
+    let best: Enemy | null = null;
+    let bd = Infinity;
+    for (const e of this.terrain.props(x, y, TUB_SNAP, 'barrel')) {
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < bd) [bd, best] = [d, e];
+    }
+    return best;
   }
 
   /** แตะสนาม: ล็อกศัตรูที่ใกล้นิ้วที่สุด (ตัวสำคัญที่ปนอยู่ในฝูงได้เปรียบ) แตะที่ว่าง = ปลดล็อก */
@@ -732,8 +758,8 @@ export class GameScene extends Phaser.Scene implements World {
     let best: Enemy | null = null;
     let bd = MARK.reach;
     for (const e of this.enemies) {
-      if (!e.alive || e.hideT > 0 || e.def.kind === 'warden' || e.def.kind === 'prop') continue;
-      const key = e.elite || e.def.kind !== 'normal' || e.def.heal || e.def.aura || e.def.summon || e.def.guard;
+      if (!e.alive || e.hideT > 0 || e.def.kind === 'warden' || (e.def.kind === 'prop' && !e.def.prop?.explode)) continue;
+      const key = e.elite || e.def.kind === 'boss' || e.def.kind === 'miniboss' || e.def.heal || e.def.aura || e.def.summon || e.def.guard;
       const d = Math.hypot(e.x - at.x, e.y - at.y) - e.radius - (key ? MARK.favor : 0);
       if (d < bd) {
         bd = d;
@@ -998,6 +1024,8 @@ export class GameScene extends Phaser.Scene implements World {
     const e = this.spawnAt(def, x, y, { hpMul: hpMul * CURVE.bossHp[this.run.stage] })!;
     e.trait = trait ?? null;
     this.fight.begin(e);
+    // ยังไม่เคยทำให้บอสเสียหลัก: บอกวิธีหลังข้อความชื่อบอส
+    if (!save.stats.breaks && !this.run.breaks && !this.run.bossLog.length) this.delay(3, () => this.fight.on && this.toast(t('poiseHint'), 'info'));
     return e;
   }
 
@@ -1073,6 +1101,7 @@ export class GameScene extends Phaser.Scene implements World {
       const def = e.def;
       // ของในฉาก: ไม่เดิน ไม่ตี — แค่กะพริบเมื่อโดน
       if (def.kind === 'prop') {
+        if (e.slideT > 0 && this.slideTub(e, dt)) continue;
         if (e.flash > 0) e.flash -= dt;
         const key = e.flash > 0 ? 1 : 0;
         if (key !== e.tintKey) {
@@ -1155,11 +1184,9 @@ export class GameScene extends Phaser.Scene implements World {
             if (d < FROSTBOUND_RADIUS) frost = 0.3;
             break;
           case 'caller':
-            if ((e.attackT += dt) >= 6 && d < 700) {
+            if ((e.attackT += dt) >= 6 && d < 700 && e.state === 0 && e.stunT <= 0) {
               e.attackT = 0;
-              const kid = ENEMIES[CAPS[def.id] ? 'skeleton' : def.id];
-              this.fx.ring(e.x, e.y, 60, 0xd176d0, 0.35);
-              for (let n = 0; n < 2; n++) this.spawnAt(kid, e.x + (Math.random() - 0.5) * 60, e.y + (Math.random() - 0.5) * 60, { quiet: true });
+              e.startCast('call');
             }
             break;
         }
@@ -1173,7 +1200,11 @@ export class GameScene extends Phaser.Scene implements World {
         vy *= k;
       }
 
-      if (e.state !== 0) {
+      if (this.fight.isDown(e)) contact = 0; // เสียหลักอยู่: เข้าไปสวนประชิดได้
+      if (e.castKind) {
+        vx = vy = 0;
+        this.updateCast(e, dt);
+      } else if (e.state !== 0) {
         // ตั้งท่า → พุ่งตามเส้นที่ล็อกไว้ → พัก (อัศวินคลั่งและบอส)
         const c = def.charge!;
         if (e.stunT > 0 && e.state === 1 && !def.phases) {
@@ -1258,24 +1289,12 @@ export class GameScene extends Phaser.Scene implements World {
               e.aiT = every;
             }
           } else if (def.summon) {
-            e.aiT = def.summon.every;
-            if (d < 720) {
-              this.fx.ring(e.x, e.y, 60, 0xd176d0, 0.35);
-              for (let n = 0; n < def.summon.count; n++) {
-                this.spawnAt(ENEMIES[def.summon.id], e.x + (Math.random() - 0.5) * 70, e.y + (Math.random() - 0.5) * 70, { quiet: true });
-              }
-            }
+            if (d < 720) e.startCast('summon');
+            else e.aiT = 1;
           } else if (def.heal) {
-            // ตัวฮีล: ฟื้นเลือดให้พวกในวง (ไม่รวมบอส)
-            e.aiT = def.heal.every;
-            let healed = false;
-            for (const o of this.grid.query(e.x, e.y, def.heal.radius, this.buf)) {
-              if (!o.alive || o.def.kind !== 'normal' || o.hp >= o.maxHp) continue;
-              if ((o.x - e.x) ** 2 + (o.y - e.y) ** 2 > def.heal.radius ** 2) continue;
-              o.hp = Math.min(o.maxHp, o.hp + o.maxHp * def.heal.pct);
-              healed = true;
-            }
-            if (healed) this.fx.ring(e.x, e.y, def.heal.radius, 0x8be36b, 0.4);
+            // ตัวฮีล: ร่ายเมื่อมีพวกในวงที่เจ็บอยู่เท่านั้น
+            if (this.hurtNear(e, def.heal.radius).length) e.startCast('heal');
+            else e.aiT = 0.4;
           } else if (def.aura) {
             // ตัวบัฟ: ต่ออายุบัฟให้พวกในวงทุกครึ่งวินาที
             e.aiT = 0.5;
@@ -1380,6 +1399,88 @@ export class GameScene extends Phaser.Scene implements World {
     this.frostSlow = frost;
   }
 
+  // ═══════════════════════════ ท่าร่ายที่ขัดจังหวะได้ / ถังที่เตะได้ ═══════════════════════════
+  /** พวกที่เลือดไม่เต็มในรัศมี r (ไม่รวมบอส) */
+  private hurtNear(e: Enemy, r: number): Enemy[] {
+    return this.grid.query(e.x, e.y, r, this.buf).filter((o) => o.alive && o.def.kind === 'normal' && o.hp < o.maxHp && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 <= r * r);
+  }
+
+  /** กำลังร่าย: ยืนนิ่ง มีวงบอกจังหวะ ถูกทำให้หยุดนิ่งก่อนครบเวลา = ท่าหลุด (บอสต้องพุ่งชนหรือใช้ท่าไม้ตาย) */
+  private updateCast(e: Enemy, dt: number): void {
+    const kind = e.castKind;
+    if (!kind) return;
+    if (e.stunT > 0) {
+      if (e.def.kind === 'normal') this.interrupt(e, false);
+      return;
+    }
+    e.castT += dt;
+    if (e.castF < 1) {
+      this.hazards.circle(e.x, e.y, e.radius + 16, e.castF, CAST.color[kind], true);
+      return;
+    }
+    const { x, y, def } = e;
+    e.castKind = '';
+    const spawn = (id: string, n: number, wide: number) => {
+      this.fx.ring(x, y, 60, CAST.color[kind], 0.35);
+      for (let i = 0; i < n; i++) this.spawnAt(ENEMIES[id], x + (Math.random() - 0.5) * wide, y + (Math.random() - 0.5) * wide, { quiet: true });
+    };
+    // เวลาร่ายรวมอยู่ในจังหวะเดิมของตัวนั้น (ปล่อยให้ร่ายจบทุกครั้ง = ถี่เท่าเดิม)
+    if (kind === 'boss') this.bossAI.summon(e);
+    else if (kind === 'call') spawn(CAPS[def.id] ? 'skeleton' : def.id, 2, 60);
+    else if (kind === 'summon') {
+      e.aiT = def.summon!.every - CAST.time.summon;
+      spawn(def.summon!.id, def.summon!.count, 70);
+    } else {
+      const { every, radius, pct } = def.heal!;
+      e.aiT = every - CAST.time.heal;
+      for (const o of this.hurtNear(e, radius)) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * pct);
+      this.fx.ring(x, y, radius, CAST.color.heal, 0.4);
+    }
+  }
+
+  interrupt(e: Enemy, played: boolean): boolean {
+    const kind = e.castKind;
+    if (!e.alive || !kind) return false;
+    const boss = e.def.kind !== 'normal';
+    e.castKind = '';
+    if (kind === 'heal') e.aiT = e.def.heal!.every;
+    else if (kind === 'summon') e.aiT = e.def.summon!.every;
+    e.stunT = Math.max(e.stunT, boss ? CAST.bossStun : CAST.stun);
+    e.vuln = Math.max(e.vuln, CAST.vuln);
+    e.vulnT = Math.max(e.vulnT, CAST.open);
+    this.fx.ring(e.x, e.y, e.radius + 26, 0xfee761, 0.3);
+    this.popText(e.x, e.y - e.radius - 14, t('interrupted'), 0xfee761);
+    sfx('block');
+    if (played) {
+      this.run.interrupts++;
+      this.fight.rattle('interrupt');
+    }
+    return true;
+  }
+
+  kick(e: Enemy, dx: number, dy: number): void {
+    if (!e.alive || e.kicked) return;
+    this.terrain.onPropKilled(e); // เลิกกันทาง และไม่วางถังใบเดิมซ้ำที่เก่า
+    e.kicked = true;
+    e.slideT = KICK.time;
+    e.kx = dx * KICK.speed;
+    e.ky = dy * KICK.speed;
+    this.fx.burst(e.x, e.y, 0xc0cbdc, 6);
+    sfx('block');
+  }
+
+  /** ถังที่ถูกเตะ: ไถลจนชนศัตรู สิ่งกีดขวาง ขอบลานบอส หรือหมดระยะ — คืน true ถ้าระเบิดแล้ว */
+  private slideTub(e: Enemy, dt: number): boolean {
+    e.slideT -= dt;
+    e.x += e.kx * dt;
+    e.y += e.ky * dt;
+    e.sprite.setPosition(e.x, e.y).setAngle(e.sprite.angle + (e.kx < 0 ? -900 : 900) * dt);
+    const hit =
+      e.slideT <= 0 || this.fight.confine(e, e.radius) || this.terrain.blocked(e.x, e.y, e.radius - 4) || this.inRadius(e.x, e.y, e.radius).some((o) => o !== e && o.def.kind !== 'prop');
+    if (hit) this.breakProp(e, KICK.fuse);
+    return hit;
+  }
+
   shoot(x: number, y: number, angle: number, speed: number, damage: number, by: L): void {
     if (this.bullets.length >= MAX_BULLETS) return;
     const bl = this.bulletPool.pop() ?? new EnemyBullet(this);
@@ -1412,7 +1513,10 @@ export class GameScene extends Phaser.Scene implements World {
     if (this.aiming) {
       const { x, y } = this.aimAt;
       const d2 = (e: Enemy) => (e.x - x) ** 2 + (e.y - y) ** 2;
-      return this.nearest(p.x, p.y, r, Infinity).sort((a, b) => d2(a) - d2(b)).slice(0, n);
+      const list = this.nearest(p.x, p.y, r, Infinity);
+      const tub = this.aimedTub();
+      if (tub && (tub.x - p.x) ** 2 + (tub.y - p.y) ** 2 <= r * r) list.push(tub);
+      return list.sort((a, b) => d2(a) - d2(b)).slice(0, n);
     }
     const near = this.nearest(p.x, p.y, r, n);
     const m = this.marked;
@@ -1754,7 +1858,12 @@ export class GameScene extends Phaser.Scene implements World {
     this.fx.burst(x, y, KILL_COLORS[def.id] ?? 0x8b9bb4, 8);
     this.removeEnemy(e);
     if (pr.explode) {
-      this.hazards.add({ x, y, r: pr.explode, delay: fuse, dmg: blast, by: def.name, enemyPct: 0.6, color: 0xffb061 });
+      // ถังที่ผู้เล่นเตะเองไม่ทำร้ายผู้เล่น และนับเป็นดาเมจของผู้เล่น
+      const mine = e.kicked;
+      this.hazards.add({
+        x, y, r: pr.explode, delay: mine ? KICK.fuse : fuse, dmg: mine ? 0 : blast, by: def.name, enemyPct: pr.blast ?? 0.6, color: KILL_COLORS[def.id],
+        boom: pr.boom, tub: true, src: mine ? 'barrel' : undefined,
+      });
     } else this.run.graves++;
     // × PACE เช่นเดียวกับเหรียญจากศัตรู: รอบสั้นลง เดินผ่านของในฉากได้น้อยชิ้นลง
     this.dropCoins(x, y, Math.round((pr.coins[0] + Math.floor(Math.random() * (pr.coins[1] - pr.coins[0] + 1))) * PACE));
@@ -1790,6 +1899,11 @@ export class GameScene extends Phaser.Scene implements World {
     }
 
     if (def.phases) {
+      if (this.fight.on) {
+        const report: BossReport = this.fight.report(def.id, maxHp);
+        run.bossLog.push(report);
+        bus.emit('ui:bossGrade', report);
+      }
       this.fight.end();
       if (this.mode === 'hunt') return this.huntDown(x, y);
     }
@@ -2638,6 +2752,10 @@ export class GameScene extends Phaser.Scene implements World {
       bounties: run.bounties,
       pacts: run.pacts.length,
       mutations: run.mutations,
+      interrupts: run.interrupts,
+      breaks: run.breaks,
+      flawless: run.bossLog.filter((b) => b.hits === 0).length,
+      sGrades: run.bossLog.filter((b) => b.grade === 'S').length,
       dailyDate: this.init_.dailyDate,
       hunt,
       cleared: this.clearRewards,

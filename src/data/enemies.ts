@@ -85,7 +85,14 @@ export interface EnemyDef {
   /** แช่บ่อพิษแล้วโต — บ่อจึงไม่ทำร้ายมัน */
   soak?: boolean;
   /** ของในฉาก: ระเบิดเมื่อพัง / มีโอกาสปล่อยศัตรูออกมา */
-  prop?: { explode?: number; hatch?: string; coins: [number, number] };
+  prop?: {
+    /** รัศมีระเบิด / ดาเมจต่อศัตรูเป็นสัดส่วนของ HP สูงสุด (ไม่ระบุ = 0.6) / ผลเพิ่มต่อศัตรูในวง */
+    explode?: number;
+    blast?: number;
+    boom?: 'ash' | 'toxin';
+    hatch?: string;
+    coins: [number, number];
+  };
   /** คำแนะนำในสมุดบันทึกศัตรู */
   tip: L;
 }
@@ -152,7 +159,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     id: 'witch', name: { th: 'แม่มดปลุกศพ', en: 'Grave Witch' }, texture: 'en_witch', kind: 'normal', hp: 55, speed: 46, damage: 10, xp: 8, radius: 12, move: 'chase',
     ai: 'summoner', range: 300, summon: { id: 'zombie', count: 3, every: 5 },
     weak: 'fire', resist: 'shock',
-    tip: { th: 'ยืนห่างและปลุกผีดิบขึ้นมาเรื่อย ๆ จนกว่าจะถูกกำจัด', en: 'Hangs back and keeps raising ghouls until slain' },
+    tip: { th: 'ยืนห่างและร่ายปลุกผีดิบเรื่อย ๆ พุ่งชนหรือทำให้หยุดนิ่งตอนวงม่วงขึ้นเพื่อขัดจังหวะ', en: 'Hangs back and keeps raising ghouls — dash into it or stun it during the violet ring to interrupt' },
   },
   // ── ตัวที่เข้าถึงผู้เล่นได้ (ด่าน 2–3): ฝูงที่เดินช้าตายก่อนถึงตัว ตัวเหล่านี้บังคับให้ต้องขยับ
   hound: {
@@ -188,7 +195,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
   mender: {
     id: 'mender', name: { th: 'หมอผีสมานศพ', en: 'Corpse Mender' }, texture: 'en_mender', kind: 'normal', hp: 45, speed: 48, damage: 8, xp: 7, radius: 12, move: 'chase',
     ai: 'healer', range: 290, heal: { every: 3.5, radius: 170, pct: 0.14 }, tint: 0x8be36b, weak: 'fire', resist: 'poison',
-    tip: { th: 'ยืนหลังฝูงแล้วฟื้นเลือดให้พวกในวงเขียว ต้องกำจัดก่อนตัวอื่น', en: 'Hangs back and heals everything in its green ring — kill it before anything else' },
+    tip: { th: 'ยืนหลังฝูงแล้วร่ายฟื้นเลือดให้พวกในวงเขียว กำจัดก่อนตัวอื่น หรือพุ่งชนตอนมันร่ายเพื่อขัดจังหวะ', en: 'Hangs back and heals everything in its green ring — kill it first, or dash into it mid-cast to interrupt' },
   },
   drummer: {
     id: 'drummer', name: { th: 'มือกลองศึก', en: 'War Drummer' }, texture: 'en_drummer', kind: 'normal', hp: 80, speed: 46, damage: 10, xp: 7, radius: 12, move: 'chase',
@@ -356,7 +363,17 @@ export const ENEMIES: Record<string, EnemyDef> = {
   barrel: {
     id: 'barrel', name: { th: 'ถังน้ำมันตะเกียง', en: 'Lamp-oil Barrel' }, texture: 'pp_barrel', kind: 'prop', hp: 14, speed: 0, damage: 22, xp: 0, radius: 13, move: 'chase',
     prop: { coins: [0, 1], explode: 95 }, tint: 0xffb061,
-    tip: { th: 'พังแล้วระเบิดเป็นวง โดนทั้งคุณและศัตรู', en: 'Explodes when broken, hurting you and enemies alike' },
+    tip: { th: 'พังแล้วระเบิดเป็นวง โดนทั้งคุณและศัตรู พุ่งชนเพื่อเตะใส่ฝูงได้', en: 'Explodes when broken, hurting you and enemies alike — dash into it to kick it at the horde' },
+  },
+  barrel_ash: {
+    id: 'barrel_ash', name: { th: 'ถังเถ้าวิญญาณ', en: 'Soul-ash Barrel' }, texture: 'pp_barrel_ash', kind: 'prop', hp: 14, speed: 0, damage: 14, xp: 0, radius: 13, move: 'chase',
+    prop: { coins: [0, 1], explode: 100, blast: 0.35, boom: 'ash' }, tint: 0xffffff,
+    tip: { th: 'ระเบิดแล้วศัตรูในวงหยุดนิ่งชั่วครู่', en: 'Its blast freezes enemies in place for a moment' },
+  },
+  barrel_toxin: {
+    id: 'barrel_toxin', name: { th: 'ถังหมักพิษ', en: 'Blight Cask' }, texture: 'pp_barrel_toxin', kind: 'prop', hp: 14, speed: 0, damage: 14, xp: 0, radius: 13, move: 'chase',
+    prop: { coins: [0, 1], explode: 110, blast: 0.35, boom: 'toxin' }, tint: 0xffffff,
+    tip: { th: 'ระเบิดแล้วศัตรูในวงติดพิษหลายชั้น', en: 'Its blast piles poison onto enemies' },
   },
 };
 
@@ -400,7 +417,7 @@ export const AFFIXES: Record<Affix, { name: L; desc: L; tint: number }> = {
   splitting: { name: { th: 'แยกร่าง', en: 'Splitting' }, desc: { th: 'ตายแล้วแยกเป็น 2 ตัวธรรมดา', en: 'Splits into two normal copies on death' }, tint: 0xd8c8ff },
   frostbound: { name: { th: 'เยือกแข็ง', en: 'Frostbound' }, desc: { th: 'อยู่ใกล้แล้วคุณเดินช้าลง 30%', en: 'You move 30% slower near it' }, tint: 0xa8dcff },
   warded: { name: { th: 'มีม่านกั้น', en: 'Warded' }, desc: { th: 'ม่านรับดาเมจแทน และชาร์จใหม่เมื่อไม่โดนตี 4 วิ', en: 'A barrier absorbs damage and recharges after 4s unhit' }, tint: 0xfee761 },
-  caller: { name: { th: 'เรียกพวก', en: 'Caller' }, desc: { th: 'เรียกลูกน้อง 2 ตัวทุก 6 วิ', en: 'Calls two minions every 6s' }, tint: 0xd176d0 },
+  caller: { name: { th: 'เรียกพวก', en: 'Caller' }, desc: { th: 'ร่ายเรียกลูกน้อง 2 ตัวทุก 6 วิ ขัดจังหวะได้', en: 'Calls two minions every 6s; the cast can be interrupted' }, tint: 0xd176d0 },
 };
 export const AFFIX_IDS = Object.keys(AFFIXES) as Affix[];
 

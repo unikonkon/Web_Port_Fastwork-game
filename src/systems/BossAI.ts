@@ -42,6 +42,7 @@ export class BossAI {
     if (idx > e.phaseIdx) {
       e.phaseIdx = idx;
       e.atkIdx = 0;
+      e.castKind = '';
       e.attackT = 1.2;
       w.fx.ring(e.x, e.y, 220, 0xff706d, 0.5);
       sfx('boss');
@@ -57,7 +58,7 @@ export class BossAI {
       w.fight.addPatch('ember', e.x, e.y + e.radius * 0.5);
     }
     if (e.wardHp > 0) w.hazards.aura(e.x, e.y, e.radius + 9, 0xfee761, 0.5 + 0.5 * (e.wardHp / e.wardMax));
-    if (e.state !== 0 || e.stunT > 0) return;
+    if (e.state !== 0 || e.castKind || e.stunT > 0) return;
     e.attackT -= dt;
     if (e.attackT > 0) return;
     if (dist > ACTIVE_RANGE) {
@@ -161,7 +162,7 @@ export class BossAI {
     const p = w.player;
     const big = e.def.kind === 'boss';
     const id = e.id;
-    const live = () => e.alive && e.id === id && e.hideT <= 0;
+    const live = () => e.alive && e.id === id && e.hideT <= 0 && !w.fight.isDown(e);
     const aimAt = (x: number, y: number, speed: number) => {
       const to = w.lead((Math.hypot(p.x - x, p.y - y) / speed) * 0.75);
       return Math.atan2(to.y - y, to.x - x);
@@ -215,16 +216,9 @@ export class BossAI {
         this.windup(e, 1);
         break;
       }
-      case 'summon': {
-        const def = ENEMIES[e.def.minion ?? 'zombie'];
-        const n = big ? 7 : 5;
-        w.fx.ring(e.x, e.y, 110, VIOLET, 0.4);
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
-          w.spawnAt(def, e.x + Math.cos(a) * 80, e.y + Math.sin(a) * 80, { quiet: true });
-        }
+      case 'summon':
+        e.startCast('boss'); // ร่ายก่อน พุ่งชนเพื่อขัดจังหวะได้ — ครบเวลาแล้ว GameScene เรียก summon()
         break;
-      }
       case 'toll': {
         // ช่องว่างอยู่ไม่ไกลจากทิศที่ผู้เล่นยืน — เดินไปทัน หรือพุ่งหลบผ่าน
         const toll = () => {
@@ -344,6 +338,18 @@ export class BossAI {
         });
         break;
       }
+    }
+  }
+
+  /** ร่ายเรียกลูกน้องจบโดยไม่ถูกขัด */
+  summon(e: Enemy): void {
+    const w = this.w;
+    const def = ENEMIES[e.def.minion ?? 'zombie'];
+    const n = e.def.kind === 'boss' ? 7 : 5;
+    w.fx.ring(e.x, e.y, 110, VIOLET, 0.4);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.4;
+      w.spawnAt(def, e.x + Math.cos(a) * 80, e.y + Math.sin(a) * 80, { quiet: true });
     }
   }
 

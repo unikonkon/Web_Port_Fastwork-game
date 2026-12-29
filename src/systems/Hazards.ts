@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH, PLAYER_RADIUS } from '../config';
 import type { L } from '../core/types';
+import { BLAST } from '../data/prowess';
+import type { Enemy } from '../entities/Enemy';
 import type { World } from './World';
 
 export interface HazardSpec {
@@ -18,6 +20,11 @@ export interface HazardSpec {
   /** ดาเมจต่อศัตรูเป็นสัดส่วนของ HP สูงสุด (กับดักในฉาก — บอสโดนเพียง 5% ของค่านี้) */
   enemyPct?: number;
   color?: number;
+  /** ถัง: ผลเพิ่มต่อศัตรูในวง, นับเกจเสียหลักถ้าโดนบอส */
+  boom?: 'ash' | 'toxin';
+  tub?: boolean;
+  /** แหล่งดาเมจของผู้เล่น (ถังที่เตะเอง) — ไม่ระบุ = ของสนาม ไม่นับในสรุปผล */
+  src?: string;
 }
 
 interface Hazard extends HazardSpec {
@@ -187,9 +194,22 @@ export class Hazards {
       }
       if (h.enemyDmg) for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, h.enemyDmg);
       if (h.enemyPct) {
-        for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, e.maxHp * h.enemyPct * (e.def.kind === 'normal' || e.def.kind === 'prop' ? 1 : 0.05));
+        for (const e of this.w.inRadius(h.x, h.y, h.r)) {
+          this.w.rawDamage(e, e.maxHp * h.enemyPct * (e.def.kind === 'normal' || e.def.kind === 'prop' ? 1 : 0.05), h.src);
+          if (h.tub && e.alive) this.tubHit(h, e);
+        }
       }
     }
+  }
+
+  /** ผลของถังต่อศัตรูที่รอดจากแรงระเบิด */
+  private tubHit(h: Hazard, e: Enemy): void {
+    const w = this.w;
+    if (e.def.kind === 'prop') return;
+    if (h.src) w.interrupt(e, true);
+    if (h.boom === 'ash' && e.def.kind === 'normal') e.stunT = Math.max(e.stunT, BLAST.ashStun);
+    if (h.boom === 'toxin') for (let i = 0; i < BLAST.toxinStacks; i++) w.afflict(e, 'poison', Math.max(2, e.maxHp * 0.03));
+    if (w.fight.isBoss(e)) w.fight.rattle('blast');
   }
 
   clear(): void {

@@ -136,6 +136,7 @@ export class ThemeAI {
     e.hideMode = 'down';
     e.hp = e.maxHp * UNDYING.hp;
     e.state = 0;
+    e.castKind = '';
     e.kx = e.ky = 0;
     e.sprite.setAngle(90).setAlpha(0.55);
     this.w.fx.burst(e.x, e.y, 0x8b9bb4, 4);

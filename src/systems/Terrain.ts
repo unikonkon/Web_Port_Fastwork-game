@@ -272,7 +272,7 @@ export class Terrain {
     }
   }
 
-  /** ของในฉากถูกทำลาย: จำไว้ไม่ให้เกิดซ้ำ และเลิกกันทาง */
+  /** ของในฉากถูกทำลาย (หรือถูกเตะออกจากที่): จำไว้ไม่ให้เกิดซ้ำ และเลิกกันทาง */
   onPropKilled(e: Enemy): void {
     if (!e.propKey) return;
     this.broken.add(e.propKey);

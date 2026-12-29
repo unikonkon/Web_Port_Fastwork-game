@@ -9,6 +9,7 @@ import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, 
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
 import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
+import type { BossReport } from '../data/prowess';
 import { SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { TWISTS, type TwistId } from '../data/stages';
 
@@ -149,6 +150,11 @@ export class RunState {
   graves = 0;
   eliteKills = 0;
   hitsTaken = 0;
+  /** ขัดจังหวะด้วยการกดเอง / ทำให้บอสเสียหลัก กี่ครั้ง */
+  interrupts = 0;
+  breaks = 0;
+  /** ผลงานของบอสที่ล้มแล้ว ตามลำดับ */
+  readonly bossLog: BossReport[] = [];
   // ── สรุปผลรอบ
   /** ดาเมจที่ทำได้ แยกตามแหล่ง: id สกิล / 'ult' / 'dash' / 'corpse' (ดาเมจต่อเนื่องและปฏิกิริยานับให้สกิลที่ก่อ) */
   readonly dealt: Record<string, number> = {};

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
+import { CAST, type CastKind } from '../data/prowess';
 import { AFFIXES, type Affix, type BossTrait, type EnemyDef } from '../data/enemies';
 
 let nextId = 1;
@@ -56,6 +57,9 @@ export class Enemy {
   dirX = 0;
   dirY = 0;
   aiT = 0;
+  /** กำลังร่ายท่าที่ขัดจังหวะได้ ('' = ไม่ได้ร่าย) และร่ายไปแล้วกี่วินาที */
+  castKind: CastKind | '' = '';
+  castT = 0;
   /** บอส: เฟสปัจจุบัน และลำดับท่าถัดไป */
   phaseIdx = 0;
   atkIdx = 0;
@@ -97,6 +101,9 @@ export class Enemy {
   baseHp = 0;
   /** ของในฉาก: รหัสตำแหน่งในระบบภูมิประเทศ */
   propKey = '';
+  /** ถังที่ผู้เล่นพุ่งชน: เวลาที่ยังไถลอยู่ (ความเร็วอยู่ใน kx, ky) */
+  slideT = 0;
+  kicked = false;
   /** อายุ (วินาที) -1 = ไม่จำกัด */
   life = -1;
   phase = 0;
@@ -133,7 +140,9 @@ export class Enemy {
     this.state = this.stateT = this.dirX = this.dirY = 0;
     this.aiT = def.shot ? def.shot.every * (0.4 + Math.random() * 0.6) : def.summon ? def.summon.every * 0.6 : 0.5 + Math.random();
     this.phaseIdx = this.atkIdx = this.gateT = this.combo = 0;
-    this.gate = '';
+    this.gate = this.castKind = '';
+    this.castT = this.slideT = 0;
+    this.kicked = false;
     this.trait = null;
     this.traitT = 3;
     this.life = -1;
@@ -158,6 +167,16 @@ export class Enemy {
       .setVisible(true)
       .setActive(true)
       .setDepth(def.light ? DEPTH.fog + 1 : def.kind === 'normal' ? DEPTH.enemy : DEPTH.enemy + 1);
+  }
+
+  /** ความคืบหน้าของท่าร่าย (0..1) */
+  get castF(): number {
+    return this.castKind ? this.castT / CAST.time[this.castKind] : 0;
+  }
+
+  startCast(kind: CastKind): void {
+    this.castKind = kind;
+    this.castT = 0;
   }
 
   kill(): void {

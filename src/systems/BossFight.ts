@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH, PLAYER_RADIUS } from '../config';
 import { sfx } from '../core/sfx';
+import { ENEMIES } from '../data/enemies';
+import { gradeOf, parTime, POISE, type BossReport, type PoiseGain } from '../data/prowess';
 import type { Enemy } from '../entities/Enemy';
 import { t } from '../i18n';
 import type { World } from './World';
@@ -69,6 +71,13 @@ export class BossFight {
   private readonly waves: Wave[] = [];
   private readonly shades: Shade[] = [];
   private tick = 0;
+  /** เกจเสียหลัก: แต้มที่มี / ที่ต้องใช้ / เวลาที่บอสยังล้มอยู่ / เวลาที่ได้แต้มล่าสุด */
+  private poise = 0;
+  private need = POISE.need;
+  private downT = 0;
+  private poiseAt = -99;
+  /** ตัวนับตอนเริ่มสู้ (คิดเกรดจากส่วนต่าง) */
+  private from = { t: 0, hits: 0, dodges: 0, breaks: 0 };
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -88,7 +97,59 @@ export class BossFight {
     this.end();
     this.boss = boss;
     this.bossId = boss.id;
+    const { run, now } = this.w;
+    this.from = { t: now, hits: run.hitsTaken, dodges: run.perfects, breaks: run.breaks };
     this.raise();
+  }
+
+  isBoss(e: Enemy): boolean {
+    return e === this.boss && e.id === this.bossId;
+  }
+
+  /** บอสเสียหลักอยู่: หยุดทุกท่า และแตะตัวแล้วไม่เจ็บ */
+  isDown(e: Enemy): boolean {
+    return this.downT > 0 && this.isBoss(e);
+  }
+
+  /** เกจเสียหลักสำหรับ HUD: สัดส่วนที่เต็ม, กำลังล้มอยู่, เพิ่งได้แต้ม */
+  get gauge(): { f: number; down: boolean; fresh: boolean } {
+    const down = this.downT > 0;
+    return { f: down ? this.downT / POISE.down : this.poise / this.need, down, fresh: this.w.now - this.poiseAt < 0.3 };
+  }
+
+  /** เล่นดีใส่บอส: เกจขึ้น (ระหว่างที่บอสล้มอยู่ไม่นับ) */
+  rattle(by: PoiseGain): void {
+    if (!this.boss || this.downT > 0) return;
+    this.poise = Math.min(this.need, this.poise + POISE.gain[by]);
+    this.poiseAt = this.w.now;
+  }
+
+  /** เกจเต็ม: รอให้พ้นด่านกั้น การมุดดิน และการมึนเดิมก่อน จังหวะสวนจะได้ไม่ซ้อนกันเปล่า ๆ */
+  private topple(b: Enemy): void {
+    if (this.poise < this.need || b.gate || b.hideT > 0 || b.stunT > 0.5) return;
+    const w = this.w;
+    this.poise = 0;
+    this.need += POISE.step;
+    this.downT = POISE.down;
+    b.state = b.combo = 0;
+    b.castKind = '';
+    b.stunT = POISE.down;
+    b.vuln = Math.max(b.vuln, POISE.vuln);
+    b.vulnT = POISE.down;
+    b.attackT = POISE.down + 0.8;
+    w.run.breaks++;
+    w.fx.ring(b.x, b.y, 180, 0xfee761, 0.5);
+    w.fx.burst(b.x, b.y, 0xfee761, 26);
+    w.popText(b.x, b.y - b.radius - 16, t('staggered'), 0xfee761);
+    sfx('evolve');
+  }
+
+  /** ผลงานของการสู้ครั้งนี้ (เรียกตอนบอสล้ม ก่อน end) */
+  report(id: string, maxHp: number): BossReport {
+    const { run, now } = this.w;
+    const f = this.from;
+    const r = { id, time: now - f.t, hits: run.hitsTaken - f.hits, dodges: run.perfects - f.dodges, breaks: run.breaks - f.breaks };
+    return { ...r, grade: gradeOf(r, parTime(ENEMIES[id], maxHp)) };
   }
 
   private raise(): void {
@@ -104,7 +165,9 @@ export class BossFight {
     this.patches.length = this.waves.length = 0;
     for (const s of this.shades) s.img.destroy();
     this.shades.length = 0;
-    this.playerSlow = 0;
+    this.playerSlow = this.poise = this.downT = 0;
+    this.need = POISE.need;
+    this.poiseAt = -99;
     this.label = '';
     this.g.clear();
   }
@@ -214,9 +277,12 @@ export class BossFight {
         w.fx.burst(b.x, b.y, BONE, 22);
         w.popText(b.x, b.y - b.radius - 14, t('bossCrash'), 0xfee761);
         sfx('block');
+        this.rattle('crash');
       }
       this.drawRing(z);
     }
+    if (this.downT > 0) this.downT -= dt;
+    else this.topple(b);
 
     this.tick -= dt;
     const tick = this.tick <= 0;

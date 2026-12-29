@@ -251,12 +251,15 @@ export class HudScene extends Phaser.Scene {
       const big = boss.def.kind === 'boss';
       const y = this.bossText.y + r(30);
       this.bar(GAME_W / 2 - m.bossW / 2, y, m.bossW, r(10), boss.hp / boss.maxHp, big ? C.purple : C.red, big ? C.purpleHi : C.redHi, r(26));
-      const gate = g.fight?.label;
-      this.bossText.setText([t(boss.def.name), boss.trait ? t(BOSS_TRAITS[boss.trait].name) : '', gate].filter(Boolean).join(' · ')).setColor(gate ? '#fee761' : '#ff706d');
+      // เกจเสียหลัก: เขียว = แต้มที่ผู้เล่นทำได้, ทอง = บอสล้มอยู่ (ลดลงตามเวลาที่เหลือ)
+      const gauge = g.fight?.on ? g.fight.gauge : null;
+      if (gauge) this.bar(GAME_W / 2 - m.bossW / 2, y + r(10) + m.edge, m.bossW, r(5), gauge.f, gauge.down ? C.gold : gauge.fresh ? C.pale : C.teal, gauge.down ? C.gold : C.tealHi, m.bossW);
+      const gate = gauge?.down ? t('staggered') : g.fight?.label;
+      this.bossText.setText([t(boss.def.name), boss.trait && !gauge?.down ? t(BOSS_TRAITS[boss.trait].name) : '', gate].filter(Boolean).join(' · ')).setColor(gate ? '#fee761' : '#ff706d');
       // จุดอ่อน/ต้านทานธาตุของบอส ใต้แถบ HP
       const { weak, resist } = boss.def;
       const info = [weak ? `${t('weakTo')} ${t(ELEMENTS[weak].name)}` : '', resist ? `${t('resists')} ${t(ELEMENTS[resist].name)}` : ''].filter(Boolean).join(' · ');
-      this.bossInfo.setText(info).setPosition(GAME_W / 2, y + r(16));
+      this.bossInfo.setText(info).setPosition(GAME_W / 2, y + r(gauge ? 23 : 16));
     } else {
       this.bossText.setText('');
       this.bossInfo.setText('');
@@ -267,7 +270,7 @@ export class HudScene extends Phaser.Scene {
     // เป้าหมายด่านใช้บรรทัดเดียวกับค่าหัว (ด่านหนึ่งมีอย่างใดอย่างหนึ่ง)
     const bounty = g.objectives?.label || g.director?.bountyLabel || '';
     const rule = g.rules?.label ?? '';
-    const top = this.bossText.y + (boss && boss.alive ? r(this.bossInfo.text ? 70 : 48) : 0);
+    const top = this.bossText.y + (boss && boss.alive ? r(this.bossInfo.text ? 77 : 55) : 0);
     this.eventText.setText(label).setY(top);
     this.bountyText.setText(bounty).setY(top + (label ? r(26) : 0));
     this.ruleText.setText(rule).setY(top + (label ? r(26) : 0) + (bounty ? r(26) : 0));

@@ -28,6 +28,8 @@ export interface World {
   readonly aiming: boolean;
   /** ศัตรูที่ผู้เล่นล็อกเป้าไว้ */
   readonly marked: Enemy | null;
+  /** จุดที่ผู้เล่นเลือกเอง: ตัวชี้ (คลิกขวาค้าง) หรือเป้าที่ล็อกไว้ — null = ไม่ได้เล็ง */
+  readonly aimPoint: { x: number; y: number } | null;
   readonly fx: Effects;
   readonly hazards: Hazards;
   readonly terrain: Terrain;
@@ -92,6 +94,10 @@ export interface World {
   looms(sec: number): boolean;
   /** ท่าหนักผ่านตัวผู้เล่นไปโดยไม่โดน — Actions ตัดสินว่าเป็นหลบเฉียดหรือไม่ */
   evaded(): void;
+  /** ขัดจังหวะท่าร่าย — played = มาจากการกดของผู้เล่น (พุ่งชน ท่าไม้ตาย เตะถัง) จึงนับผลงานและเกจบอส; คืน false ถ้าไม่ได้ร่ายอยู่ */
+  interrupt(e: Enemy, played: boolean): boolean;
+  /** พุ่งชนถัง: ไถลไปทาง (dx, dy) แล้วระเบิด */
+  kick(e: Enemy, dx: number, dy: number): void;
   /** หลุมศพยุบเอง (ไม่ได้เหรียญ ไม่ปล่อยผีดิบเพิ่ม) */
   crumble(e: Enemy): void;
   /** จุดถังน้ำมัน: ระเบิดแบบมีเวลาเตือนนานกว่าปกติ */

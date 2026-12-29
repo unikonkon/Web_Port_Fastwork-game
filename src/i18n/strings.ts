@@ -72,6 +72,7 @@ export const STRINGS = {
   srcDash: { th: 'พุ่งผ่าน', en: 'Dash strike' },
   srcThorns: { th: 'หนังพิษ', en: 'Venomous Hide' },
   srcCorpse: { th: 'ซากศพระเบิด', en: 'Corpse blasts' },
+  srcBarrel: { th: 'ถังที่เตะ', en: 'Kicked barrels' },
   // ───── สิ่งที่ทำให้ล้มซึ่งไม่ใช่ศัตรู ─────
   srcPool: { th: 'บ่อพิษ', en: 'Poison pool' },
   srcSpikes: { th: 'หนามพื้น', en: 'Floor spikes' },
@@ -196,8 +197,8 @@ export const STRINGS = {
   closeCalls: { th: 'หลบเฉียด', en: 'Close calls' },
   abilityCd: { th: 'คูลดาวน์ {n} วิ', en: '{n}s cooldown' },
   dashNote: {
-    th: 'พุ่งหลบ: พุ่งไปทางที่เดิน อมตะชั่วครู่ คูลดาวน์ {n} วิ (ทุกฮีโร่) — พุ่งตอนกำลังจะโดนท่าหนัก = หลบเฉียด: ท่าไม้ตายพร้อมเร็วขึ้น {u} วิ และคริแน่นอน {c} วิ',
-    en: 'Dash: burst toward your move direction with brief invulnerability, {n}s cooldown (all heroes). Dash just before a heavy attack lands for a close call: ability {u}s sooner and {c}s of sure crits',
+    th: 'พุ่งหลบ: พุ่งไปทางที่เดิน อมตะชั่วครู่ คูลดาวน์ {n} วิ (ทุกฮีโร่) — พุ่งตอนกำลังจะโดนท่าหนัก = หลบเฉียด: ท่าไม้ตายพร้อมเร็วขึ้น {u} วิ และคริแน่นอน {c} วิ • พุ่งชนตัวที่กำลังร่าย = ขัดจังหวะ • พุ่งชนถัง = เตะใส่ฝูง',
+    en: 'Dash: burst toward your move direction with brief invulnerability, {n}s cooldown (all heroes). Dash just before a heavy attack lands for a close call: ability {u}s sooner and {c}s of sure crits. Dash into a caster to interrupt it, or into a barrel to kick it',
   },
   // ───── ธาตุ / ไอเทมคู่ ─────
   elementLine: { th: 'ธาตุ{el} — {fx}', en: '{el} — {fx}' },
@@ -415,6 +416,12 @@ export const STRINGS = {
   gateAdds: { th: '{name} ไม่รับดาเมจ — กำจัดผู้คุ้มกันก่อน!', en: '{name} cannot be hurt — slay its guards first!' },
   gateWardLeft: { th: 'ม่าน {n}%', en: 'Barrier {n}%' },
   gateAddsLeft: { th: 'ผู้คุ้มกันเหลือ {n}', en: '{n} guards left' },
+  interrupted: { th: 'ขัดจังหวะ!', en: 'Interrupted!' },
+  staggered: { th: 'เสียหลัก!', en: 'Staggered!' },
+  poiseHint: { th: 'เกจใต้เลือดบอสขึ้นจากหลบเฉียด ขัดจังหวะ ล่อชนขอบ และถังระเบิด — เต็มแล้วบอสเสียหลัก', en: 'The gauge under the boss fills from close calls, interrupts, wall crashes and barrels — fill it to stagger the boss' },
+  bossGrades: { th: 'ผลงานสู้บอส', en: 'Boss fights' },
+  gradeLine: { th: '{t} · โดนตี {h} · หลบเฉียด {d} · เสียหลัก {b}', en: '{t} · hits {h} · close calls {d} · staggers {b}' },
+  gradeOf: { th: 'เกรด {g}', en: 'Grade {g}' },
   gateBroken: { th: 'เปิดช่อง!', en: 'Exposed!' },
   armorCut: { th: 'ลดดาเมจ {n}%', en: '−{n}% damage taken' },
   burrowFoiled: { th: 'ตัดทาง!', en: 'Foiled!' },

@@ -1,4 +1,5 @@
 import { sfx } from '../core/sfx';
+import { PLAYER_RADIUS } from '../config';
 import { t } from '../i18n';
 import { DASH, DODGE, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
 import type { World } from './World';
@@ -13,6 +14,10 @@ const BLINK_DIST = 190;
 /** ผลหลังพุ่งจากไอเทม: รัศมีที่ทำให้หยุดนิ่งตอนถึง และเวลาที่เดินเร็วขึ้น */
 const LAND_R = 95;
 const HASTE_TIME = 1.2;
+/** ท่าไม้ตายที่เล็งได้: ฝนดาวตกกระจายรอบจุดเล็ง / บ่วงคำสาปวางได้ไกลสุด / พายุใบมีดแบบพัด (จำนวนต่อระลอก ความกว้างเรเดียน) */
+const STAR = { spread: 90, r: 75 };
+const SNARE = { r: 290, reach: 420 };
+const FAN = { n: 10, arc: 1.4 };
 
 /**
  * ปุ่มกดของผู้เล่น: พุ่งหลบ (ทุกฮีโร่) และท่าไม้ตายประจำฮีโร่
@@ -89,6 +94,7 @@ export class Actions {
     this.focusT = DODGE.crit;
     this.ultT = Math.max(0, this.ultT - DODGE.ult);
     run.perfects++;
+    this.w.fight.rattle('dodge');
     sfx('react');
     fx.ring(p.x, p.y, 70, 0xfee761, 0.35, p);
     this.w.popText(p.x, p.y - 26, t('closeCall'), 0xfee761);
@@ -101,7 +107,11 @@ export class Actions {
     const stun = run.fx.dashStun;
     if (stun <= 0) return;
     w.fx.ring(p.x, p.y, LAND_R, run.hero.accent, 0.25);
-    for (const e of w.inRadius(p.x, p.y, LAND_R)) if (e.def.kind === 'normal') e.stunT = Math.max(e.stunT, e.elite ? stun / 2 : stun);
+    for (const e of w.inRadius(p.x, p.y, LAND_R)) {
+      if (e.def.kind !== 'normal') continue;
+      e.stunT = Math.max(e.stunT, e.elite ? stun / 2 : stun);
+      w.interrupt(e, true);
+    }
   }
 
   /** พุ่งไปทางที่กำลังเดิน (ยืนนิ่ง = ทางที่หันอยู่) */
@@ -164,11 +174,40 @@ export class Actions {
     return true;
   }
 
-  /** ขนนกเงา: ดาเมจตามเส้นทางที่วาร์ปผ่าน */
+  /** ก้าวเงา: ผลของการพุ่งชนตามเส้นทางที่วาร์ปผ่าน */
   private hitPath(x0: number, y0: number, x1: number, y1: number): void {
+    for (let i = 0; i <= 4; i++) {
+      const x = x0 + ((x1 - x0) * i) / 4;
+      const y = y0 + ((y1 - y0) * i) / 4;
+      this.ram(x, y);
+      if (this.w.run.fx.dashDmg > 0) this.dashHit(x, y);
+    }
+  }
+
+  /** พุ่งผ่านจุดนี้: ขัดจังหวะตัวที่กำลังร่าย และเตะถัง */
+  private ram(x: number, y: number): void {
+    const w = this.w;
+    for (const e of w.inRadius(x, y, PLAYER_RADIUS + 8)) {
+      if (e.def.prop?.explode) w.kick(e, this.dashX, this.dashY);
+      else w.interrupt(e, true);
+    }
+  }
+
+  /** ท่าไม้ตายที่พร้อมใช้และเล็งได้: วงที่จะลงถ้ากดตอนนี้ (null = ไม่มีวงให้แสดง) */
+  aimedArea(at: { x: number; y: number }): { x: number; y: number; r: number } | null {
+    if (this.ultT > 0) return null;
     const { run } = this.w;
-    if (run.fx.dashDmg <= 0) return;
-    for (let i = 0; i <= 4; i++) this.dashHit(x0 + ((x1 - x0) * i) / 4, y0 + ((y1 - y0) * i) / 4);
+    const area = run.stats.area;
+    if (run.ability.id === 'starfall') return { ...at, r: STAR.spread + STAR.r * area };
+    if (run.ability.id === 'hexsnare') return { ...this.snareAt(at), r: SNARE.r * area };
+    return null;
+  }
+
+  private snareAt(at: { x: number; y: number }): { x: number; y: number } {
+    const { player: p } = this.w;
+    const d = Math.hypot(at.x - p.x, at.y - p.y);
+    const k = d > SNARE.reach ? SNARE.reach / d : 1;
+    return { x: p.x + (at.x - p.x) * k, y: p.y + (at.y - p.y) * k };
   }
 
   private dashHit(x: number, y: number): void {
@@ -191,18 +230,27 @@ export class Actions {
     sfx('evolve');
     const lv = run.level;
     const area = run.stats.area;
+    // เล็งเอง/ล็อกเป้าอยู่: ท่าที่กินหลายจังหวะตามจุดเล็งไปเรื่อย ๆ — ปล่อยเมาส์กลางคัน = ลงที่จุดสุดท้าย, เป้าที่ล็อกตาย = กลับไปเลือกเป้าเอง
+    const mouse = w.aiming;
+    let last = w.aimPoint;
+    const spot = () => {
+      const at = w.aimPoint;
+      if (at) last = at;
+      return at ?? (mouse ? last : null);
+    };
 
     switch (run.ability.id) {
       case 'starfall': {
         w.fx.ring(p.x, p.y, 200, 0xff8a3c, 0.5, p);
         for (let i = 0; i < 12; i++) {
           w.delay(i * 0.2, () => {
-            const tgt = w.randomVisible(1)[0];
+            const at = spot();
+            const tgt = at ? null : w.randomVisible(1)[0];
             const a = Math.random() * Math.PI * 2;
-            const d = 60 + Math.random() * 220;
-            const x = tgt ? tgt.x : p.x + Math.cos(a) * d;
-            const y = tgt ? tgt.y : p.y + Math.sin(a) * d;
-            const r = 75 * area;
+            const d = at ? Math.sqrt(Math.random()) * STAR.spread : 60 + Math.random() * 220;
+            const x = tgt ? tgt.x : (at ?? p).x + Math.cos(a) * d;
+            const y = tgt ? tgt.y : (at ?? p).y + Math.sin(a) * d;
+            const r = STAR.r * area;
             w.fx.beam(x, y, 0xffb061);
             w.delay(0.12, () => {
               w.fx.glow(x, y, r, 0xff8a3c);
@@ -216,8 +264,10 @@ export class Actions {
       }
       case 'comet': {
         // ดาวหางลูกเดียวไปทางที่เล็ง/หัน: ระเบิด 7 จุดเรียงตามแนว — ต้องเล็งเอง แลกกับดาเมจรวมศูนย์และคูลดาวน์สั้น
-        const dx = Math.cos(p.aim);
-        const dy = Math.sin(p.aim);
+        const at = spot();
+        const dir = at && !w.aiming ? Math.atan2(at.y - p.y, at.x - p.x) : p.aim;
+        const dx = Math.cos(dir);
+        const dy = Math.sin(dir);
         const x0 = p.x;
         const y0 = p.y;
         const r = 92 * area;
@@ -235,15 +285,18 @@ export class Actions {
         break;
       }
       case 'hexsnare': {
-        const r = 290 * area;
-        w.fx.ring(p.x, p.y, r, 0xd176d0, 0.5, p);
-        w.fx.glow(p.x, p.y, r * 0.6, 0x9b4ca3, 0.4);
-        for (const e of w.inRadius(p.x, p.y, r)) {
+        const r = SNARE.r * area;
+        const to = spot();
+        const c = to ? this.snareAt(to) : p;
+        w.fx.ring(c.x, c.y, r, 0xd176d0, 0.5, to ? undefined : p);
+        w.fx.glow(c.x, c.y, r * 0.6, 0x9b4ca3, 0.4);
+        for (const e of w.inRadius(c.x, c.y, r)) {
           w.damage(e, 26 + lv * 4, 'magic', ULT_FROST);
           if (!e.alive) continue;
           e.hex = HEX_MAX_STACKS;
           e.hexT = 6;
           e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 2.2 : 0.7);
+          w.interrupt(e, true);
         }
         break;
       }
@@ -264,10 +317,13 @@ export class Actions {
         for (let ring = 0; ring < 3; ring++) {
           w.delay(ring * 0.28, () => {
             sfx('dash');
-            const n = 16;
+            const at = spot();
+            const dir = at ? Math.atan2(at.y - p.y, at.x - p.x) : 0;
+            const n = at ? FAN.n : 16;
             for (let i = 0; i < n; i++) {
+              const angle = at ? dir + (i / (n - 1) - 0.5) * FAN.arc : (i / n) * Math.PI * 2 + ring * 0.2;
               w.fire({
-                texture: 'pr_dagger', x: p.x, y: p.y, angle: (i / n) * Math.PI * 2 + ring * 0.2, speed: 600, life: 0.75, damage: 16 + lv * 2.5, dtype: 'phys', pierce: 999,
+                texture: 'pr_dagger', x: p.x, y: p.y, angle, speed: 600, life: 0.75, damage: 16 + lv * 2.5, dtype: 'phys', pierce: 999,
                 radius: 8 * area, scale: area, color: 0x7dffc4, skillId: ULT_PHYS, mode: 'straight', child: true,
               });
             }
@@ -300,7 +356,9 @@ export class Actions {
         sfx('nova');
         for (const e of w.inRadius(p.x, p.y, r)) {
           w.damage(e, 55 + lv * 6, 'phys', ULT_PHYS, 320, p.x, p.y);
-          if (e.alive && e.def.kind !== 'prop') e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 1.4 : 0.5);
+          if (!e.alive || e.def.kind === 'prop') continue;
+          e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 1.4 : 0.5);
+          w.interrupt(e, true);
         }
         break;
       }
@@ -384,6 +442,7 @@ export class Actions {
         this.trailT = 0.03;
         w.fx.glow(p.x, p.y, 18, run.hero.accent, 0.25);
       }
+      this.ram(p.x, p.y);
       // ขนนกเงา: พุ่งผ่านศัตรูแล้วทำดาเมจ (ตัวละครั้งต่อการพุ่ง)
       if (run.fx.dashDmg > 0) this.dashHit(p.x, p.y);
       if (this.dashing <= 0) this.land();

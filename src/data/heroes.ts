@@ -97,13 +97,13 @@ export const HEROES: HeroDef[] = [
     ability: {
       id: 'starfall',
       name: { th: 'ฝนดาวตก', en: 'Starfall' },
-      desc: { th: 'ดาวตก 12 ลูกถล่มศัตรูบนจอ ระเบิดเป็นวงและติดเผาไหม้', en: 'Twelve meteors crash onto on-screen enemies, exploding and burning' },
+      desc: { th: 'ดาวตก 12 ลูกถล่มศัตรูบนจอ ระเบิดเป็นวงและติดเผาไหม้ — เล็งหรือล็อกเป้าไว้ ดาวตกตามจุดนั้น', en: 'Twelve meteors crash onto on-screen enemies, exploding and burning — aim or lock on and they follow that spot' },
       cooldown: 26,
     },
     ability2: {
       id: 'comet',
       name: { th: 'ดาวหางผ่าฟ้า', en: 'Comet Lance' },
-      desc: { th: 'ดาวหางลูกเดียวพุ่งไปทางที่หัน ทะลุทุกอย่างและระเบิดไปตลอดทาง', en: 'One comet tears forward where you face, piercing everything and exploding along its path' },
+      desc: { th: 'ดาวหางลูกเดียวพุ่งไปทางที่หันหรือเล็ง ทะลุทุกอย่างและระเบิดไปตลอดทาง', en: 'One comet tears forward where you face or aim, piercing everything and exploding along its path' },
       cooldown: 20,
     },
   },
@@ -129,7 +129,7 @@ export const HEROES: HeroDef[] = [
     ability: {
       id: 'hexsnare',
       name: { th: 'ตรึงคำสาป', en: 'Hex Snare' },
-      desc: { th: 'ศัตรูรอบตัวหยุดนิ่ง 2.2 วิ ติดคำสาปเต็มสแตกและหนาวสั่น', en: 'Nearby enemies are frozen for 2.2s, fully hexed and chilled' },
+      desc: { th: 'ศัตรูรอบตัวหยุดนิ่ง 2.2 วิ ติดคำสาปเต็มสแตกและหนาวสั่น — เล็งหรือล็อกเป้าไว้ วงไปลงที่นั่น', en: 'Nearby enemies are frozen for 2.2s, fully hexed and chilled — aim or lock on to cast it there instead' },
       cooldown: 24,
     },
     ability2: {
@@ -167,7 +167,7 @@ export const HEROES: HeroDef[] = [
     ability2: {
       id: 'bladestorm',
       name: { th: 'พายุใบมีด', en: 'Blade Storm' },
-      desc: { th: 'ขว้างมีดรอบทิศ 3 ระลอก ทุกเล่มทะลุศัตรู', en: 'Three rings of piercing knives in every direction' },
+      desc: { th: 'ขว้างมีดรอบทิศ 3 ระลอก ทุกเล่มทะลุศัตรู — เล็งหรือล็อกเป้าไว้ มีดรวมเป็นพัดไปทางนั้น', en: 'Three rings of piercing knives in every direction — aim or lock on to throw them as a fan' },
       cooldown: 18,
     },
   },

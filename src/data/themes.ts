@@ -57,7 +57,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     foe: { id: 'burrower', share: 0.08 },
     bias: { zombie: 1.5, splitter: 1.4, mender: 1.2, ghost: 0.7, charger: 0.8 },
     shift: { th: 'กลางด่าน: หลุมศพทยอยเปิด ทุบก่อนผีดิบจะลุก', en: 'Mid-stage: graves open one by one; break them before ghouls rise' },
-    terrain: { solids: ['sd_cross', 'sd_rock'], fence: 0.5, solidRate: 0.75, props: [['grave', 3], ['grave_old', 2]], propRate: 1.5, zoneRate: 0, dark: 0 },
+    terrain: { solids: ['sd_cross', 'sd_rock'], fence: 0.5, solidRate: 0.75, props: [['grave', 3], ['grave_old', 2], ['barrel_ash', 1]], propRate: 1.8, zoneRate: 0, dark: 0 },
   },
   crypt: {
     id: 'crypt',
@@ -89,7 +89,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     foe: { id: 'leech', share: 0.07 },
     bias: { bloater: 1.6, splitter: 1.3, spitter: 1.2, brute: 0.85, charger: 0.6 },
     shift: { th: 'กลางด่าน: น้ำพิษท่วม เหลือแต่เกาะให้ยืน', en: 'Mid-stage: poison floods the marsh; only islands stay dry' },
-    terrain: { solids: ['sd_rock', 'sd_stump'], fence: 0, solidRate: 0.5, props: [['grave_old', 1]], propRate: 0.4, zone: 'pool', zoneRate: 0.85, dark: 0 },
+    terrain: { solids: ['sd_rock', 'sd_stump'], fence: 0, solidRate: 0.5, props: [['grave_old', 1], ['barrel_toxin', 1]], propRate: 0.8, zone: 'pool', zoneRate: 0.85, dark: 0 },
   },
   necropolis: {
     id: 'necropolis',
