@@ -60,8 +60,8 @@ export class Projectile {
   readonly hit = new Set<number>();
 
   constructor(scene: Phaser.Scene) {
-    this.glow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(DEPTH.projectile - 1);
-    this.sprite = scene.add.image(0, 0, 'dot').setVisible(false).setDepth(DEPTH.projectile);
+    this.glow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false).setDepth(DEPTH.glow);
+    this.sprite = scene.add.image(0, 0, 'dot').setVisible(false).setDepth(DEPTH.shot);
   }
 
   fire(s: ProjectileSpec): void {
@@ -93,7 +93,7 @@ export class Projectile {
       .setPosition(s.x, s.y)
       .setScale((s.radius * 3.2) / 64)
       .setTint(s.color)
-      .setAlpha(0.55)
+      .setAlpha(0.3)
       .setVisible(true);
   }
 

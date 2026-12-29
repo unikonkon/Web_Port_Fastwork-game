@@ -54,8 +54,8 @@ export interface QuestDef {
  */
 export const QUESTS: QuestDef[] = [
   {
-    id: 'slayer', name: { th: 'มือสังหารสุสาน', en: 'Grave Slayer' }, desc: { th: 'กำจัดศัตรูรวม 1,500 ตัว', en: 'Slay 1,500 enemies in total' },
-    goal: 1500, value: (s) => s.totalKills, item: 'corpse_fuse',
+    id: 'slayer', name: { th: 'มือสังหารสุสาน', en: 'Grave Slayer' }, desc: { th: 'กำจัดศัตรูรวม 1,000 ตัว', en: 'Slay 1,000 enemies in total' },
+    goal: 1000, value: (s) => s.totalKills, item: 'corpse_fuse',
   },
   {
     id: 'dasher', name: { th: 'เงาที่จับไม่ได้', en: 'Untouchable Shade' }, desc: { th: 'พุ่งหลบรวม 80 ครั้ง', en: 'Dash 80 times in total' },

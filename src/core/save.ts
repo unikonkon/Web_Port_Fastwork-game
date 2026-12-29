@@ -295,7 +295,7 @@ export function recordRun(s: RunSummary): RunRewards {
 
   // ความชำนาญ: เวลา + จำนวนกำจัด + ชนะ คูณด้วยระดับความยากและคำสาป (เวลา/กำจัด × PACE: รอบสั้นลงแต่ได้ความชำนาญต่อรอบเท่าเดิม)
   const before = save.mastery[s.heroId] ?? 0;
-  const gain = Math.round(((s.time / 6 + s.kills / 20) * PACE + (s.victory ? 100 : 0)) * (1 + 0.25 * (s.tier - 1)) * (1 + curseBonus(s.curses)));
+  const gain = Math.round(((s.time / 6 + s.kills / 12) * PACE + (s.victory ? 100 : 0)) * (1 + 0.25 * (s.tier - 1)) * (1 + curseBonus(s.curses)));
   save.mastery[s.heroId] = before + gain;
   rewards.masteryGain = gain;
   if (masteryLevel(before + gain) > masteryLevel(before)) rewards.masteryUp = masteryLevel(before + gain);

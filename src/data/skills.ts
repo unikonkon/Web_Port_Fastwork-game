@@ -255,7 +255,7 @@ export const SKILLS: SkillDef[] = [
     element: 'shock',
     catalyst: 'swift_boots',
     name: { th: 'อสนีพิพากษา', en: 'Holy Smite' },
-    desc: { th: 'ฟ้าผ่าลงใส่ศัตรูแบบสุ่มบนจอ', en: 'Lightning strikes random enemies' },
+    desc: { th: 'ฟ้าผ่าใส่ศัตรูรอบตัวแบบสุ่ม', en: 'Lightning strikes random nearby enemies' },
     evoName: { th: 'วันพิพากษา', en: 'Judgement' },
     evoDesc: { th: 'ฟ้าผ่าพร้อมกัน 6 จุด', en: 'Six strikes at once' },
     color: 0xfff6c0,
@@ -472,8 +472,8 @@ export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map
 /** อธิบายวิธีเล็ง/การทำงานของแต่ละแบบ (หน้าเลือกฮีโร่) */
 export const BEHAVIOUR_INFO: Record<SkillBehaviour, L> = {
   bolt: {
-    th: 'เล็งศัตรูที่ใกล้ที่สุดอัตโนมัติ (ระยะ 460) ถ้ามีหลายนัดจะแยกยิงหลายเป้า',
-    en: 'Auto-aims at the nearest enemies (range 460); extra bolts pick extra targets',
+    th: 'เล็งศัตรูที่ใกล้ที่สุดอัตโนมัติ (ระยะ 340) ถ้ามีหลายนัดจะแยกยิงหลายเป้า',
+    en: 'Auto-aims at the nearest enemies (range 340); extra bolts pick extra targets',
   },
   fan: {
     th: 'กระจายเป็นรูปพัดไปทางที่ฮีโร่หัน/เดิน จึงต้องหันหน้าเข้าหาศัตรู',
@@ -508,8 +508,8 @@ export const BEHAVIOUR_INFO: Record<SkillBehaviour, L> = {
     en: 'Periodically blasts a ring around you and knocks enemies back',
   },
   smite: {
-    th: 'ฟ้าผ่าลงศัตรูแบบสุ่มบนจอ แล้วระเบิดเป็นวงเล็ก',
-    en: 'Lightning strikes random on-screen enemies with a small blast',
+    th: 'ฟ้าผ่าลงศัตรูแบบสุ่มในระยะ 340 แล้วระเบิดเป็นวงเล็ก',
+    en: 'Lightning strikes random enemies within range 340 with a small blast',
   },
   minion: {
     th: 'ลูกสมุนเดินตามตัว ไล่ฟันศัตรูที่เข้ามาในระยะ ศัตรูทำร้ายลูกสมุนไม่ได้ (คูลดาวน์ = ช่วงห่างการฟัน)',

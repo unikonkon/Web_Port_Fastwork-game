@@ -6,6 +6,7 @@ import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
 import { BASE_STATS, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
 import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, TEMPO, type ItemDef, type ItemFx } from '../data/items';
+import { limitCast, type Cast } from '../data/limits';
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
 import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
@@ -382,18 +383,24 @@ export class RunState {
     return st;
   }
 
-  skillStats(o: OwnedSkill): SkillStats {
-    return o.st;
+  /** ค่าที่ใช้จริงในสนาม: รวมจำนวนที่ได้เพิ่ม ขนาดของผู้เล่น และกิ่งยิงซ้ำ แล้วชนเพดานใน data/limits.ts */
+  cast(o: OwnedSkill): Cast {
+    const k = o.def.kind;
+    const bonus = k === 'projectile' ? this.stats.projectiles : k === 'summon' ? this.fx.minions : 0;
+    return limitCast(o.def.behaviour, o.st, bonus, this.stats.area, o.flags.volley);
+  }
+
+  /** ตัวเลขที่แสดงบนการ์ด = ค่าที่ใช้จริง (change = ถ้าเปลี่ยนกิ่ง / ลับคม / ปลุกพลัง) */
+  shown(o: OwnedSkill, change: Partial<Pick<OwnedSkill, 'muts' | 'hone' | 'evolved'>> = {}): SkillStats {
+    const next = { ...o, ...change };
+    next.st = this.statsWith(next, next.muts);
+    next.flags = mergeFlags(next.muts);
+    const c = this.cast(next);
+    return { ...c.st, area: c.area };
   }
 
   getSkill(id: string): OwnedSkill | undefined {
     return this.skills.find((s) => s.def.id === id);
-  }
-
-  /** จำนวนกระสุน/ลูกสมุนจริง (รวมโบนัสจากค่าพลังและไอเทมสายอัญเชิญ) */
-  countOf(o: OwnedSkill): number {
-    const k = o.def.kind;
-    return o.st.count + (k === 'projectile' ? this.stats.projectiles : k === 'summon' ? this.fx.minions : 0);
   }
 
   addSkill(id: string): OwnedSkill {

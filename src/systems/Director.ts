@@ -5,6 +5,7 @@ import type { L } from '../core/types';
 import { OMEN_TIME, OMENS } from '../data/curses';
 import { sfx } from '../core/sfx';
 import { BOUNTIES, CASKET, type BountyKind } from '../data/bounties';
+import { crowd, CURVE } from '../data/difficulty';
 import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../entities/Enemy';
 import { t } from '../i18n';
@@ -380,7 +381,7 @@ export class Director {
       for (let i = 0; i < n; i++) w.spawnAt(ENEMIES[id], g.x + (Math.random() - 0.5) * 90, g.y + (Math.random() - 0.5) * 60, { quiet: true });
     };
     if ((g.next -= dt) <= 0) {
-      g.next = GATE.every;
+      g.next = GATE.every * CURVE.worth[w.run.stage];
       out(2);
       w.fx.ring(g.x, g.y, 44, PURPLE, 0.3);
     }
@@ -397,7 +398,7 @@ export class Director {
     } else if (g.life <= 0) {
       this.endGate();
       sfx('boss');
-      out(GATE.burst);
+      out(crowd(GATE.burst, w.run.stage));
       w.spawnAt(ENEMIES[id], g.x, g.y, { elite: true, quiet: true });
       w.fx.ring(g.x, g.y, 200, PURPLE, 0.5);
       w.toast(t('evGateFail'), 'danger');
@@ -533,7 +534,7 @@ export class Director {
     switch (kind) {
       case 'ring': {
         const def = ENEMIES[['zombie', 'skeleton', 'ghost'][Math.min(2, w.run.stage)]];
-        const n = 24 + w.run.tier.tier * 2;
+        const n = crowd(24 + w.run.tier.tier * 2, w.run.stage);
         const a0 = this.rng() * Math.PI * 2;
         for (let i = 0; i < n; i++) {
           const a = a0 + (i / n) * Math.PI * 2;
@@ -659,7 +660,7 @@ export class Director {
     const b: Bounty = { kind: k, need: 1, have: 0, t: def.time, base: 0, marks: [] };
     switch (k) {
       case 'kills':
-        b.need = 35 + run.stage * 20 + run.tier.tier * 4;
+        b.need = crowd(35 + run.stage * 20 + run.tier.tier * 4, run.stage);
         b.base = run.kills;
         break;
       case 'reactions':

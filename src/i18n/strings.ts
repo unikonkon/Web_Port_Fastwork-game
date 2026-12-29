@@ -46,6 +46,7 @@ export const STRINGS = {
   coreStored: { th: 'เก็บแก่นวิญญาณไว้แล้ว — อัปสกิลให้เต็มเพื่อปลุกพลัง หรือหลอมจากหน้าหยุดเกม', en: 'Soul Core stored — max a skill to awaken it, or forge it from the pause menu' },
   // ───── การ์ดหลังบิลด์เต็ม ─────
   honeTag: { th: 'ลับคมขั้น {n} → {m}', en: 'Honed {n} → {m}' },
+  capNote: { th: 'เต็มจำนวน: ได้ดาเมจแทน', en: 'At limit: adds damage' },
   honeDesc: { th: 'สกิลนี้แรงขึ้น {pct}% ของค่าเดิม เลือกซ้ำได้ไม่จำกัด', en: 'This skill deals +{pct}% of its base damage; can be taken any number of times' },
   honed: { th: 'ลับคม {n}', en: 'Honed {n}' },
   vigorOption: { th: 'กายศิลา', en: 'Stone Flesh' },

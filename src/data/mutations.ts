@@ -36,7 +36,7 @@ export interface MutFlags {
   shatter?: number;
   /** โอกาสดรอปเหรียญ 1 เหรียญเมื่อกำจัดด้วยสกิลนี้ (0..1) */
   coin?: number;
-  /** สกิลที่ยิง/วางตามคูลดาวน์: ทำซ้ำอีกชุดหลัง 0.2 วิ (ตัวคูณดาเมจของชุดที่สอง) */
+  /** พลังยิงรวมเพิ่มเป็นสัดส่วนของจำนวนนัด: เพิ่มนัดจนเต็มเพดาน ที่เหลือเป็นดาเมจ (data/limits.ts) */
   volley?: number;
   /** สกิลที่ยิง/วางตามคูลดาวน์: พุ่งหลบแล้วสกิลทำงานทันที ไม่รอคูลดาวน์ */
   dashCast?: boolean;
@@ -132,7 +132,7 @@ export const MUTATIONS: MutationDef[] = [
   m('arcane_bolt', 2, 'burst', 'ดาวระเบิด', 'Bursting Star', 'ระเบิดเป็นวงเมื่อโดน', 'Explodes in a small area on hit', { flags: { explode: 60 } }),
   m('arcane_bolt', 2, 'rapid', 'ดาวรัว', 'Rapid Star', 'คูลดาวน์ −30% ดาเมจ −15%', '−30% cooldown, −15% damage', { mul: { cooldown: 0.7, damage: 0.85 } }),
   m('arcane_bolt', 2, 'hunt', 'ดาวล่า', 'Hunting Star', 'แรงขึ้น 50% กับอีลิตและบอส โอกาสคริ +10%', '+50% vs elites and bosses; +10% crit chance', { flags: { bossDmg: 0.5, crit: 0.1 } }),
-  m('arcane_bolt', 3, 'twin', 'ฝนดาวคู่', 'Twin Barrage', 'ยิงซ้ำอีกชุดทันทีที่ดาเมจ 60%', 'Fires a second volley at 60% damage', { flags: { volley: 0.6 } }),
+  m('arcane_bolt', 3, 'twin', 'ฝนดาวคู่', 'Twin Barrage', 'พลังยิงรวม +60% — เพิ่มจำนวนนัดจนเต็มเพดาน ที่เหลือเป็นดาเมจ', '+60% total firepower — extra bolts up to the limit, the rest becomes damage', { flags: { volley: 0.6 } }),
   m('arcane_bolt', 3, 'nova', 'ซูเปอร์โนวา', 'Supernova', 'ดาเมจ +40% ลูกใหญ่ขึ้น 40% แต่ยิงน้อยลง 2 นัด', '+40% damage and 40% larger, two fewer bolts', { mul: { damage: 1.4, area: 1.4 }, add: { count: -2 } }),
   m('arcane_bolt', 3, 'seeker', 'ดาวนำวิถี', 'Guided Stars', 'หมดค่าทะลุแล้วเด้งไปหาศัตรูตัวถัดไป 2 ครั้ง', 'After piercing, bolts bounce to 2 more enemies', { flags: { ricochet: 2 } }),
   // ── มีดบินเงา
@@ -174,7 +174,7 @@ export const MUTATIONS: MutationDef[] = [
   m('grave_wisps', 2, 'blight', 'ดวงไฟพิษ', 'Blight Wisps', 'เปลี่ยนเป็นธาตุพิษ สะสมได้หลายชั้น (นับเป็นแหล่งธาตุพิษแทนไฟ)', 'Become Poison and stack it (counts as a Poison source instead of Fire)', { flags: { element: 'poison' } }),
   m('grave_wisps', 3, 'legion', 'กองทัพดวงไฟ', 'Wisp Legion', 'ดวงไฟ +4 ดาเมจ −20%', '+4 wisps, −20% damage', { add: { count: 4 }, mul: { damage: 0.8 } }),
   m('grave_wisps', 3, 'hunter', 'ไฟล่าวิญญาณ', 'Soul Hunters', 'แรงขึ้น 50% กับอีลิตและบอส ทะลุ +1', '+50% vs elites and bosses; +1 pierce', { add: { pierce: 1 }, flags: { bossDmg: 0.5 } }),
-  m('grave_wisps', 3, 'twin', 'ระลอกสอง', 'Second Wave', 'ปล่อยซ้ำอีกชุดทันทีที่ดาเมจ 50%', 'Releases a second wave at 50% damage', { flags: { volley: 0.5 } }),
+  m('grave_wisps', 3, 'twin', 'ระลอกสอง', 'Second Wave', 'พลังรวม +50% — เพิ่มดวงไฟจนเต็มเพดาน ที่เหลือเป็นดาเมจ', '+50% total power — extra wisps up to the limit, the rest becomes damage', { flags: { volley: 0.5 } }),
   // ── สายฟ้าโซ่
   m('storm_chain', 1, 'long', 'โซ่ยาว', 'Long Chain', 'กระโดดเพิ่ม 3 ครั้ง', '+3 jumps', { add: { pierce: 3 } }),
   m('storm_chain', 1, 'fork', 'สายฟ้าแยก', 'Forked Bolt', 'สายฟ้า +1 สาย ดาเมจ −15%', '+1 bolt, −15% damage', { add: { count: 1 }, mul: { damage: 0.85 } }),
@@ -224,7 +224,7 @@ export const MUTATIONS: MutationDef[] = [
   m('holy_smite', 2, 'daze', 'ฟ้าผ่าสะกด', 'Dazing Strike', 'โอกาส 25% ทำให้ศัตรูหยุดนิ่ง 1 วิ', '25% chance to stun for 1s', { flags: { stun: 0.25 } }),
   m('holy_smite', 3, 'storm', 'พายุพิพากษา', 'Judgement Storm', 'ฟ้าผ่า +3 จุด ดาเมจ −20%', '+3 strikes, −20% damage', { add: { count: 3 }, mul: { damage: 0.8 } }),
   m('holy_smite', 3, 'verdict', 'คำตัดสิน', 'Final Verdict', 'โอกาสคริ +25% และแรงขึ้น 50% กับศัตรูเลือดน้อย', '+25% crit chance; +50% vs low-health enemies', { flags: { crit: 0.25, execute: 0.5 } }),
-  m('holy_smite', 3, 'twin', 'ผ่าซ้ำ', 'Double Strike', 'ผ่าซ้ำอีกชุดทันทีที่ดาเมจ 50%', 'Strikes a second time at 50% damage', { flags: { volley: 0.5 } }),
+  m('holy_smite', 3, 'twin', 'ผ่าซ้ำ', 'Double Strike', 'พลังรวม +50% — เพิ่มจุดที่ผ่าจนเต็มเพดาน ที่เหลือเป็นดาเมจ', '+50% total power — extra strikes up to the limit, the rest becomes damage', { flags: { volley: 0.5 } }),
   // ── ศพรับใช้
   m('bone_servant', 1, 'pack', 'ฝูงศพ', 'Corpse Pack', 'ศพรับใช้ +2 ดาเมจ −30%', '+2 servants, −30% damage', { add: { count: 2 }, mul: { damage: 0.7 } }),
   m('bone_servant', 1, 'brute', 'ศพยักษ์', 'Hulking Dead', 'ตัวใหญ่ขึ้น 30% ดาเมจ +60% ฟันช้าลง 20%', '30% larger, +60% damage, 20% slower strikes', { mul: { area: 1.3, damage: 1.6, cooldown: 1.2 } }),

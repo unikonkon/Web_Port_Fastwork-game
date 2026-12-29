@@ -3,7 +3,7 @@ import { DEPTH } from '../config';
 import { iconKey } from '../core/icons';
 import { sfx } from '../core/sfx';
 import { ELEMENT_IDS, ELEMENTS } from '../data/elements';
-import type { SkillStats } from '../data/skills';
+import { AIM_RANGE, type Cast } from '../data/limits';
 import type { OwnedSkill } from './RunState';
 import type { World } from './World';
 
@@ -21,6 +21,8 @@ export const SCORCH = 'scorch';
 export const TOLL_PER = 8;
 export const TOLL_CAP = 0.6;
 export const TOLL_DROP = [0.03, 0.06] as const;
+/** ฟ้าผ่าเล็งเอง: ไกลกว่าระยะเล็งอัตโนมัติ */
+const SMITE_AIM = 520;
 /** ลูกเต๋ากระดูก: ตัวคูณดาเมจของแต้ม 1–6 */
 export const dieMul = (face: number): number => 0.5 + 0.25 * face;
 
@@ -54,19 +56,19 @@ export class SkillSystem {
     let minion: OwnedSkill | null = null;
     let familiar: OwnedSkill | null = null;
     for (const s of run.skills) {
-      const st = s.st;
+      const c = run.cast(s);
       switch (s.def.behaviour) {
         case 'orbit':
           hasOrbit = true;
-          this.updateOrbit(s, st);
+          this.updateOrbit(s, c);
           continue;
         case 'aura':
           hasAura = true;
-          this.updateAura(s, st, dt);
+          this.updateAura(s, c, dt);
           continue;
         case 'trail':
           hasTrail = true;
-          this.updateTrail(s, st);
+          this.updateTrail(s, c);
           continue;
         case 'minion':
           minion = s;
@@ -77,28 +79,20 @@ export class SkillSystem {
       }
       s.timer -= dt;
       if (s.timer > 0) continue;
-      const fired = this.fire(s, st);
-      s.timer = fired ? st.cooldown * run.stats.cooldown : 0.25; // ไม่มีเป้า → ลองใหม่เร็ว ๆ
-      // กิ่ง "ยิงซ้ำ": ทำอีกชุดหลัง 0.2 วิ ด้วยดาเมจที่ลดลง
-      const volley = s.flags.volley;
-      if (fired && volley) {
-        this.w.delay(0.2, () => {
-          if (run.skills.includes(s)) this.fire(s, { ...s.st, damage: s.st.damage * volley });
-        });
-      }
+      const fired = this.fire(s, c);
+      s.timer = fired ? s.st.cooldown * run.stats.cooldown : 0.25; // ไม่มีเป้า → ลองใหม่เร็ว ๆ
     }
     if (!hasOrbit) for (const o of this.orbs) o.setVisible(false);
     if (!hasAura) this.auraImg.setVisible(false);
     if (!hasTrail) this.trailOn = false;
-    summons.syncMinions(minion, minion ? run.countOf(minion) : 0);
-    summons.syncFamiliars(familiar, familiar ? run.countOf(familiar) : 0, dt);
+    summons.syncMinions(minion);
+    summons.syncFamiliars(familiar, dt);
   }
 
-  private fire(s: OwnedSkill, st: SkillStats): boolean {
+  private fire(s: OwnedSkill, { st, area }: Cast): boolean {
     const w = this.w;
     const { player: p, run } = w;
-    const area = st.area * run.stats.area;
-    const n = run.countOf(s);
+    const n = st.count;
     const d = s.def;
     const f = s.flags;
     const base = {
@@ -116,7 +110,7 @@ export class SkillSystem {
 
     switch (d.behaviour) {
       case 'bolt': {
-        const targets = w.targets(460, n);
+        const targets = w.targets(AIM_RANGE, n);
         // เล็งเอง: ยิงไปทางเมาส์ แม้ไม่มีศัตรูในระยะ (หลุมศพและถังก็ยิงได้)
         if (!targets.length && !w.aiming) return false;
         for (let i = 0; i < n; i++) {
@@ -147,7 +141,7 @@ export class SkillSystem {
         return true;
       }
       case 'lance': {
-        const t = w.targets(520, 1)[0];
+        const t = w.targets(AIM_RANGE, 1)[0];
         if (!t && !w.aiming) return false;
         const a0 = w.aiming ? p.aim : Math.atan2(t.y - p.y, t.x - p.x);
         for (let i = 0; i < n; i++) {
@@ -157,7 +151,7 @@ export class SkillSystem {
         return true;
       }
       case 'boomerang': {
-        const t = w.targets(400, 1)[0];
+        const t = w.targets(AIM_RANGE, 1)[0];
         const a0 = t && !w.aiming ? Math.atan2(t.y - p.y, t.x - p.x) : p.aim;
         for (let i = 0; i < n; i++) {
           const a = a0 + (i * Math.PI * 2) / n;
@@ -169,7 +163,7 @@ export class SkillSystem {
         return true;
       }
       case 'homing': {
-        const targets = w.targets(520, n);
+        const targets = w.targets(AIM_RANGE, n);
         if (!targets.length) return false;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
@@ -178,7 +172,7 @@ export class SkillSystem {
         return true;
       }
       case 'chain': {
-        const starts = w.targets(380, n);
+        const starts = w.targets(AIM_RANGE, n);
         if (!starts.length) return false;
         sfx('zap');
         for (const start of starts) {
@@ -214,7 +208,7 @@ export class SkillSystem {
         return true;
       }
       case 'smite': {
-        const targets = w.aiming ? w.targets(640, n) : f.seekStrong ? w.strongestVisible(n) : w.randomVisible(n);
+        const targets = w.aiming ? w.targets(SMITE_AIM, n) : f.seekStrong ? w.strongestVisible(n, AIM_RANGE) : w.randomVisible(n, AIM_RANGE);
         if (!targets.length) return false;
         const r = 55 * area;
         for (let i = 0; i < n; i++) {
@@ -301,7 +295,7 @@ export class SkillSystem {
       }
       case 'vortex': {
         const r = 110 * area;
-        const cands = w.targets(420, 8);
+        const cands = w.targets(AIM_RANGE, 8);
         if (!cands.length) return false;
         // ลอยตรงจุดที่ศัตรูหนาแน่นที่สุด ใบถัดไปเลือกจุดที่ไม่ทับใบก่อน
         const scored = cands.map((e) => ({ x: e.x, y: e.y, n: w.inRadius(e.x, e.y, r).length })).sort((a, b) => b.n - a.n);
@@ -325,7 +319,7 @@ export class SkillSystem {
         return true;
       }
       case 'echo': {
-        if (!w.nearest(p.x, p.y, 420, 1).length) return false;
+        if (!w.nearest(p.x, p.y, AIM_RANGE, 1).length) return false;
         // ทิ้งทีละร่างห่างกัน 0.22 วิ — ถ้ากำลังเดิน เงาจะเรียงตามทางที่เดิน
         for (let i = 0; i < n; i++) {
           w.delay(i * 0.22, () => {
@@ -335,7 +329,7 @@ export class SkillSystem {
         return true;
       }
       case 'toss': {
-        const targets = w.targets(440, n);
+        const targets = w.targets(AIM_RANGE, n);
         if (!targets.length && !w.aiming) return false;
         const bonus = 1 + Math.min(TOLL_CAP + (f.hoard ?? 0), run.coins / TOLL_PER / 100);
         for (let i = 0; i < n; i++) {
@@ -349,7 +343,7 @@ export class SkillSystem {
         return true;
       }
       case 'dice': {
-        const targets = w.targets(420, n);
+        const targets = w.targets(AIM_RANGE, n);
         if (!targets.length) return false;
         const r = 70 * area;
         for (let i = 0; i < n; i++) {
@@ -396,15 +390,14 @@ export class SkillSystem {
   }
 
   /** หัวกะโหลกหมุนรอบตัว — โดนศัตรูตัวเดิมซ้ำได้ทุก cooldown วินาที */
-  private updateOrbit(s: OwnedSkill, st: SkillStats): void {
-    const { player: p, run, now } = this.w;
-    const area = st.area * run.stats.area;
-    const n = run.countOf(s);
+  private updateOrbit(s: OwnedSkill, { st, area }: Cast): void {
+    const { player: p, now } = this.w;
+    const n = st.count;
     const R = 72 * area;
     const hitR = 10 * area;
     const color = s.flags.element ? ELEMENTS[s.flags.element].color : s.def.color;
     while (this.orbs.length < n) {
-      this.orbs.push(this.scene.add.image(0, 0, 'pr_skull').setDepth(DEPTH.projectile));
+      this.orbs.push(this.scene.add.image(0, 0, 'pr_skull').setDepth(DEPTH.shot));
     }
     for (let i = 0; i < this.orbs.length; i++) {
       const o = this.orbs[i];
@@ -426,15 +419,15 @@ export class SkillSystem {
   }
 
   /** ไอพิษรอบตัว — ทำดาเมจทุก cooldown วินาที (ร่างปลุกพลังทำให้ช้า) */
-  private updateAura(s: OwnedSkill, st: SkillStats, dt: number): void {
+  private updateAura(s: OwnedSkill, { st, area }: Cast, dt: number): void {
     const { player: p, run, now } = this.w;
-    const R = 75 * st.area * run.stats.area;
+    const R = 75 * area;
     const pulse = 1 + Math.sin(now * 4) * 0.04;
     this.auraImg
       .setPosition(p.x, p.y)
       .setScale(((R * 2.4) / 64) * pulse)
       .setTint(s.def.color)
-      .setAlpha(0.28)
+      .setAlpha(0.2)
       .setVisible(true);
     this.auraTick -= dt;
     if (this.auraTick > 0) return;
@@ -453,15 +446,14 @@ export class SkillSystem {
   }
 
   /** ทางเพลิง — ทิ้งกองไฟทุกระยะที่เดิน (ยืนนิ่งไม่เกิดไฟ) */
-  private updateTrail(s: OwnedSkill, st: SkillStats): void {
-    const { player: p, run, summons } = this.w;
+  private updateTrail(s: OwnedSkill, { st, area }: Cast): void {
+    const { player: p, summons } = this.w;
     if (!this.trailOn) {
       this.trailOn = true;
       this.trailX = p.x;
       this.trailY = p.y;
       return;
     }
-    const area = st.area * run.stats.area;
     const gap = 26 * area;
     const dx = p.x - this.trailX;
     const dy = p.y - this.trailY;

@@ -186,7 +186,8 @@ export class Hazards {
         continue;
       }
       this.list.splice(i, 1);
-      this.w.fx.ring(h.x, h.y, h.r, color, 0.3);
+      if (h.dmg > 0) this.w.fx.impact(h.x, h.y, h.r, color);
+      else this.w.fx.ring(h.x, h.y, h.r, color, 0.3);
       this.w.fx.burst(h.x, h.y, color, 14);
       if (h.dmg > 0) {
         const rr = h.r + PLAYER_RADIUS * 0.5;

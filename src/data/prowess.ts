@@ -24,7 +24,7 @@ export const CAST = {
 export type PoiseGain = 'dodge' | 'interrupt' | 'crash' | 'blast';
 export const POISE = {
   gain: { dodge: 25, interrupt: 25, crash: 35, blast: 25 } satisfies Record<PoiseGain, number>,
-  need: 100,
+  need: 75,
   step: 25,
   down: 2.6,
   vuln: 0.4,

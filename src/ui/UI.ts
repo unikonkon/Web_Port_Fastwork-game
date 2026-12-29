@@ -44,6 +44,7 @@ import { IN_DARK } from '../systems/FieldMap';
 import { CORE_HONE, HONE_STEP, VIGOR_HP, type Offer, type OwnedSkill, type RunState, type ShopEntry } from '../systems/RunState';
 import { SHRINE_BUFFS, SHRINE_TIME } from '../systems/Terrain';
 import { baseDps, skillDps, totalDps } from './estimate';
+import { limitCast } from '../data/limits';
 import { esc, fmtTime, formatMods, formatStats, skillDiffRows, statDiffRows, statLabel, type DiffRow } from './format';
 import { drawMap, drawRadar, MAP_PX, markUrl } from './MapView';
 import { SkillPreview } from './SkillPreview';
@@ -933,7 +934,7 @@ export class UI {
       level: s.level,
       // สัดส่วนจริงของกรอบบนจอ (ขอบ 3px ทำให้ไม่ใช่ 2:1 เป๊ะ) — ภาพจะไม่ถูกบีบ
       aspect: cv.clientWidth ? cv.clientHeight / cv.clientWidth : SIM_ASPECT,
-      build: { st: s.st, evolved: s.evolved, stats, count: next.countOf(s), summonMul: 1 + next.fx.minionDmg },
+      build: { cast: next.cast(s), evolved: s.evolved, stats, summonMul: 1 + next.fx.minionDmg },
     });
   }
 
@@ -1137,7 +1138,8 @@ export class UI {
 
   /** จำนวนครั้ง/วิ โดยประมาณ สำหรับคอลัมน์ ดาเมจ/วิ≈ */
   private dpsOf(d: SkillDef, st: SkillStats, bonus: number): number {
-    return baseDps(d, st, st.count + bonus);
+    const c = limitCast(d.behaviour, st, bonus).st;
+    return baseDps(d, c, c.count);
   }
 
   /** ตารางค่าสกิล Lv1–5 + ★ ของสกิลที่กำลังดู (กดแถวเพื่อดูตัวอย่างเลเวลนั้น) */
@@ -1148,9 +1150,10 @@ export class UI {
       .map((st, i) => {
         const lvl = i + 1;
         const evo = lvl > SKILL_MAX_LEVEL;
-        const cnt = bonus ? `${st.count}<small class="up">+${bonus}</small>` : `${st.count}`;
+        // ค่าที่ใช้จริง: จำนวนหลังชนเพดาน ส่วนเกินรวมอยู่ในดาเมจแล้ว
+        const c = limitCast(d.behaviour, st, bonus);
         return `<tr class="${lvl === this.pvLevel ? 'on' : ''} ${evo ? 'evo' : ''}" data-act="pv-level" data-arg="${lvl}">
-          <td>${evo ? this.icon('evo') : lvl}</td><td>${st.damage}</td><td>${+st.cooldown.toFixed(2)}s</td><td>${cnt}</td>
+          <td>${evo ? this.icon('evo') : lvl}</td><td>${c.st.damage}</td><td>${+st.cooldown.toFixed(2)}s</td><td>${c.st.count}</td>
           <td>${st.pierce >= 999 ? '∞' : st.pierce}</td><td>${Math.round(st.area * 100)}%</td><td><b>${Math.round(this.dpsOf(d, st, bonus))}</b></td>
         </tr>`;
       })
@@ -1531,7 +1534,7 @@ export class UI {
           const cur = own?.level ?? 1;
           tag = `${t('lv', { n: cur })} → ${cur + 1 >= SKILL_MAX_LEVEL ? t('lvMax') : t('lv', { n: cur + 1 })}`;
           // ค่าที่แสดง = ตัวเลขจริงในสนาม (รวมการกลายพันธุ์ที่เลือกไว้ และร่างปลุกพลังถ้าใบนี้ทำให้ปลุกทันที)
-          rows.push(...(own && after ? skillDiffRows(own.st, after.st) : skillDiffRows(d.levels[cur - 1], d.levels[cur])));
+          rows.push(...(run && next && own && after ? skillDiffRows(run.shown(own), next.shown(after)) : skillDiffRows(d.levels[cur - 1], d.levels[cur])));
           if (dps) rows.push(dps);
           const branch = MUT_LEVELS.indexOf(cur + 1 as 3 | 5);
           if (branch >= 0 && mutationsFor(d.id, (branch + 1) as 1 | 2).length) lines.push(`<span class="recipe ready">${this.icon('mutate', 's')} ${esc(t('mutNext'))}</span>`);
@@ -1552,7 +1555,9 @@ export class UI {
         // มีคู่ผสมอยู่แล้ว: ชิ้นนี้หายไปกลายเป็นของขั้นสูงทันที — ค่าที่แสดงคือผลหลังผสม
         const result = next && !next.items.includes(it.id) ? ITEM_MAP[next.items[next.items.length - 1]] : undefined;
         const desc = result?.desc ?? it.desc;
-        if (desc) lines.push(esc(t(desc)));
+        // เพิ่มลูกสมุนทั้งที่สกิลอัญเชิญชนเพดานจำนวนแล้ว: บอกว่าได้เป็นดาเมจแทน (จอเตี้ยซ่อน — แถวดาเมจ/วิบอกผลอยู่แล้ว)
+        const full = !!run && !!next && next.fx.minions > run.fx.minions && run.skills.some((s) => s.def.kind === 'summon' && run.cast(s).full);
+        if (desc) lines.push(esc(t(desc)) + (full ? ` <span class="tall-only">(${esc(t('capNote'))})</span>` : ''));
         if (run && next) {
           rows.push(...statDiffRows(run.stats, next.stats));
           if (dps) rows.push(dps);
@@ -1603,7 +1608,7 @@ export class UI {
         tag = t('honeTag', { n: own.hone, m: after.hone });
         cls = 'c-evo';
         lines = [esc(t('honeDesc', { pct: Math.round(HONE_STEP * 100) }))];
-        rows.push(...skillDiffRows(own.st, after.st));
+        rows.push(...skillDiffRows(run!.shown(own), next!.shown(after)));
         if (dps) rows.push(dps);
         break;
       }
@@ -1680,7 +1685,7 @@ export class UI {
     const diff = (id: string) => {
       const own = run?.getSkill(id);
       const d = SKILL_MAP[id];
-      return own && run ? skillDiffRows(own.st, run.statsWith({ ...own, evolved: true }, own.muts)) : skillDiffRows(d.levels[SKILL_MAX_LEVEL - 1], d.evolved);
+      return own && run ? skillDiffRows(run.shown(own), run.shown(own, { evolved: true })) : skillDiffRows(d.levels[SKILL_MAX_LEVEL - 1], d.evolved);
     };
     const cards = this.coreOptions
       .map((id) => {
@@ -1737,10 +1742,10 @@ export class UI {
     const hones = run
       .honable()
       .map((s) => {
-        const to = run.statsWith({ ...s, hone: s.hone + CORE_HONE }, s.muts).damage;
+        const to = run.shown(s, { hone: s.hone + CORE_HONE }).damage;
         return `<button class="shop-row pick" data-act="forge-hone" data-arg="${s.def.id}">
           <span class="cell">${this.icon(s.def.id)}</span>
-          <span class="sr-main"><b>${esc(t(s.def.evoName))}</b><small>${this.ar(esc(t('shop_hone_d', { a: s.st.damage, b: to })))}</small></span>
+          <span class="sr-main"><b>${esc(t(s.def.evoName))}</b><small>${this.ar(esc(t('shop_hone_d', { a: run.shown(s).damage, b: to })))}</small></span>
           <span class="sr-price gain">${this.ar(esc(`${s.hone} → ${s.hone + CORE_HONE}`))}</span>
         </button>`;
       })
@@ -1783,7 +1788,7 @@ export class UI {
     const lvl = p.tier === 3 ? SKILL_MAX_LEVEL : MUT_LEVELS[p.tier - 1];
     const base = p.tier === 3 ? d.evolved : d.levels[lvl - 1];
     const have: MutationDef[] = own?.muts ?? [];
-    const stats = (muts: MutationDef[]) => (run && own ? run.statsWith(own, muts) : applyMutations(base, muts));
+    const stats = (muts: MutationDef[]) => (run && own ? run.shown(own, { muts }) : applyMutations(base, muts));
     const before = stats(have);
     // เปลี่ยนกิ่ง: แบบใหม่แทนที่แบบเดิมของกิ่งเดียวกัน
     const withMut = (m: MutationDef) => (p.swap ? have.map((x) => (x.id === p.swap ? m : x)) : [...have, m]);
@@ -1857,7 +1862,7 @@ export class UI {
       const s = run.getSkill(e.id)!;
       icon = this.icon(e.id);
       name = t('shop_hone', { name: t(s.def.evoName) });
-      info = t('shop_hone_d', { a: s.st.damage, b: run.statsWith({ ...s, hone: s.hone + 1 }, s.muts).damage });
+      info = t('shop_hone_d', { a: run.shown(s).damage, b: run.shown(s, { hone: s.hone + 1 }).damage });
     } else {
       const k = e.kind;
       icon = this.icon(k === 'reroll' ? 'dice' : k === 'banish' ? 'xmark' : k);

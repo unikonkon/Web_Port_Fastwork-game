@@ -2,6 +2,7 @@ import { sfx } from '../core/sfx';
 import { PLAYER_RADIUS } from '../config';
 import { t } from '../i18n';
 import { DASH, DODGE, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
+import { softArea } from '../data/limits';
 import type { World } from './World';
 
 /** สกิล id ของท่าไม้ตาย (GameScene ใช้หาธาตุ) */
@@ -140,12 +141,13 @@ export class Actions {
     // กิ่ง "เชื้อปะทุ" ของทางเพลิง: ระเบิดตรงจุดเริ่ม
     const trail = run.getSkill('ember_trail');
     if (trail?.flags.dashBlast) {
-      const r = 105 * trail.st.area * run.stats.area;
+      const { st, area } = run.cast(trail);
+      const r = 105 * area;
       const x = p.x;
       const y = p.y;
       w.fx.ring(x, y, r, trail.def.color, 0.35);
       w.fx.burst(x, y, trail.def.color, 14);
-      for (const e of w.inRadius(x, y, r)) w.damage(e, trail.st.damage * trail.flags.dashBlast, trail.def.dmgType, trail.def.id, 140, x, y);
+      for (const e of w.inRadius(x, y, r)) w.damage(e, st.damage * trail.flags.dashBlast, trail.def.dmgType, trail.def.id, 140, x, y);
     }
 
     // ร่างเงา: พุ่งหลบทุกครั้งทิ้งเงาไว้ที่จุดเริ่ม (กิ่ง "เงาตามพุ่ง" ทิ้งเพิ่มระหว่างทาง)
@@ -197,7 +199,7 @@ export class Actions {
   aimedArea(at: { x: number; y: number }): { x: number; y: number; r: number } | null {
     if (this.ultT > 0) return null;
     const { run } = this.w;
-    const area = run.stats.area;
+    const area = softArea(run.stats.area);
     if (run.ability.id === 'starfall') return { ...at, r: STAR.spread + STAR.r * area };
     if (run.ability.id === 'hexsnare') return { ...this.snareAt(at), r: SNARE.r * area };
     return null;
@@ -229,7 +231,7 @@ export class Actions {
     run.ults++;
     sfx('evolve');
     const lv = run.level;
-    const area = run.stats.area;
+    const area = softArea(run.stats.area);
     // เล็งเอง/ล็อกเป้าอยู่: ท่าที่กินหลายจังหวะตามจุดเล็งไปเรื่อย ๆ — ปล่อยเมาส์กลางคัน = ลงที่จุดสุดท้าย, เป้าที่ล็อกตาย = กลับไปเลือกเป้าเอง
     const mouse = w.aiming;
     let last = w.aimPoint;
@@ -400,7 +402,7 @@ export class Actions {
       this.drainTick -= dt;
       if (this.drainTick <= 0) {
         this.drainTick = 0.3;
-        const r = 230 * run.stats.area;
+        const r = 230 * softArea(run.stats.area);
         let hits = 0;
         const pts = [{ x: p.x, y: p.y }];
         for (const e of w.inRadius(p.x, p.y, r)) {
@@ -424,7 +426,7 @@ export class Actions {
     if (this.miasmaT > 0) {
       this.miasmaT -= dt;
       this.miasmaTick -= dt;
-      const r = 190 * run.stats.area;
+      const r = 190 * softArea(run.stats.area);
       if (this.miasmaTick <= 0) {
         this.miasmaTick = 0.4;
         w.fx.glow(p.x, p.y, r * 0.7, 0x8be36b, 0.4);

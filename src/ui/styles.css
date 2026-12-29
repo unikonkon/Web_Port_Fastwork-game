@@ -2565,6 +2565,9 @@ ul.plain li.sub-li .path {
 /* จอเตี้ยหรือแคบ: ไม่มีที่เหนือการ์ด — จอจำลองลอยทับครึ่งล่างของการ์ดฝั่งตรงข้ามกับใบที่ดู
    (ไม่รับการชี้/แตะ: ชี้หรือแตะทะลุไปถึงการ์ดข้างใต้ได้ แล้วจอจะย้ายฝั่งเอง) */
 @media (max-height: 599px), (max-width: 899px) {
+  .tall-only {
+    display: none;
+  }
   .levelup.lvup {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:

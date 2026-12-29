@@ -31,12 +31,12 @@ export function skillDps(run: RunState, s: OwnedSkill): number {
   const st = run.stats;
   const f = s.flags;
   const b = s.def.behaviour;
-  let v = baseDps(s.def, s.st, run.countOf(s), st.cooldown);
+  const cast = run.cast(s).st;
+  let v = baseDps(s.def, cast, cast.count, st.cooldown);
   v *= s.def.dmgType === 'phys' ? st.physDmg : st.magicDmg;
   v *= 1 + Math.min(1, st.critChance + (f.crit ?? 0)) * (st.critMult - 1);
   if (b === 'minion' || b === 'familiar') v *= 1 + run.fx.minionDmg;
   if (b === 'toss') v *= 1 + Math.min(TOLL_CAP + (f.hoard ?? 0), run.coins / TOLL_PER / 100);
-  if (f.volley) v *= 1 + f.volley;
   return v * run.hoardMul;
 }
 

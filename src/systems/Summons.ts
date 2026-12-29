@@ -3,6 +3,7 @@ import { DEPTH } from '../config';
 import { iconKey } from '../core/icons';
 import { sfx } from '../core/sfx';
 import type { DamageType } from '../core/types';
+import { AIM_RANGE } from '../data/limits';
 import type { Enemy } from '../entities/Enemy';
 import type { OwnedSkill } from './RunState';
 import type { World } from './World';
@@ -208,8 +209,9 @@ export class Summons {
   }
 
   /** ให้มีลูกสมุนถาวร n ตัว (SkillSystem เรียกทุกเฟรมขณะถือสกิลศพรับใช้) */
-  syncMinions(s: OwnedSkill | null, n: number): void {
+  syncMinions(s: OwnedSkill | null): void {
     this.minionSkill = s;
+    const n = s ? this.w.run.cast(s).st.count : 0;
     let perm = 0;
     for (const m of this.minions) if (m.life === Infinity) perm++;
     for (; perm < n; perm++) this.addMinion(Infinity);
@@ -242,7 +244,7 @@ export class Summons {
     const w = this.w;
     const { run, player: p, now } = w;
     const s = this.minionSkill;
-    const st = s ? run.skillStats(s) : null;
+    const st = s ? run.cast(s).st : null;
     // ลูกสมุนชั่วคราวที่ไม่มีสกิลศพรับใช้: ใช้ค่าตามเลเวลของฮีโร่
     const damage = (st ? st.damage : 10 + run.level * 1.5) * (1 + run.fx.minionDmg);
     const every = st ? st.cooldown * run.stats.cooldown : 0.8;
@@ -317,8 +319,10 @@ export class Summons {
   }
 
   // ═══════════════════════════ ภูต ═══════════════════════════
-  /** ภูตลอยข้างตัว n ตน ยิงเอง (SkillSystem เรียกทุกเฟรมขณะถือสกิลภูตเหมันต์; n = 0 เพื่อซ่อน) */
-  syncFamiliars(s: OwnedSkill | null, n: number, dt: number): void {
+  /** ภูตลอยข้างตัว n ตน ยิงเอง (SkillSystem เรียกทุกเฟรม; s = null เพื่อซ่อน) */
+  syncFamiliars(s: OwnedSkill | null, dt: number): void {
+    const cast = s && this.w.run.cast(s);
+    const n = cast?.st.count ?? 0;
     while (this.familiars.length < n) {
       const glow = this.img('glow', DEPTH.ally - 1).setBlendMode(Phaser.BlendModes.ADD);
       this.familiars.push({ img: this.img('pr_wisp', DEPTH.ally), glow, t: 0.3 + Math.random() * 0.5 });
@@ -328,11 +332,10 @@ export class Summons {
       this.release(f.img);
       this.release(f.glow);
     }
-    if (!s || !n) return;
+    if (!s || !cast) return;
     const w = this.w;
     const { run, player: p, now } = w;
-    const st = run.skillStats(s);
-    const area = st.area * run.stats.area;
+    const { st, area } = cast;
     for (let i = 0; i < n; i++) {
       const f = this.familiars[i];
       const a = now * 1.1 + (i * Math.PI * 2) / n;
@@ -342,7 +345,7 @@ export class Summons {
       f.glow.setPosition(x, y).setTint(s.def.color).setScale(0.6).setAlpha(0.5 + Math.sin(now * 6 + i) * 0.12);
       f.t -= dt;
       if (f.t > 0) continue;
-      const tg = w.targets(440, 1)[0];
+      const tg = w.targets(AIM_RANGE, 1)[0];
       if (!tg) {
         f.t = 0.2;
         continue;
@@ -573,9 +576,9 @@ export class Summons {
   /** ทิ้งร่างเงาของสกิลนี้ไว้ที่จุด (x, y) — เรียกจาก SkillSystem ตามคูลดาวน์ และจาก Actions ตอนพุ่งหลบ */
   shadeFor(s: OwnedSkill, x: number, y: number): void {
     const { run, player } = this.w;
-    const st = s.st;
+    const { st, area } = run.cast(s);
     this.shade({
-      x, y, r: 78 * st.area * run.stats.area, arm: st.duration, damage: st.damage, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
+      x, y, r: 78 * area, arm: st.duration, damage: st.damage, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
       twice: s.evolved && !!s.def.evoFlags?.doublePulse, texture: `hero_${run.hero.id}`, flip: Math.cos(player.facing) < 0,
     });
   }
@@ -605,7 +608,7 @@ export class Summons {
 
   // ═══════════════════════════ ของที่โยนโค้ง ═══════════════════════════
   lob(spec: LobSpec): void {
-    const img = this.img(spec.texture, DEPTH.projectile).setPosition(spec.x0, spec.y0).setScale(spec.scale);
+    const img = this.img(spec.texture, DEPTH.shot).setPosition(spec.x0, spec.y0).setScale(spec.scale);
     this.lobs.push({ ...spec, img, t: 0 });
   }
 

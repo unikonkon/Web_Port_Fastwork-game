@@ -38,22 +38,25 @@ export class Effects {
   private readonly lightning: Phaser.GameObjects.Graphics;
   private readonly bolts: Bolt[] = [];
   private readonly slashes: Slash[] = [];
+  private sparkTint = 0xffffff;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.emitter = scene.add.particles(0, 0, 'dot', {
       speed: { min: 40, max: 160 },
       lifespan: { min: 220, max: 480 },
       scale: { start: 0.9, end: 0 },
-      alpha: { start: 1, end: 0 },
+      alpha: { start: 0.8, end: 0 },
+      // สีของชุดที่กำลังปล่อย: แต่ละจุดเก็บสีของตัวเองจนหมดอายุ
+      tint: { onEmit: () => this.sparkTint },
       blendMode: Phaser.BlendModes.ADD,
       emitting: false,
     });
-    this.emitter.setDepth(DEPTH.fx);
-    this.lightning = scene.add.graphics().setDepth(DEPTH.fx).setBlendMode(Phaser.BlendModes.ADD);
+    this.emitter.setDepth(DEPTH.shot);
+    this.lightning = scene.add.graphics().setDepth(DEPTH.glow).setBlendMode(Phaser.BlendModes.ADD);
   }
 
   burst(x: number, y: number, color: number, count = 6): void {
-    this.emitter.particleTint = color;
+    this.sparkTint = color;
     this.emitter.explode(count, x, y);
   }
 
@@ -66,21 +69,27 @@ export class Effects {
       .setScale(s0)
       .setAlpha(a0)
       .setVisible(true)
-      .setDepth(DEPTH.fx)
+      .setDepth(DEPTH.glow)
       .setBlendMode(add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
     const fx: FxSprite = { img, t: 0, dur, s0, s1, a0 };
     this.active.push(fx);
     return fx;
   }
 
-  /** วงแหวนขยายออก (radius = รัศมีสุดท้าย px) */
+  /** ท่าของศัตรูลงจริง: วงชัดเต็มที่ อยู่เหนือทุกอย่าง */
+  impact(x: number, y: number, radius: number, color: number): void {
+    const fx = this.sprite('ring', x, y, color, 0.3, 0.05, radius / 60, 0.95);
+    fx.img.setDepth(DEPTH.fx);
+  }
+
+  /** วงแหวนขยายออก (radius = รัศมีสุดท้าย px) — จางและอยู่ใต้ศัตรู */
   ring(x: number, y: number, radius: number, color: number, dur = 0.35, follow?: { x: number; y: number }): void {
-    const fx = this.sprite('ring', x, y, color, dur, 0.05, radius / 60, 0.9);
+    const fx = this.sprite('ring', x, y, color, dur, 0.05, radius / 60, 0.55);
     fx.follow = follow;
   }
 
   glow(x: number, y: number, radius: number, color: number, dur = 0.25): void {
-    this.sprite('glow', x, y, color, dur, (radius * 2) / 64, (radius * 2.6) / 64, 0.9);
+    this.sprite('glow', x, y, color, dur, (radius * 2) / 64, (radius * 2.6) / 64, 0.5);
   }
 
   /** ลำแสงจากฟ้า (smite) */

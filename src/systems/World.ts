@@ -69,10 +69,10 @@ export interface World {
   targets(r: number, n: number): Enemy[];
   /** ศัตรูที่ทับวงกลม (คืน array ใหม่ รวมของในฉากที่ทำลายได้) */
   inRadius(x: number, y: number, r: number): Enemy[];
-  /** สุ่มศัตรูที่อยู่บนจอ */
-  randomVisible(n: number): Enemy[];
-  /** ศัตรูบนจอที่ HP มากที่สุด n ตัว */
-  strongestVisible(n: number): Enemy[];
+  /** สุ่มศัตรูที่อยู่บนจอ ห่างผู้เล่นไม่เกิน r */
+  randomVisible(n: number, r?: number): Enemy[];
+  /** ศัตรูบนจอที่ HP มากที่สุด n ตัว ห่างผู้เล่นไม่เกิน r */
+  strongestVisible(n: number, r?: number): Enemy[];
   fire(spec: ProjectileSpec): void;
   damage(e: Enemy, base: number, dtype: DamageType, skillId: string, knock?: number, fromX?: number, fromY?: number): void;
   /** ดาเมจตรง ๆ ไม่คิดคริ/ธาตุ (ดาเมจต่อเนื่อง ระเบิดจากปฏิกิริยา) — src = แหล่งของผู้เล่น (ไม่ระบุ = สนาม/ศัตรู ไม่นับในสรุปผล) */

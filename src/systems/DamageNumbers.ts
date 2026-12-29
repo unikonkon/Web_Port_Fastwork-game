@@ -6,10 +6,15 @@ interface Num {
   text: Phaser.GameObjects.Text;
   t: number;
   vy: number;
+  /** ดาเมจรวมที่กำลังแสดง (0 = ข้อความอื่น) */
+  sum: number;
+  crit: boolean;
 }
 
 const MAX = 48;
 const LIFE = 0.6;
+/** ดาเมจที่เกิดห่างกันไม่เกิน px / วินาทีนี้ รวมเป็นเลขเดียว */
+const MERGE = { r: 28, t: 0.25 };
 
 /** ตัวเลขดาเมจลอยขึ้น (pool จำกัดจำนวน เพื่อไม่ให้กินเฟรม) */
 export class DamageNumbers {
@@ -23,14 +28,23 @@ export class DamageNumbers {
         .setOrigin(0.5)
         .setDepth(DEPTH.dmgText)
         .setVisible(false);
-      this.pool.push({ text, t: 0, vy: 0 });
+      this.pool.push({ text, t: 0, vy: 0, sum: 0, crit: false });
     }
   }
 
   spawn(x: number, y: number, amount: number, crit: boolean): void {
     if (!settings.dmgNumbers) return;
+    const near = this.pool.find((o) => o.sum > 0 && o.t > LIFE - MERGE.t && Math.abs(o.text.x - x) < MERGE.r && Math.abs(o.text.y + 10 - y) < MERGE.r);
+    if (near) {
+      near.sum += amount;
+      near.crit ||= crit;
+      near.text.setText(String(Math.round(near.sum))).setColor(near.crit ? '#ffd24a' : '#ffffff').setFontSize(near.crit ? 18 : 13);
+      return;
+    }
     const n = this.pool[this.cursor];
     this.cursor = (this.cursor + 1) % MAX;
+    n.sum = amount;
+    n.crit = crit;
     n.t = LIFE;
     n.vy = crit ? -70 : -50;
     n.text
@@ -46,6 +60,7 @@ export class DamageNumbers {
   label(x: number, y: number, text: string, color: number): void {
     const n = this.pool[this.cursor];
     this.cursor = (this.cursor + 1) % MAX;
+    n.sum = 0;
     n.t = LIFE * 1.4;
     n.vy = -42;
     n.text

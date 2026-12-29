@@ -12,6 +12,7 @@ import {
   MARK_CRIT_BONUS,
   type HeroDef,
 } from '../data/heroes';
+import { AIM_RANGE, limitCast, type Cast } from '../data/limits';
 import type { SkillDef, SkillStats } from '../data/skills';
 import { t } from '../i18n';
 
@@ -33,13 +34,11 @@ export interface PreviewConfig {
 }
 
 export interface PreviewBuild {
-  /** ค่าสกิลจริง — รวมการกลายพันธุ์ที่เลือกไว้ / ร่างปลุกพลัง */
-  st: SkillStats;
+  /** ค่าที่ใช้จริงในสนาม — รวมกิ่งที่เลือกไว้ โบนัสจำนวน และเพดาน */
+  cast: Cast;
   evolved: boolean;
   /** ค่าพลังของผู้เล่น — รวมไอเทมและพร */
   stats: Stats;
-  /** จำนวนนัด/ลูกสมุนจริง รวมโบนัสแล้ว */
-  count: number;
   /** ตัวคูณดาเมจของสิ่งที่อัญเชิญ */
   summonMul: number;
 }
@@ -187,6 +186,8 @@ export class SkillPreview {
   private now = 0;
   private stats: Stats = { ...BASE_STATS };
   private st!: SkillStats;
+  /** ขนาดจริง (รวมค่าพลังของฮีโร่และเพดาน) */
+  private area = 1;
   private evolved = false;
   private facing = 0;
   private punch = 0;
@@ -255,7 +256,10 @@ export class SkillPreview {
     const { hero, skill, level, build } = this.cfg;
     this.stats = build ? build.stats : { ...BASE_STATS, ...hero.stats };
     this.evolved = build ? build.evolved : level > 5;
-    this.st = build ? build.st : this.evolved ? skill.evolved : skill.levels[Math.max(0, Math.min(4, level - 1))];
+    const bonus = skill.kind === 'summon' ? (hero.passive === 'legion' ? LEGION_MINIONS : 0) : skill.kind === 'projectile' ? this.stats.projectiles : 0;
+    const cast = build?.cast ?? limitCast(skill.behaviour, this.evolved ? skill.evolved : skill.levels[Math.max(0, Math.min(4, level - 1))], bonus, this.stats.area);
+    this.st = cast.st;
+    this.area = cast.area;
     this.now = 0;
     this.facing = 0;
     this.punch = 0;
@@ -424,15 +428,8 @@ export class SkillPreview {
     while (this.dmgLog.length && now - this.dmgLog[0].t > 4) this.dmgLog.shift();
   }
 
-  private get area(): number {
-    return this.st.area * this.stats.area;
-  }
-
   private get count(): number {
-    const { skill, hero, build } = this.cfg;
-    if (build) return build.count;
-    if (skill.kind === 'summon') return this.st.count + (hero.passive === 'legion' ? LEGION_MINIONS : 0);
-    return this.st.count + (skill.kind === 'projectile' ? this.stats.projectiles : 0);
+    return this.st.count;
   }
 
   /** ตัวคูณดาเมจของสิ่งที่อัญเชิญ (พรสวรรค์ของฮีโร่สายอัญเชิญ) */
@@ -486,7 +483,7 @@ export class SkillPreview {
     const area = this.area;
     switch (d.behaviour) {
       case 'bolt': {
-        const targets = this.nearest(0, 0, 460, n);
+        const targets = this.nearest(0, 0, AIM_RANGE, n);
         if (!targets.length) return false;
         for (let i = 0; i < n; i++) {
           const tg = targets[i % targets.length];
@@ -501,14 +498,14 @@ export class SkillPreview {
         return true;
       }
       case 'lance': {
-        const tg = this.nearest(0, 0, 520, 1)[0];
+        const tg = this.nearest(0, 0, AIM_RANGE, 1)[0];
         if (!tg) return false;
         const a0 = Math.atan2(tg.y, tg.x);
         for (let i = 0; i < n; i++) this.shoot(a0 + (i - (n - 1) / 2) * 0.22, { radius: 10 * area });
         return true;
       }
       case 'boomerang': {
-        const tg = this.nearest(0, 0, 400, 1)[0];
+        const tg = this.nearest(0, 0, AIM_RANGE, 1)[0];
         const a0 = tg ? Math.atan2(tg.y, tg.x) : this.facing;
         for (let i = 0; i < n; i++) {
           this.shoot(a0 + (i * Math.PI * 2) / n, { mode: 'boomerang', spin: 14, maxDist: 230 * area, radius: 15 * area, life: 5 });
@@ -516,7 +513,7 @@ export class SkillPreview {
         return true;
       }
       case 'homing': {
-        const targets = this.nearest(0, 0, 520, n);
+        const targets = this.nearest(0, 0, AIM_RANGE, n);
         if (!targets.length) return false;
         for (let i = 0; i < n; i++) {
           this.shoot((i / n) * Math.PI * 2 + Math.random() * 0.5, { mode: 'homing', target: targets[i % targets.length] });
@@ -524,7 +521,7 @@ export class SkillPreview {
         return true;
       }
       case 'chain': {
-        const starts = this.nearest(0, 0, 380, n);
+        const starts = this.nearest(0, 0, AIM_RANGE, n);
         if (!starts.length) return false;
         for (const start of starts) {
           const hit = new Set<number>();
@@ -614,7 +611,7 @@ export class SkillPreview {
       }
       case 'vortex': {
         const r = 110 * area;
-        const cands = this.nearest(0, 0, 420, 8);
+        const cands = this.nearest(0, 0, AIM_RANGE, 8);
         if (!cands.length) return false;
         const scored = cands.map((e) => ({ x: e.x, y: e.y, n: this.inRadius(e.x, e.y, r).length })).sort((a, b2) => b2.n - a.n);
         const spots: { x: number; y: number }[] = [];
@@ -630,7 +627,7 @@ export class SkillPreview {
         return true;
       }
       case 'echo': {
-        if (!this.nearest(0, 0, 420, 1).length) return false;
+        if (!this.nearest(0, 0, AIM_RANGE, 1).length) return false;
         // ในเกมเงาเกิดตรงที่ยืน — ฮีโร่ในจอตัวอย่างไม่เดิน จึงวางเงาเยื้องไปทางศัตรูให้เห็นวงฟัน
         const twice = this.evolved && !!d.evoFlags?.doublePulse;
         for (let i = 0; i < n; i++) {
@@ -642,7 +639,7 @@ export class SkillPreview {
         return true;
       }
       case 'toss': {
-        const targets = this.nearest(0, 0, 440, n);
+        const targets = this.nearest(0, 0, AIM_RANGE, n);
         if (!targets.length) return false;
         for (let i = 0; i < n; i++) {
           const tg = targets[i % targets.length];
@@ -652,7 +649,7 @@ export class SkillPreview {
         return true;
       }
       case 'dice': {
-        const targets = this.nearest(0, 0, 420, n);
+        const targets = this.nearest(0, 0, AIM_RANGE, n);
         if (!targets.length) return false;
         const r = 70 * area;
         for (let i = 0; i < n; i++) {
@@ -730,7 +727,7 @@ export class SkillPreview {
       this.famT[i] -= dt;
       if (this.famT[i] > 0) continue;
       const { x, y } = this.familiarPos(i, n);
-      const tg = this.nearest(x, y, 440, 1)[0];
+      const tg = this.nearest(x, y, AIM_RANGE, 1)[0];
       if (!tg) {
         this.famT[i] = 0.2;
         continue;
@@ -871,7 +868,7 @@ export class SkillPreview {
       let dead = p.life <= 0;
       if (!dead) {
         if (p.mode === 'homing') {
-          if (!p.target?.alive) p.target = this.nearest(p.x, p.y, 420, 1)[0] ?? null;
+          if (!p.target?.alive) p.target = this.nearest(p.x, p.y, AIM_RANGE, 1)[0] ?? null;
           if (p.target) {
             const cur = Math.atan2(p.vy, p.vx);
             const diff = wrap(Math.atan2(p.target.y - p.y, p.target.x - p.x) - cur);

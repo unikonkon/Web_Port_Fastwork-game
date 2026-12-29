@@ -74,6 +74,7 @@ import type { Loadout } from '../data/loadout';
 import { MUT_MAP, type MutTier } from '../data/mutations';
 import type { PactDef } from '../data/pacts';
 import { CAST, KICK, type BossReport } from '../data/prowess';
+import { AIM_RANGE } from '../data/limits';
 import { SKILL_MAP } from '../data/skills';
 import { GOAL_BOSS_HP, ROUTE_COINS, rollRoutes, TWISTS, type RouteOption, type TwistId } from '../data/stages';
 import { THEME_IDS, THEMES, type ThemeDef, type ThemeId } from '../data/themes';
@@ -165,7 +166,7 @@ const KILL_COLORS: Record<string, number> = {
 };
 const MAX_BULLETS = 220;
 /** จำนวนสูงสุดบนจอของศัตรูชนิดพิเศษ (กันกระสุน/ลูกน้องล้นจอ) */
-const CAPS: Record<string, number> = { spitter: 14, charger: 10, bloater: 10, splitter: 8, witch: 3, bulwark: 12, mender: 3, drummer: 3, burrower: 8, lantern: 4, leech: 8, firebrand: 8, hound: 16, lobber: 6, stalker: 6 };
+const CAPS: Record<string, number> = { spitter: 9, charger: 7, bloater: 7, splitter: 6, witch: 3, bulwark: 8, mender: 3, drummer: 3, burrower: 6, lantern: 4, leech: 6, firebrand: 6, hound: 10, lobber: 5, stalker: 5 };
 /** EXP ที่ยังไม่ได้เก็บตอนเปลี่ยนด่าน เหลือสัดส่วนนี้ */
 const LEFTOVER_XP = 0.5;
 const RISE_DIST: [number, number] = [190, 300];
@@ -179,6 +180,8 @@ const HEAL_CHANCE = 0.004 * PACE;
 const ELITE_CHEST_CHANCE = 0.15 * PACE;
 /** หลังล้มบอสปิดด่าน: เว้นให้เก็บของก่อนหน้าเลือกเส้นทางจะขึ้น (วินาที) */
 const ROUTE_DELAY = 2.6;
+/** เม็ด EXP ที่ตกห่างกันไม่เกินนี้ (px) รวมเป็นเม็ดเดียว */
+const GEM_MERGE = 70;
 const BUFF_TINT = 0xffb080;
 /** เล็งเอง: ตัวชี้ห่างถังไม่เกินกี่ px จึงนับว่าเล็งถัง */
 const TUB_SNAP = 34;
@@ -988,7 +991,7 @@ export class GameScene extends Phaser.Scene implements World {
     const foeOn = this.run.stage > 0 || this.stageTime >= WAVE_STEP;
     if (foeOn && (this.countBy[foe.id] ?? 0) < CAPS[foe.id] && Math.random() < foe.share * this.rules.foeMul) id = foe.id;
     if ((this.countBy[id] ?? 0) >= (CAPS[id] ?? Infinity)) id = 'skeleton';
-    const elite = Math.random() < wave.elite * (this.run.cursed('elites') ? 3 : 1) * this.run.world.elite;
+    const elite = Math.random() < wave.elite * CURVE.worth[this.run.stage] * (this.run.cursed('elites') ? 3 : 1) * this.run.world.elite;
     const def = ENEMIES[id];
     // ผุดจากดินใกล้ผู้เล่น (มีวงเตือน): ฝูงที่เดินมาจากขอบจอถูกกวาดก่อนถึงตัว จึงต้องมีบางส่วนที่บังคับให้ขยับ
     if (!elite && !def.fly && (!def.ai || def.ai === 'charger') && !this.duel && Math.random() < (wave.rise ?? CURVE.rise[this.run.stage])) {
@@ -1536,19 +1539,20 @@ export class GameScene extends Phaser.Scene implements World {
     return out;
   }
 
-  private visible(): Enemy[] {
+  private visible(r = Infinity): Enemy[] {
     const v = this.cameras.main.worldView;
-    return this.enemies.filter((e) => e.alive && e.hideT <= 0 && e.def.kind !== 'warden' && e.def.kind !== 'prop' && v.contains(e.x, e.y));
+    const { x, y } = this.player;
+    return this.enemies.filter((e) => e.alive && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r && e.hideT <= 0 && e.def.kind !== 'warden' && e.def.kind !== 'prop' && v.contains(e.x, e.y));
   }
 
-  randomVisible(n: number): Enemy[] {
-    const vis = this.visible();
+  randomVisible(n: number, r?: number): Enemy[] {
+    const vis = this.visible(r);
     Phaser.Utils.Array.Shuffle(vis);
     return vis.slice(0, n);
   }
 
-  strongestVisible(n: number): Enemy[] {
-    return this.visible()
+  strongestVisible(n: number, r?: number): Enemy[] {
+    return this.visible(r)
       .sort((a, b) => b.hp - a.hp)
       .slice(0, n);
   }
@@ -1678,17 +1682,18 @@ export class GameScene extends Phaser.Scene implements World {
       }
       if (f.explode) {
         const { x, y } = e;
-        this.fx.ring(x, y, f.explode, own!.def.color, 0.22);
+        this.fx.burst(x, y, own!.def.color, 4);
         for (const o of this.inRadius(x, y, f.explode)) if (o !== e) this.rawDamage(o, dmg * 0.6, skillId);
       }
     }
     if (e.alive && e.hp <= 0) {
-      if (f?.reap) run.healOnKill(f.reap);
+      const worth = CURVE.worth[run.stage];
+      if (f?.reap) run.healOnKill(f.reap * worth);
       // เหรียญจากการกำจัด: กิ่ง "ละโมบ" และสกิลเหรียญส่งวิญญาณ (เฉพาะศัตรูธรรมดา ไม่ซ้อนกับรางวัลของบอส)
       const coinP = (f?.coin ?? 0) + (own?.def.behaviour === 'toss' ? TOLL_DROP[own.evolved ? 1 : 0] : 0);
       const { x, y } = e;
       this.killEnemy(e);
-      if (!e.alive && coinP > 0 && !boss && Math.random() < coinP) this.dropCoins(x, y, 1);
+      if (!e.alive && coinP > 0 && !boss && Math.random() < coinP * worth) this.dropCoins(x, y, 1);
     }
   }
 
@@ -1790,7 +1795,7 @@ export class GameScene extends Phaser.Scene implements World {
         const stacks = Math.max(1, e.poison);
         e.poison = e.poisonT = e.poisonDps = 0;
         e.burnT = e.burnDps = 0;
-        this.fx.ring(x, y, BLAST_RADIUS, color, 0.3);
+        this.fx.burst(x, y, color, 8);
         for (const o of this.inRadius(x, y, BLAST_RADIUS)) if (o !== e) this.rawDamage(o, dmg * 0.5 * stacks, src);
         return dmg;
       }
@@ -1803,7 +1808,7 @@ export class GameScene extends Phaser.Scene implements World {
         const stacks = Math.max(1, e.poison);
         const dps = Math.max(e.poisonDps, dmg * POISON_RATE);
         e.shockT = 0;
-        this.fx.ring(x, y, SPREAD_RADIUS, color, 0.3);
+        this.fx.burst(x, y, color, 6);
         for (const o of this.inRadius(x, y, SPREAD_RADIUS)) if (o !== e) this.poison(o, stacks, dps, e.poisonSrc || src);
         return dmg;
       }
@@ -1886,11 +1891,12 @@ export class GameScene extends Phaser.Scene implements World {
     const hit = e.damage;
     const run = this.run;
     const stageBoss = e === this.stageBoss && e.id === this.stageBossId;
+    const worth = CURVE.worth[run.stage];
     run.kills++;
     run.killsBy[def.id] = (run.killsBy[def.id] ?? 0) + 1;
     if (elite) run.eliteKills++;
     if (def.light) this.rules.addLight(x, y);
-    if (run.fx.siphon > 0) run.healOnKill(run.fx.siphon);
+    if (run.fx.siphon > 0) run.healOnKill(run.fx.siphon * worth);
     this.fx.burst(x, y, KILL_COLORS[def.id] ?? 0xffffff, def.kind === 'normal' ? 5 : 40);
     this.removeEnemy(e);
     if (this.bossTarget === e) {
@@ -1935,14 +1941,14 @@ export class GameScene extends Phaser.Scene implements World {
       this.toast(t('evMimicDone'), 'item');
       return;
     }
-    this.dropGem(x, y, def.xp * (elite ? 5 : 1) * this.director.xpMul * PACE * CURVE.xp[run.stage]);
+    this.dropGem(x, y, def.xp * (elite ? 5 : worth) * this.director.xpMul * PACE * CURVE.xp[run.stage]);
     if (elite) {
       // ไอเทมผสมต่อกันได้ หีบจึงไม่ใช่ของแน่นอนจากอีลิตอีกต่อไป (ไม่งั้นได้วัตถุโบราณครบตั้งแต่กลางรอบ) — อีลิตให้เหรียญเป็นหลัก
       if (Math.random() < ELITE_CHEST_CHANCE) this.dropPickup('chest', x, y + 10, 1);
       this.dropCoins(x, y, Math.round((4 + Math.floor(Math.random() * 4)) * PACE) + (bounty ? 8 : 0));
     } else {
-      if (Math.random() < COIN_CHANCE) this.dropCoins(x, y, 1);
-      if (!run.cursed('famine') && Math.random() < HEAL_CHANCE) this.dropPickup('heal', x, y + 8, 1);
+      if (Math.random() < COIN_CHANCE * worth) this.dropCoins(x, y, 1);
+      if (!run.cursed('famine') && Math.random() < HEAL_CHANCE * worth) this.dropPickup('heal', x, y + 8, 1);
     }
 
     // ── ผลตอนตาย: ระเบิด (มีสัญญาณเตือน โดนทั้งผู้เล่นและศัตรู) / แตกตัว
@@ -1961,7 +1967,7 @@ export class GameScene extends Phaser.Scene implements World {
     // ── ผลจากไอเทม (หน่วงเล็กน้อย: ระเบิดลูกโซ่จะไม่เรียกซ้อนกันลึก)
     if (run.fx.corpseBlast > 0 && Math.random() < run.fx.corpseBlast) {
       this.delay(0.08, () => {
-        this.fx.ring(x, y, 70, 0xffb061, 0.25);
+        this.fx.burst(x, y, 0xffb061, 6);
         for (const o of this.inRadius(x, y, 70)) this.rawDamage(o, Math.max(20, maxHp * 0.4), 'corpse');
       });
     }
@@ -2100,7 +2106,7 @@ export class GameScene extends Phaser.Scene implements World {
       if (!dead) {
         if (p.mode === 'homing') {
           if (!p.target || !p.target.alive || p.target.id !== p.targetId) {
-            const tgt = this.nearest(p.x, p.y, 420, 1)[0] ?? null;
+            const tgt = this.nearest(p.x, p.y, AIM_RANGE, 1)[0] ?? null;
             p.target = tgt;
             p.targetId = tgt?.id ?? 0;
           }
@@ -2241,23 +2247,18 @@ export class GameScene extends Phaser.Scene implements World {
   }
 
   private dropGem(x: number, y: number, value: number): void {
-    if (this.gemCount >= MAX_GEMS) {
-      // รวมเข้ากับเม็ดที่ใกล้ที่สุด แทนการสร้างเม็ดใหม่
-      let best: Pickup | null = null;
-      let bd = Infinity;
-      for (const p of this.pickups) {
-        if (p.kind !== 'xp' || p.magnet) continue;
-        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d < bd) {
-          bd = d;
-          best = p;
-        }
-      }
-      if (best) {
-        best.addValue(value);
-        return;
+    // รวมเข้ากับเม็ดที่อยู่ใกล้ (พื้นไม่รก) — เม็ดเต็มสนามแล้วรวมกับเม็ดที่ใกล้ที่สุดไม่ว่าไกลแค่ไหน
+    let best: Pickup | null = null;
+    let bd = this.gemCount >= MAX_GEMS ? Infinity : GEM_MERGE * GEM_MERGE;
+    for (const p of this.pickups) {
+      if (p.kind !== 'xp' || p.magnet) continue;
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = p;
       }
     }
+    if (best) return best.addValue(value);
     this.gemCount++;
     this.dropPickup('xp', x, y, value);
   }
