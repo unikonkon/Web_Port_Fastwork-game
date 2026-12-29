@@ -5,7 +5,7 @@ import { iconKey } from '../core/icons';
 import { ELEMENTS } from '../data/elements';
 import { BOSS_TRAITS } from '../data/enemies';
 import { HUNT_TOTAL } from '../data/hunt';
-import { ITEM_MAP } from '../data/items';
+import { ITEM_MAP, TEMPO } from '../data/items';
 import { fmtTime } from '../ui/format';
 import { t } from '../i18n';
 import type { GameScene } from './GameScene';
@@ -69,6 +69,7 @@ export class HudScene extends Phaser.Scene {
   private game_!: GameScene;
   private bars!: Phaser.GameObjects.Graphics;
   private slots!: Phaser.GameObjects.Graphics;
+  private gauges!: Phaser.GameObjects.Graphics;
   private timer!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
   private killText!: Phaser.GameObjects.Text;
@@ -104,6 +105,7 @@ export class HudScene extends Phaser.Scene {
     this.bars = this.add.graphics();
     this.slots = this.add.graphics();
     for (let i = 0; i < MAX_SKILL_SLOTS + MAX_ITEM_SLOTS; i++) this.slotIcons.push(this.add.image(0, 0, iconKey('')).setVisible(false));
+    this.gauges = this.add.graphics();
     this.timer = txt().setOrigin(0.5, 0);
     this.levelText = txt().setOrigin(1, 0);
     this.killText = txt().setOrigin(1, 0.5);
@@ -241,6 +243,8 @@ export class HudScene extends Phaser.Scene {
       this.drawSlots();
     }
 
+    this.drawTempo();
+
     // แถบ HP บอส (บอสใหญ่ = ม่วง, มินิบอส = แดง)
     const boss = g.bossTarget;
     if (boss && boss.alive) {
@@ -281,6 +285,46 @@ export class HudScene extends Phaser.Scene {
     if (filled) {
       g.fillStyle(C.deep).fillRect(x + e, y + e, slot - e * 2, r(2));
       g.fillStyle(C.deep).fillRect(x + e, y + e, r(2), slot - e * 2);
+    }
+  }
+
+  /** ไอเทมที่ขึ้นกับการเล่น: ขีดใต้ช่องบอกจังหวะ และกรอบเขียวเมื่อโบนัสทำงานอยู่ */
+  private drawTempo(): void {
+    const run = this.game_.run;
+    const g = this.gauges;
+    const { slot, gap, x0, y1, pipH, edge, r } = this.m;
+    g.clear();
+    if (run.tempoMax <= 0) return;
+    const { calm, still, root, edge: edgeT } = run.tempo;
+    for (let i = 0; i < run.items.length; i++) {
+      const fx = ITEM_MAP[run.items[i]].fx;
+      // ส่วนที่เติมแล้วของแต่ละขีด (0..1)
+      let fill: number[];
+      let on: boolean;
+      if (fx?.flow) {
+        fill = Array.from({ length: run.flowMax }, (_, n) => Phaser.Math.Clamp(calm / TEMPO.flowEvery - n, 0, 1));
+        on = run.flowSteps > 0;
+      } else if (fx?.edge) {
+        fill = [edgeT / TEMPO.edgeTime];
+        on = edgeT > 0;
+      } else if (fx?.root) {
+        on = root > 0;
+        fill = [on ? 1 : still / TEMPO.rootAfter];
+      } else continue;
+      const x = x0 + i * (slot + gap);
+      const y = y1 + slot + r(1);
+      const pipGap = r(2);
+      const w = (slot - pipGap * (fill.length - 1)) / fill.length;
+      const e = Math.max(1, r(1));
+      fill.forEach((f, n) => {
+        const px = Math.round(x + n * (w + pipGap));
+        const pw = Math.round(w);
+        g.fillStyle(C.out).fillRect(px, y, pw, pipH + e * 2);
+        g.fillStyle(C.navy).fillRect(px + e, y + e, pw - e * 2, pipH);
+        // เขียว = โบนัสทำงานแล้ว, ซีด = กำลังสะสม
+        if (f > 0) g.fillStyle(fx.flow ? (f >= 1 ? C.tealHi : C.pale) : on ? C.tealHi : C.pale).fillRect(px + e, y + e, Math.round((pw - e * 2) * f), pipH);
+      });
+      if (on) g.lineStyle(edge, C.tealHi).strokeRect(x + edge / 2, y1 + edge / 2, slot - edge, slot - edge);
     }
   }
 

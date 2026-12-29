@@ -122,6 +122,7 @@ export class Actions {
     if (w.looms(DODGE.window)) this.evaded();
     if (run.fx.dashHaste > 0) this.hasteT = HASTE_TIME;
     for (const s of run.skills) if (s.flags.dashCast) s.timer = 0;
+    run.startEdge();
     run.dashes++;
     sfx('dash');
     w.fx.glow(p.x, p.y, 26, run.hero.accent, 0.3);

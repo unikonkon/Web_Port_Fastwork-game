@@ -85,6 +85,7 @@ import { Actions, ULT_FIRE, ULT_FROST, ULT_POISON } from '../systems/Actions';
 import { BossAI } from '../systems/BossAI';
 import { BossFight } from '../systems/BossFight';
 import { DamageNumbers } from '../systems/DamageNumbers';
+import { DarkEyes } from '../systems/DarkEyes';
 import { Decor } from '../systems/Decor';
 import { Director } from '../systems/Director';
 import { Effects } from '../systems/Effects';
@@ -240,6 +241,7 @@ export class GameScene extends Phaser.Scene implements World {
   private resoSeen: Record<Element, boolean> = { fire: false, frost: false, shock: false, poison: false };
   private fog!: Phaser.GameObjects.Image;
   private night!: Phaser.GameObjects.Image;
+  private eyes!: DarkEyes;
   private stageStart = 0;
   private stageBoss: Enemy | null = null;
   private stageBossId = 0;
@@ -406,6 +408,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fog = this.add.image(GAME_W / 2, GAME_H / 2, 'fog').setScrollFactor(0).setDepth(DEPTH.fog).setVisible(false);
     this.night = this.add.image(GAME_W / 2, GAME_H / 2, 'night').setScrollFactor(0).setDepth(DEPTH.fog).setDisplaySize(1500, 1500).setVisible(false);
     this.decor = new Decor(this, this.theme);
+    this.eyes = new DarkEyes(this);
 
     // วงแสงใต้ฮีโร่ — ให้มองเห็นตัวเองชัดท่ามกลางศัตรูขนาดเท่ากัน
     this.heroGlow = this.add
@@ -570,6 +573,13 @@ export class GameScene extends Phaser.Scene implements World {
     this.map.update(dt);
     this.updateSpawns(dt);
     this.updateEnemies(dt);
+    this.eyes.update(
+      this.cameras.main,
+      this.enemies,
+      this.now,
+      { alpha: this.fog.visible ? this.fog.alpha : 0, r: this.fog.displayWidth / 2 },
+      { alpha: this.night.visible ? this.night.alpha : 0, r: this.night.displayWidth / 2 },
+    );
     this.fight.update(dt);
     this.hazards.update(dt);
     this.rebuildGrid();
@@ -653,6 +663,7 @@ export class GameScene extends Phaser.Scene implements World {
 
     if (st.regen > 0) run.heal(st.regen * dt);
     run.refillDrain(dt);
+    run.tickTempo(dt, !moving && act.dashing <= 0);
     // พรจากศาลเจ้า: หมดเวลาแล้วค่าพลังกลับเป็นปกติ
     if (run.buff && (run.buff.t -= dt) <= 0) {
       run.setBuff(null);
@@ -676,6 +687,12 @@ export class GameScene extends Phaser.Scene implements World {
     g.fillStyle(0x3f2631).fillRect(p.x - w / 2 - 2, p.y + 17, w + 4, 7);
     g.fillStyle(0x181425).fillRect(p.x - w / 2, p.y + 19, w, 3);
     g.fillStyle(low ? 0xff706d : 0xe84537).fillRect(p.x - w / 2, p.y + 19, Math.ceil(w * ratio), 3);
+    // ไอเทมที่ขึ้นกับการเล่น: แถบเขียวใต้ HP = โบนัสดาเมจที่ทำงานอยู่ เทียบกับที่ของที่ถือทำได้สูงสุด
+    if (run.tempoMax > 0) {
+      g.fillStyle(0x3f2631).fillRect(p.x - w / 2 - 2, p.y + 24, w + 4, 5);
+      g.fillStyle(0x181425).fillRect(p.x - w / 2, p.y + 24, w, 3);
+      g.fillStyle(0x69ffd4).fillRect(p.x - w / 2, p.y + 24, Math.round((w * run.tempoBonus) / run.tempoMax), 3);
+    }
     if (this.wardUp) g.lineStyle(2, 0xc0cbdc, 0.9).strokeCircle(p.x, p.y, 20);
   }
 
@@ -783,6 +800,7 @@ export class GameScene extends Phaser.Scene implements World {
       return;
     }
     this.run.hp -= dmg;
+    this.run.tempo.calm = 0;
     this.run.hitsTaken++;
     sfx('hurt');
     if (settings.shake) this.cameras.main.shake(120, 0.006);
@@ -1484,7 +1502,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (!e.alive || e.hideT > 0 || e.def.kind === 'warden') return;
     const run = this.run;
     const st = run.stats;
-    let dmg = base * (dtype === 'phys' ? st.physDmg : st.magicDmg) * run.hoardMul;
+    let dmg = base * (dtype === 'phys' ? st.physDmg : st.magicDmg) * run.hoardMul * (1 + run.tempoBonus);
     // ของในฉาก: ไม่มีคริ ธาตุ หรือสถานะ
     if (e.def.kind === 'prop') {
       e.hp -= dmg;

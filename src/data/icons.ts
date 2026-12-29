@@ -425,6 +425,61 @@ export const FALLBACK_ICON = [
   '...oooooooooo...',
 ];
 
+const BREATH = [
+  '................',
+  '........oooo....',
+  '.......owwwwo...',
+  '.......owoowwo..',
+  '........oo.owo..',
+  '.oooooooooowwo..',
+  'owwwwwwwwwwwo...',
+  '.ooooooooooo....',
+  '..oooooooooo....',
+  '.occcccccccco...',
+  '..ooooooooocco..',
+  '.......oo..oco..',
+  '......occooco...',
+  '.......occco....',
+  '........ooo.....',
+];
+
+const EDGE = [
+  '.............ooo',
+  '...........oowwo',
+  '..........owwwo.',
+  '.........owwwlo.',
+  '........owwwlo..',
+  '.......owwwlo...',
+  '..oo..owwwlo....',
+  '.oyyoowwwlo.....',
+  '..oyyowwlo......',
+  '...oyyolo.......',
+  '...ooyyo........',
+  '..obooyyo.......',
+  '.obbo.oyyo......',
+  'obbo...ooo......',
+  'oko.............',
+  'ooo.............',
+];
+
+const ROOT = [
+  '...ooo....ooo...',
+  '..oTTto..otTTo..',
+  '..otTTtoottTto..',
+  '...oottssttoo...',
+  '.....oossoo.....',
+  '......ossbo.....',
+  '......osbbo.....',
+  '.....osssbbo....',
+  '....ossobobbo...',
+  '...osso.oobobo..',
+  '..osbo.obbo.obo.',
+  '..obo..obo..obo.',
+  '.oboo..obo...obo',
+  '.oo...obo....oo.',
+  '......oo........',
+];
+
 const BOMB = [
   '................',
   '.........oo.y...',
@@ -656,6 +711,9 @@ export const ICONS: Record<string, IconDef> = {
   marrow_charm: { px: SKULL, swap: { w: 'T', l: 't' } },
   coin_purse: { px: COIN },
   lucky_die: { px: DICE, swap: { w: 'Y', l: 'y' } },
+  still_breath: { px: BREATH },
+  first_edge: { px: EDGE },
+  taproot: { px: ROOT },
   // ── ไอเทมผสม
   reapers_edge: { frame: 118 },
   astral_prism: { px: PRISM },

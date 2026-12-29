@@ -5,7 +5,7 @@ import type { CurseId, OmenDef } from '../data/curses';
 import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
 import { BASE_STATS, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
-import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, type ItemDef, type ItemFx } from '../data/items';
+import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, TEMPO, type ItemDef, type ItemFx } from '../data/items';
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
 import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
@@ -100,6 +100,8 @@ export class RunState {
   reso: Record<Element, boolean> = { fire: false, frost: false, shock: false, poison: false };
   hp = 0;
   private drain = 0;
+  /** จังหวะของไอเทมที่ขึ้นกับการเล่น (วินาที): ไม่เสีย HP มานาน / ยืนนิ่งมานาน / รากไม้และคมแรกที่เหลือ / คมแรกพร้อมอีกครั้ง */
+  readonly tempo = { calm: 0, still: 0, root: 0, edge: 0, edgeCd: 0 };
   level = 1;
   xp = 0;
   xpNext = RunState.xpFor(1);
@@ -217,6 +219,44 @@ export class RunState {
   /** ระฆังคนเรือ: ตัวคูณดาเมจจากเหรียญที่ถืออยู่ */
   get hoardMul(): number {
     return this.fx.hoard > 0 ? 1 + Math.min(this.fx.hoard, this.coins / HOARD_PER / 100) : 1;
+  }
+
+  /** ไอเทมที่ขึ้นกับการเล่น: เดินเวลาทุกเฟรม (still = ไม่ได้เดินและไม่ได้พุ่ง) */
+  tickTempo(dt: number, still: boolean): void {
+    const m = this.tempo;
+    m.calm = this.fx.flow > 0 ? m.calm + dt : 0;
+    m.edge = Math.max(0, m.edge - dt);
+    m.edgeCd = Math.max(0, m.edgeCd - dt);
+    m.still = still ? m.still + dt : 0;
+    m.root = m.still >= TEMPO.rootAfter ? TEMPO.rootLinger : Math.max(0, m.root - dt);
+  }
+
+  /** พุ่งหลบ: เปิดช่วงคมแรก */
+  startEdge(): void {
+    const m = this.tempo;
+    if (this.fx.edge <= 0 || m.edgeCd > 0) return;
+    m.edge = TEMPO.edgeTime;
+    m.edgeCd = TEMPO.edgeEvery;
+  }
+
+  /** ชั้นของลมหายใจนิ่งที่สะสมได้ตอนนี้ และจำนวนชั้นสูงสุด */
+  get flowSteps(): number {
+    return Math.min(this.flowMax, Math.floor(this.tempo.calm / TEMPO.flowEvery));
+  }
+
+  get flowMax(): number {
+    return Math.round(this.fx.flow / TEMPO.flowStep);
+  }
+
+  /** ดาเมจที่เพิ่มอยู่ตอนนี้จากไอเทมที่ขึ้นกับการเล่น (0.4 = +40%) */
+  get tempoBonus(): number {
+    const { fx, tempo: m } = this;
+    return Math.min(TEMPO.cap, this.flowSteps * TEMPO.flowStep + (m.edge > 0 ? fx.edge : 0) + (m.root > 0 ? fx.root : 0));
+  }
+
+  /** โบนัสสูงสุดที่ไอเทมที่ถืออยู่ทำได้ (0 = ไม่มีไอเทมแบบนี้) */
+  get tempoMax(): number {
+    return Math.min(TEMPO.cap, this.fx.flow + this.fx.edge + this.fx.root);
   }
 
   /** ฟื้น HP (คำสาป "แผ่นดินแล้ง" = ฟื้นไม่ได้) — คืนค่าที่ฟื้นได้จริง */

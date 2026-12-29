@@ -32,13 +32,28 @@ export interface ItemFx {
   discount: number;
   /** เพดานดาเมจที่ได้จากเหรียญที่ถือ (+1% ต่อ HOARD_PER เหรียญ) */
   hoard: number;
+  // ── ขึ้นกับการเล่น (ค่า = ดาเมจที่เพิ่ม, จังหวะอยู่ใน TEMPO)
+  /** ลมหายใจนิ่ง: เพดานดาเมจที่สะสมได้ตอนไม่เสีย HP */
+  flow: number;
+  /** คมแรก: ดาเมจช่วงสั้น ๆ หลังพุ่ง */
+  edge: number;
+  /** รากไม้: ดาเมจตอนยืนนิ่ง */
+  root: number;
 }
+
+/**
+ * จังหวะของไอเทมที่ขึ้นกับการเล่น
+ * flowStep ต่อ flowEvery วิ / edgeTime วิหลังพุ่ง ทำงานถี่สุดทุก edgeEvery / ยืนนิ่ง rootAfter วิ (ขยับแล้วค้างอีก rootLinger ให้นัดที่ยิงไปแล้วยังนับ)
+ * cap = โบนัสรวมสูงสุดเมื่อถือหลายชิ้น
+ */
+export const TEMPO = { flowStep: 0.08, flowEvery: 10, edgeTime: 1, edgeEvery: 2, rootAfter: 0.5, rootLinger: 0.3, cap: 0.85 };
 
 /** ระฆังคนเรือ: ถือกี่เหรียญต่อดาเมจ +1% */
 export const HOARD_PER = 15;
 
 export const NO_FX: ItemFx = {
   venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, dashStun: 0, dashHaste: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0, hoard: 0,
+  flow: 0, edge: 0, root: 0,
 };
 
 export interface ItemDef {
@@ -114,6 +129,19 @@ export const BASE_ITEMS: ItemDef[] = [
   {
     id: 'lucky_die', name: { th: 'ลูกเต๋านำโชค', en: 'Lucky Die' }, tier: 1, mods: { critChance: 0.04 }, fx: { discount: 0.15 }, quest: 'shopper',
     desc: { th: 'ของในร้านพ่อค้าถูกลง 15%', en: 'Merchant prices −15%' },
+  },
+  // ── ขึ้นกับการเล่น: แรงกว่าไอเทมค่าพลัง แต่ต้องเล่นให้เข้าเงื่อนไข (ไม่มีสูตรผสม)
+  {
+    id: 'still_breath', name: { th: 'ลมหายใจนิ่ง', en: 'Steady Breath' }, tier: 1, mods: {}, fx: { flow: 0.32 },
+    desc: { th: 'ไม่เสีย HP: ดาเมจ +8% ทุก 10 วิ สูงสุด +32% — โดนตีแล้วเริ่มใหม่', en: 'While unhurt: +8% damage every 10s, up to +32%. Resets when you lose HP' },
+  },
+  {
+    id: 'first_edge', name: { th: 'คมแรก', en: 'First Edge' }, tier: 1, mods: {}, fx: { edge: 0.5 },
+    desc: { th: 'พุ่งหลบแล้วดาเมจ +50% นาน 1 วิ (ถี่สุดทุก 2 วิ)', en: 'Dashing grants +50% damage for 1s (at most every 2s)' },
+  },
+  {
+    id: 'taproot', name: { th: 'รากไม้', en: 'Taproot' }, tier: 1, mods: {}, fx: { root: 0.4 },
+    desc: { th: 'ยืนนิ่งครบ 0.5 วิ: ดาเมจ +40% จนกว่าจะขยับ', en: 'Stand still for 0.5s: +40% damage until you move' },
   },
 ];
 
