@@ -16,6 +16,10 @@ export interface ItemFx {
   dashCd: number;
   /** ดาเมจกายภาพที่ทำกับศัตรูที่พุ่งผ่าน */
   dashDmg: number;
+  /** พุ่งจบแล้วศัตรูธรรมดารอบจุดที่ถึงหยุดนิ่งกี่วินาที */
+  dashStun: number;
+  /** เดินเร็วขึ้นหลังพุ่ง (บวกเพิ่ม เช่น 0.3 = +30%) */
+  dashHaste: number;
   /** ตัวคูณคูลดาวน์ท่าไม้ตาย (บวกเพิ่ม เช่น -0.25) */
   ultCd: number;
   /** จำนวนลูกสมุนเพิ่ม (สกิลสายอัญเชิญทุกสกิล) */
@@ -34,7 +38,7 @@ export interface ItemFx {
 export const HOARD_PER = 15;
 
 export const NO_FX: ItemFx = {
-  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0, hoard: 0,
+  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, dashStun: 0, dashHaste: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0, hoard: 0,
 };
 
 export interface ItemDef {
@@ -118,7 +122,10 @@ export const COMBINED_ITEMS: ItemDef[] = [
   { id: 'reapers_edge', name: { th: 'คมเคียวมรณะ', en: 'Reaper’s Edge' }, tier: 2, mods: { physDmg: 0.3, critChance: 0.15, critMult: 0.5 } },
   { id: 'astral_prism', name: { th: 'ปริซึมดวงดาว', en: 'Astral Prism' }, tier: 2, mods: { magicDmg: 0.3, cooldown: -0.15 } },
   { id: 'barrow_heart', name: { th: 'หัวใจเนินศพ', en: 'Barrow Heart' }, tier: 2, mods: { maxHp: 60, regen: 1.3 } },
-  { id: 'wanderer_cloak', name: { th: 'ผ้าคลุมผู้พเนจร', en: 'Wanderer’s Cloak' }, tier: 2, mods: { speed: 0.22, pickup: 0.9, xpGain: 0.1 } },
+  {
+    id: 'wanderer_cloak', name: { th: 'ผ้าคลุมผู้พเนจร', en: 'Wanderer’s Cloak' }, tier: 2, mods: { speed: 0.22, pickup: 0.9, xpGain: 0.1 }, fx: { dashHaste: 0.3 },
+    desc: { th: 'พุ่งหลบแล้วเดินเร็วขึ้น 30% นาน 1.2 วิ', en: 'Dashing grants +30% move speed for 1.2s' },
+  },
   { id: 'bulwark_sigil', name: { th: 'ตราปราการ', en: 'Bulwark Sigil' }, tier: 2, mods: { armor: 5, area: 0.25 } },
   {
     id: 'plague_censer', name: { th: 'กระถางโรคระบาด', en: 'Plague Censer' }, tier: 2, mods: {}, fx: { venom: 1, corpseBlast: 0.25, plague: 1 },
@@ -129,8 +136,8 @@ export const COMBINED_ITEMS: ItemDef[] = [
     desc: { th: 'ฟื้น HP 0.8 ต่อการกำจัด (ไม่เกิน 0.8%/วิ) และโล่กันดาเมจชาร์จทุก 9 วิ', en: 'Restore 0.8 HP per kill (max 0.8%/s); ward recharges every 9s' },
   },
   {
-    id: 'phantom_chime', name: { th: 'กระดิ่งมายา', en: 'Phantom Chime' }, tier: 2, mods: {}, fx: { dashCd: -0.45, dashDmg: 70, ultCd: -0.4 },
-    desc: { th: 'พุ่งหลบ −45% ท่าไม้ตาย −40% และพุ่งผ่านแรงขึ้นมาก', en: 'Dash −45%, ability −40%, and a much stronger dash strike' },
+    id: 'phantom_chime', name: { th: 'กระดิ่งมายา', en: 'Phantom Chime' }, tier: 2, mods: {}, fx: { dashCd: -0.45, dashDmg: 70, dashStun: 0.5, ultCd: -0.4 },
+    desc: { th: 'พุ่งหลบ −45% ท่าไม้ตาย −40% พุ่งผ่านแรงขึ้นมาก และพุ่งจบแล้วศัตรูรอบตัวหยุดนิ่ง 0.5 วิ', en: 'Dash −45%, ability −40%, a much stronger dash strike, and landing stuns nearby enemies for 0.5s' },
   },
   {
     id: 'lich_crown', name: { th: 'มงกุฎลิช', en: 'Lich Crown' }, tier: 2, mods: {}, fx: { minions: 2, minionDmg: 0.6 },
@@ -149,14 +156,17 @@ export const RELIC_ITEMS: ItemDef[] = [
     desc: { th: 'ฟื้น HP 1.2 ต่อการกำจัด (ไม่เกิน 0.8%/วิ) และโล่กันดาเมจชาร์จทุก 7 วิ', en: 'Restore 1.2 HP per kill (max 0.8%/s); ward recharges every 7s' },
   },
   { id: 'starforged_aegis', name: { th: 'โล่หลอมดาว', en: 'Starforged Aegis' }, tier: 3, mods: { magicDmg: 0.5, cooldown: -0.22, armor: 7, area: 0.4 } },
-  { id: 'pilgrim_soul', name: { th: 'วิญญาณผู้จาริก', en: 'Pilgrim Soul' }, tier: 3, mods: { maxHp: 90, regen: 1.9, speed: 0.28, pickup: 1.2, xpGain: 0.2 } },
+  {
+    id: 'pilgrim_soul', name: { th: 'วิญญาณผู้จาริก', en: 'Pilgrim Soul' }, tier: 3, mods: { maxHp: 90, regen: 1.9, speed: 0.28, pickup: 1.2, xpGain: 0.2 }, fx: { dashHaste: 0.4 },
+    desc: { th: 'พุ่งหลบแล้วเดินเร็วขึ้น 40% นาน 1.2 วิ', en: 'Dashing grants +40% move speed for 1.2s' },
+  },
   {
     id: 'pestilent_throne', name: { th: 'บัลลังก์โรคร้าย', en: 'Pestilent Throne' }, tier: 3, mods: {}, fx: { venom: 1, corpseBlast: 0.35, plague: 1, minions: 3, minionDmg: 0.9 },
     desc: { th: 'กายภาพติดพิษ ศัตรูระเบิด 35% พิษแพร่ต่อ ลูกสมุน +3 และแรงขึ้น 90%', en: 'Physical hits poison, 35% corpse blast, contagion, +3 minions dealing +90%' },
   },
   {
-    id: 'ferryman_bell', name: { th: 'ระฆังคนเรือ', en: 'Ferryman’s Bell' }, tier: 3, mods: { critChance: 0.12 }, fx: { dashCd: -0.55, dashDmg: 120, ultCd: -0.5, coinGain: 1.2, discount: 0.4, hoard: 0.4 },
-    desc: { th: 'ดาเมจ +1% ต่อ 15 เหรียญที่ถือ (สูงสุด +40%) พุ่งหลบ −55% ท่าไม้ตาย −50% พุ่งผ่านแรงมาก เหรียญ +120% ร้านถูกลง 40%', en: '+1% damage per 15 coins held (max +40%). Dash −55%, ability −50%, heavy dash strike, +120% coins, prices −40%' },
+    id: 'ferryman_bell', name: { th: 'ระฆังคนเรือ', en: 'Ferryman’s Bell' }, tier: 3, mods: { critChance: 0.12 }, fx: { dashCd: -0.55, dashDmg: 120, dashStun: 0.5, ultCd: -0.5, coinGain: 1.2, discount: 0.4, hoard: 0.4 },
+    desc: { th: 'ดาเมจ +1% ต่อ 15 เหรียญที่ถือ (สูงสุด +40%) พุ่งหลบ −55% ท่าไม้ตาย −50% พุ่งผ่านแรงมากและพุ่งจบแล้วศัตรูรอบตัวหยุดนิ่ง 0.5 วิ เหรียญ +120% ร้านถูกลง 40%', en: '+1% damage per 15 coins held (max +40%). Dash −55%, ability −50%, heavy dash strike that stuns on landing, +120% coins, prices −40%' },
   },
 ];
 

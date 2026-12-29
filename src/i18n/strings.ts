@@ -114,8 +114,8 @@ export const STRINGS = {
   itemCombined: { th: 'ผสมสำเร็จ: {name}', en: 'Combined: {name}' },
   chestFullHeal: { th: 'ช่องไอเทมเต็ม — ฟื้นฟู HP แทน', en: 'Item slots full — healed instead' },
   theme: { th: 'ฉาก', en: 'Stage' },
-  howToMove: { th: 'WASD / ลูกศร เดิน • Space พุ่งหลบ • E ท่าไม้ตาย • M แผนที่ • ESC หยุดเกม', en: 'WASD / arrows move • Space dash • E ability • M map • ESC pause' },
-  howToTouch: { th: 'ลากนิ้วบนจอเพื่อเดิน • ปุ่มขวาล่าง: พุ่งหลบและท่าไม้ตาย • แตะเรดาร์: แผนที่', en: 'Drag to move • bottom-right buttons: dash and ability • tap the radar: map' },
+  howToMove: { th: 'WASD / ลูกศร เดิน • Space พุ่งหลบ • E ท่าไม้ตาย • คลิกขวาค้าง เล็งเอง • M แผนที่ • ESC หยุดเกม', en: 'WASD / arrows move • Space dash • E ability • hold right-click to aim • M map • ESC pause' },
+  howToTouch: { th: 'ลากเพื่อเดิน • ปุ่มขวาล่าง: พุ่งหลบ ท่าไม้ตาย • แตะศัตรู: ล็อกเป้า • แตะเรดาร์: แผนที่', en: 'Drag: move • buttons: dash, ability • tap enemy: lock on • tap radar: map' },
   stat_damage: { th: 'ดาเมจ', en: 'Damage' },
   stat_cooldown: { th: 'คูลดาวน์', en: 'Cooldown' },
   stat_count: { th: 'จำนวน', en: 'Amount' },
@@ -192,10 +192,12 @@ export const STRINGS = {
   // ───── ปุ่มกด / ท่าไม้ตาย ─────
   dash: { th: 'พุ่งหลบ', en: 'Dash' },
   ability: { th: 'ท่าไม้ตาย', en: 'Ability' },
+  closeCall: { th: 'หลบเฉียด!', en: 'Close call!' },
+  closeCalls: { th: 'หลบเฉียด', en: 'Close calls' },
   abilityCd: { th: 'คูลดาวน์ {n} วิ', en: '{n}s cooldown' },
   dashNote: {
-    th: 'พุ่งหลบ: พุ่งไปทางที่เดิน อมตะชั่วครู่ คูลดาวน์ {n} วิ (ทุกฮีโร่)',
-    en: 'Dash: burst toward your move direction with brief invulnerability, {n}s cooldown (all heroes)',
+    th: 'พุ่งหลบ: พุ่งไปทางที่เดิน อมตะชั่วครู่ คูลดาวน์ {n} วิ (ทุกฮีโร่) — พุ่งตอนกำลังจะโดนท่าหนัก = หลบเฉียด: ท่าไม้ตายพร้อมเร็วขึ้น {u} วิ และคริแน่นอน {c} วิ',
+    en: 'Dash: burst toward your move direction with brief invulnerability, {n}s cooldown (all heroes). Dash just before a heavy attack lands for a close call: ability {u}s sooner and {c}s of sure crits',
   },
   // ───── ธาตุ / ไอเทมคู่ ─────
   elementLine: { th: 'ธาตุ{el} — {fx}', en: '{el} — {fx}' },

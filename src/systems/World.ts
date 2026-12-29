@@ -22,7 +22,12 @@ export interface SpawnOpts {
 /** API ของ GameScene ที่ระบบย่อยเรียกใช้ (แยกไว้เพื่อลดการผูกกันของโค้ด) */
 export interface World {
   readonly run: RunState;
-  readonly player: { x: number; y: number; facing: number };
+  /** facing = ทิศที่เดิน, aim = ทิศที่สกิลออก (เท่ากับ facing จนกว่าจะเล็งเอง) */
+  readonly player: { x: number; y: number; facing: number; aim: number };
+  /** ผู้เล่นกำลังเล็งเอง (คลิกขวาค้าง) */
+  readonly aiming: boolean;
+  /** ศัตรูที่ผู้เล่นล็อกเป้าไว้ */
+  readonly marked: Enemy | null;
   readonly fx: Effects;
   readonly hazards: Hazards;
   readonly terrain: Terrain;
@@ -58,6 +63,8 @@ export interface World {
   readonly shots: readonly Projectile[];
   /** ศัตรูที่ใกล้ที่สุด n ตัวในรัศมี r (ไม่รวมผู้คุมวิญญาณและของในฉาก) */
   nearest(x: number, y: number, r: number, n: number): Enemy[];
+  /** เป้าของสกิลที่ออกจากตัวผู้เล่น: เล็งเองอยู่ = ใกล้เมาส์ก่อน, ล็อกเป้าไว้ = นัดเว้นนัดไปที่เป้านั้น, นอกนั้น = ใกล้ตัวที่สุด */
+  targets(r: number, n: number): Enemy[];
   /** ศัตรูที่ทับวงกลม (คืน array ใหม่ รวมของในฉากที่ทำลายได้) */
   inRadius(x: number, y: number, r: number): Enemy[];
   /** สุ่มศัตรูที่อยู่บนจอ */
@@ -79,8 +86,12 @@ export interface World {
   spawnAt(def: EnemyDef, x: number, y: number, opts?: SpawnOpts): Enemy | null;
   /** เอาศัตรูออกจากสนามเงียบ ๆ (ไม่นับเป็นการกำจัด ไม่ดรอปของ) */
   despawn(e: Enemy): void;
-  /** by = ชื่อสิ่งที่ทำดาเมจ (หน้าสรุปผล) */
-  hurtPlayer(amount: number, by: L): void;
+  /** by = ชื่อสิ่งที่ทำดาเมจ (หน้าสรุปผล), heavy = ท่าที่มีสัญญาณเตือนหรือกระสุน (หลบเฉียดได้) */
+  hurtPlayer(amount: number, by: L, heavy?: boolean): void;
+  /** ท่าหนักกำลังจะโดนตรงที่ผู้เล่นยืนอยู่ภายใน sec วินาที */
+  looms(sec: number): boolean;
+  /** ท่าหนักผ่านตัวผู้เล่นไปโดยไม่โดน — Actions ตัดสินว่าเป็นหลบเฉียดหรือไม่ */
+  evaded(): void;
   /** หลุมศพยุบเอง (ไม่ได้เหรียญ ไม่ปล่อยผีดิบเพิ่ม) */
   crumble(e: Enemy): void;
   /** จุดถังน้ำมัน: ระเบิดแบบมีเวลาเตือนนานกว่าปกติ */

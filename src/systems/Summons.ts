@@ -256,7 +256,7 @@ export class Summons {
     let targets: Enemy[] | null = null;
     if (this.think <= 0) {
       this.think = 0.22;
-      targets = this.minions.length ? w.nearest(p.x, p.y, LEASH, Math.min(12, this.minions.length * 2)) : [];
+      targets = this.minions.length ? w.targets(LEASH, Math.min(12, this.minions.length * 2)) : [];
     }
 
     for (let i = this.minions.length - 1; i >= 0; i--) {
@@ -342,7 +342,7 @@ export class Summons {
       f.glow.setPosition(x, y).setTint(s.def.color).setScale(0.6).setAlpha(0.5 + Math.sin(now * 6 + i) * 0.12);
       f.t -= dt;
       if (f.t > 0) continue;
-      const tg = w.nearest(x, y, 440, 1)[0];
+      const tg = w.targets(440, 1)[0];
       if (!tg) {
         f.t = 0.2;
         continue;

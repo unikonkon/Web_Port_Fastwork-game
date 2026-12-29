@@ -38,6 +38,8 @@ export interface MutFlags {
   coin?: number;
   /** สกิลที่ยิง/วางตามคูลดาวน์: ทำซ้ำอีกชุดหลัง 0.2 วิ (ตัวคูณดาเมจของชุดที่สอง) */
   volley?: number;
+  /** สกิลที่ยิง/วางตามคูลดาวน์: พุ่งหลบแล้วสกิลทำงานทันที ไม่รอคูลดาวน์ */
+  dashCast?: boolean;
   // ── เฉพาะ behaviour
   /** กระสุน: แตกเป็น n เศษเมื่อโดนครั้งแรก */
   split?: number;
@@ -139,7 +141,7 @@ export const MUTATIONS: MutationDef[] = [
   m('daggers', 1, 'weighted', 'มีดถ่วงน้ำหนัก', 'Weighted Knives', 'ดาเมจ +25% ทะลุ +1', '+25% damage, +1 pierce', { mul: { damage: 1.25 }, add: { pierce: 1 } }),
   m('daggers', 2, 'ricochet', 'มีดสะท้อน', 'Ricochet', 'มีดเด้งไปหาศัตรูตัวถัดไป 2 ครั้ง', 'Knives bounce to 2 more enemies', { flags: { ricochet: 2 } }),
   m('daggers', 2, 'vitals', 'จุดตาย', 'Vital Strike', 'โอกาสคริ +25% และแรงขึ้น 50% กับศัตรูเลือดน้อย', '+25% crit chance; +50% vs low-health enemies', { flags: { crit: 0.25, execute: 0.5 } }),
-  m('daggers', 2, 'flurry', 'รัวมีด', 'Flurry', 'คูลดาวน์ −25%', '−25% cooldown', { mul: { cooldown: 0.75 } }),
+  m('daggers', 2, 'flurry', 'รัวมีด', 'Flurry', 'คูลดาวน์ −25% และพุ่งหลบแล้วขว้างทันที', '−25% cooldown, and dashing throws at once', { mul: { cooldown: 0.75 }, flags: { dashCast: true } }),
   m('daggers', 3, 'ring', 'พายุมีด', 'Knife Storm', 'ขว้างรอบตัวทุกทิศ จำนวนมีดเป็น 2 เท่า ดาเมจ −20%', 'Throws in every direction with twice the knives, −20% damage', { mul: { damage: 0.8 }, flags: { ring: true } }),
   m('daggers', 3, 'giant', 'มีดล่ายักษ์', 'Giant Killer', 'แรงขึ้น 70% กับอีลิตและบอส', '+70% damage vs elites and bosses', { flags: { bossDmg: 0.7 } }),
   m('daggers', 3, 'shrapnel', 'มีดแตกคม', 'Shrapnel', 'โดนครั้งแรกแล้วแตกเป็นเศษมีด 2 ชิ้น', 'Splits into 2 shards on first hit', { flags: { split: 2 } }),
@@ -211,7 +213,7 @@ export const MUTATIONS: MutationDef[] = [
   m('soul_nova', 2, 'frost', 'เยือกแก่น', 'Deep Freeze', 'โอกาส 30% ทำให้ศัตรูหยุดนิ่ง 1 วิ', '30% chance to freeze for 1s', { flags: { stun: 0.3 } }),
   m('soul_nova', 2, 'shatter', 'คลื่นทุบน้ำแข็ง', 'Icebreaker', 'แรงขึ้น 40% กับศัตรูที่ช้าลง หนาวเย็น หรือหยุดนิ่ง', '+40% vs slowed, chilled or stunned enemies', { flags: { shatter: 0.4 } }),
   m('soul_nova', 3, 'rampart', 'คลื่นกำแพง', 'Rampart', 'ผลักแรงขึ้นเท่าตัว และศัตรูที่โดนช้าลง 35%', 'Double knockback; struck enemies are 35% slower', { flags: { knock: 2, slow: 0.35 } }),
-  m('soul_nova', 3, 'quake', 'แผ่นดินสะเทือน', 'Quake', 'วงกว้างขึ้น 30% ดาเมจ +25%', '30% wider, +25% damage', { mul: { area: 1.3, damage: 1.25 } }),
+  m('soul_nova', 3, 'quake', 'แผ่นดินสะเทือน', 'Quake', 'วงกว้างขึ้น 30% ดาเมจ +25% และพุ่งหลบแล้วปล่อยคลื่นทันที', '30% wider, +25% damage, and dashing pulses at once', { mul: { area: 1.3, damage: 1.25 }, flags: { dashCast: true } }),
   m('soul_nova', 3, 'drain', 'คลื่นดูดวิญญาณ', 'Soul Drain', 'กำจัดด้วยคลื่นฟื้น HP 0.3 ต่อตัว', 'Pulse kills restore 0.3 HP each', { flags: { reap: 0.3 } }),
   // ── อสนีพิพากษา
   m('holy_smite', 1, 'flurry', 'ฟ้าผ่ารัว', 'Flurry', 'ฟ้าผ่า +1 จุด คูลดาวน์ −10% ดาเมจ −15%', '+1 strike, −10% cooldown, −15% damage', { add: { count: 1 }, mul: { cooldown: 0.9, damage: 0.85 } }),
@@ -266,7 +268,7 @@ export const MUTATIONS: MutationDef[] = [
   // ── มีดสับสุสาน
   m('grave_cleaver', 1, 'back', 'ฟันสองทาง', 'Backswing', 'ฟันด้านหลังด้วยในครั้งเดียวกัน', 'Also cleaves behind you', { flags: { back: true } }),
   m('grave_cleaver', 1, 'heavy', 'สับหนัก', 'Heavy Chop', 'ดาเมจ +45% ผลักแรงขึ้นเท่าตัว คูลดาวน์ +15%', '+45% damage, double knockback, +15% cooldown', { mul: { damage: 1.45, cooldown: 1.15 }, flags: { knock: 2 } }),
-  m('grave_cleaver', 1, 'quick', 'สับเร็ว', 'Quick Chop', 'คูลดาวน์ −20%', '−20% cooldown', { mul: { cooldown: 0.8 } }),
+  m('grave_cleaver', 1, 'quick', 'สับเร็ว', 'Quick Chop', 'คูลดาวน์ −20% และพุ่งหลบแล้วสับทันที', '−20% cooldown, and dashing chops at once', { mul: { cooldown: 0.8 }, flags: { dashCast: true } }),
   m('grave_cleaver', 2, 'keen', 'คมกริบ', 'Keen Edge', 'โอกาสคริ +30%', '+30% crit chance', { flags: { crit: 0.3 } }),
   m('grave_cleaver', 2, 'wave', 'คลื่นดาบ', 'Blade Wave', 'ฟันแล้วปล่อยคลื่นดาบทะลุไปข้างหน้า', 'Each cleave launches a piercing wave forward', { flags: { wave: true } }),
   m('grave_cleaver', 2, 'rend', 'สับฉีกเกราะ', 'Sunder', 'ศัตรูที่โดนรับดาเมจทุกชนิดเพิ่ม 15% นาน 2 วิ', 'Struck enemies take 15% more damage from everything for 2s', { flags: { corrode: 0.15 } }),

@@ -1,5 +1,6 @@
 import { sfx } from '../core/sfx';
-import { DASH, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
+import { t } from '../i18n';
+import { DASH, DODGE, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
 import type { World } from './World';
 
 /** สกิล id ของท่าไม้ตาย (GameScene ใช้หาธาตุ) */
@@ -9,6 +10,9 @@ export const ULT_PHYS = 'ult_phys';
 export const ULT_POISON = 'ult_poison';
 
 const BLINK_DIST = 190;
+/** ผลหลังพุ่งจากไอเทม: รัศมีที่ทำให้หยุดนิ่งตอนถึง และเวลาที่เดินเร็วขึ้น */
+const LAND_R = 95;
+const HASTE_TIME = 1.2;
 
 /**
  * ปุ่มกดของผู้เล่น: พุ่งหลบ (ทุกฮีโร่) และท่าไม้ตายประจำฮีโร่
@@ -40,6 +44,13 @@ export class Actions {
   private miasmaT = 0;
   private miasmaTick = 0;
   private trailT = 0;
+  /** กดพุ่งก่อนคูลดาวน์ครบเล็กน้อย: จำไว้แล้วพุ่งทันทีที่พร้อม */
+  private queued = 0;
+  /** หลบเฉียด: ช่วงที่การพุ่งครั้งนี้ยังนับได้ / เวลาก่อนได้รางวัลอีกครั้ง / คริแน่นอนที่เหลือ */
+  private dodgeT = 0;
+  private dodgeCd = 0;
+  focusT = 0;
+  private hasteT = 0;
 
   constructor(private readonly w: World) {
     this.ultMax = w.run.ability.cooldown;
@@ -48,7 +59,7 @@ export class Actions {
   }
 
   get speedMul(): number {
-    return this.ghostT > 0 ? 1.5 : 1;
+    return (this.ghostT > 0 ? 1.5 : 1) * (this.hasteT > 0 ? 1 + this.w.run.fx.dashHaste : 1);
   }
 
   /** ตัวคูณดาเมจที่ผู้เล่นได้รับ */
@@ -65,6 +76,34 @@ export class Actions {
     return DASH.cooldown * run.dashDef.cdMul * Math.max(0.3, 1 + run.fx.dashCd);
   }
 
+  queueDash(): void {
+    this.queued = DASH.buffer;
+  }
+
+  /** ท่าหนักเฉียดตัวไประหว่างพุ่ง (อมตะจากร่างเงาไม่นับ — ต้องมาจากการกดพุ่งให้ถูกจังหวะ) */
+  evaded(): void {
+    if (this.dodgeT <= 0 || this.dodgeCd > 0 || this.ghostT > 0) return;
+    const { run, player: p, fx } = this.w;
+    this.dodgeT = 0;
+    this.dodgeCd = DODGE.every;
+    this.focusT = DODGE.crit;
+    this.ultT = Math.max(0, this.ultT - DODGE.ult);
+    run.perfects++;
+    sfx('react');
+    fx.ring(p.x, p.y, 70, 0xfee761, 0.35, p);
+    this.w.popText(p.x, p.y - 26, t('closeCall'), 0xfee761);
+  }
+
+  /** ถึงปลายทางของการพุ่ง */
+  private land(): void {
+    const w = this.w;
+    const { run, player: p } = w;
+    const stun = run.fx.dashStun;
+    if (stun <= 0) return;
+    w.fx.ring(p.x, p.y, LAND_R, run.hero.accent, 0.25);
+    for (const e of w.inRadius(p.x, p.y, LAND_R)) if (e.def.kind === 'normal') e.stunT = Math.max(e.stunT, e.elite ? stun / 2 : stun);
+  }
+
   /** พุ่งไปทางที่กำลังเดิน (ยืนนิ่ง = ทางที่หันอยู่) */
   dash(mx: number, my: number): boolean {
     if (this.charges <= 0 || this.dashing > 0) return false;
@@ -78,6 +117,11 @@ export class Actions {
     if (this.charges === this.maxCharges) this.dashT = this.dashMax;
     this.charges--;
     this.invuln = Math.max(this.invuln, DASH.iframes);
+    this.dodgeT = DASH.iframes;
+    // เช็กตรงจุดเริ่มก่อนขยับ: พุ่ง/วาร์ปพ้นวงไปแล้วท่าจะไม่มาถึงตัวให้นับ
+    if (w.looms(DODGE.window)) this.evaded();
+    if (run.fx.dashHaste > 0) this.hasteT = HASTE_TIME;
+    for (const s of run.skills) if (s.flags.dashCast) s.timer = 0;
     run.dashes++;
     sfx('dash');
     w.fx.glow(p.x, p.y, 26, run.hero.accent, 0.3);
@@ -112,6 +156,7 @@ export class Actions {
       p.y = to.y;
       w.fx.ring(p.x, p.y, 60, run.hero.accent, 0.3);
       w.fx.burst(p.x, p.y, run.hero.accent, 10);
+      this.land();
     } else {
       this.dashing = kind === 'twin' ? DASH.time * 0.72 : DASH.time;
     }
@@ -169,9 +214,9 @@ export class Actions {
         break;
       }
       case 'comet': {
-        // ดาวหางลูกเดียวไปทางที่หัน: ระเบิด 7 จุดเรียงตามแนว — ต้องเล็งเอง แลกกับดาเมจรวมศูนย์และคูลดาวน์สั้น
-        const dx = Math.cos(p.facing);
-        const dy = Math.sin(p.facing);
+        // ดาวหางลูกเดียวไปทางที่เล็ง/หัน: ระเบิด 7 จุดเรียงตามแนว — ต้องเล็งเอง แลกกับดาเมจรวมศูนย์และคูลดาวน์สั้น
+        const dx = Math.cos(p.aim);
+        const dy = Math.sin(p.aim);
         const x0 = p.x;
         const y0 = p.y;
         const r = 92 * area;
@@ -268,9 +313,14 @@ export class Actions {
     return true;
   }
 
-  update(dt: number): void {
+  /** mx, my = ทิศที่กำลังเดิน (ใช้กับการพุ่งที่กดรอไว้) */
+  update(dt: number, mx: number, my: number): void {
     const w = this.w;
     const { run, player: p } = w;
+    if (this.dodgeT > 0) this.dodgeT -= dt;
+    if (this.dodgeCd > 0) this.dodgeCd -= dt;
+    if (this.focusT > 0) this.focusT -= dt;
+    if (this.hasteT > 0) this.hasteT -= dt;
     if (this.charges < this.maxCharges) {
       this.dashT -= dt;
       if (this.dashT <= 0) {
@@ -278,6 +328,10 @@ export class Actions {
         this.dashT = this.charges < this.maxCharges ? this.dashMax : 0;
       }
     } else this.dashT = 0;
+    if (this.queued > 0) {
+      this.queued -= dt;
+      if (this.dash(mx, my)) this.queued = 0;
+    }
     if (this.ultT > 0) this.ultT = Math.max(0, this.ultT - dt);
     if (this.invuln > 0) this.invuln -= dt;
     if (this.ghostT > 0) this.ghostT -= dt;
@@ -331,6 +385,7 @@ export class Actions {
       }
       // ขนนกเงา: พุ่งผ่านศัตรูแล้วทำดาเมจ (ตัวละครั้งต่อการพุ่ง)
       if (run.fx.dashDmg > 0) this.dashHit(p.x, p.y);
+      if (this.dashing <= 0) this.land();
     }
   }
 }

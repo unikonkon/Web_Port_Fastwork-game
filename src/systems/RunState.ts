@@ -134,6 +134,8 @@ export class RunState {
   // ── ตัวนับของรอบ (ใช้กับภารกิจ ค่าหัว และสรุปผล)
   readonly killsBy: Record<string, number> = {};
   dashes = 0;
+  /** หลบเฉียดสำเร็จกี่ครั้ง */
+  perfects = 0;
   ults = 0;
   reactions = 0;
   altars = 0;

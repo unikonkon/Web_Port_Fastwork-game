@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, SKILL_MAX_LEVEL, STAGES } from '../config';
 import { bus } from '../core/events';
 import { iconUrl } from '../core/icons';
-import { touchInput } from '../core/input';
+import { aimInput, touchInput } from '../core/input';
 import {
   isHeroUnlocked,
   isTierUnlocked,
@@ -25,7 +25,7 @@ import { dailyConfig } from '../data/daily';
 import { getTier, TIERS } from '../data/difficulty';
 import { ELEMENT_IDS, ELEMENTS, REACTION_IDS, REACTIONS, RESO_NEED } from '../data/elements';
 import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, BOSS_TRAITS, ENEMIES, type EnemyDef } from '../data/enemies';
-import { BASE_STATS, DASH, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
+import { BASE_STATS, DASH, DODGE, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
 import { HUNT_TOTAL } from '../data/hunt';
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
 import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
@@ -188,6 +188,7 @@ export class UI {
     });
     window.addEventListener('pointerdown', unlockAudio, { capture: true });
     this.initJoystick();
+    this.initAim();
 
     bus.on('boot:ready', () => this.show('menu'));
     bus.on('ui:toast', (msg: string, kind = 'info') => this.toast(msg, kind));
@@ -701,7 +702,7 @@ export class UI {
     let ox = 0;
     let oy = 0;
     zone.addEventListener('pointerdown', (e) => {
-      if (id !== null) return;
+      if (id !== null || e.button === 2) return; // คลิกขวา = เล็งเอง
       id = e.pointerId;
       ox = e.clientX;
       oy = e.clientY;
@@ -736,6 +737,44 @@ export class UI {
     };
     zone.addEventListener('pointerup', end);
     zone.addEventListener('pointercancel', end);
+  }
+
+  /** เล็งเอง (คลิกขวาค้าง) และล็อกเป้า (แตะสั้น ๆ ที่ศัตรู — นิ้วที่สองแตะได้ระหว่างนิ้วแรกลากเดิน) */
+  private initAim(): void {
+    // ฟัง mousedown ไม่ใช่ pointerdown: กดปุ่มที่สองขณะปุ่มแรกค้างอยู่ pointerdown จะไม่เกิด
+    window.addEventListener('mousedown', (e) => {
+      if (e.button !== 2 || this.screen !== 'run') return;
+      [aimInput.held, aimInput.x, aimInput.y] = [true, e.clientX, e.clientY];
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!aimInput.held) return;
+      aimInput.held = (e.buttons & 2) !== 0; // ปล่อยปุ่มนอกหน้าต่าง
+      [aimInput.x, aimInput.y] = [e.clientX, e.clientY];
+    });
+    let freed = -1e9;
+    window.addEventListener('mouseup', (e) => {
+      if (e.button !== 2 || !aimInput.held) return;
+      aimInput.held = false;
+      freed = performance.now();
+    });
+    window.addEventListener('blur', () => (aimInput.held = false));
+    // Windows เปิดเมนูคลิกขวาตอนปล่อยปุ่ม ซึ่งอาจเป็นตอนที่หน้าต่างเลเวลอัปขึ้นมาแล้ว
+    document.addEventListener('contextmenu', (e) => {
+      if (this.screen === 'run' || aimInput.held || performance.now() - freed < 200) e.preventDefault();
+    });
+
+    const zone = document.getElementById('joy-zone')!;
+    const taps = new Map<number, { x: number; y: number; at: number }>();
+    zone.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') taps.set(e.pointerId, { x: e.clientX, y: e.clientY, at: performance.now() });
+    });
+    zone.addEventListener('pointerup', (e) => {
+      const d = taps.get(e.pointerId);
+      taps.delete(e.pointerId);
+      if (!d || this.screen !== 'run' || performance.now() - d.at > 220 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
+      bus.emit('act:mark', e.clientX, e.clientY);
+    });
+    zone.addEventListener('pointercancel', (e) => taps.delete(e.pointerId));
   }
 
   // ═══════════════════════════ toast ═══════════════════════════
@@ -1010,7 +1049,7 @@ export class UI {
           <p class="hd-text">${esc(t(h.ability2.desc))} (${t('abilityCd', { n: h.ability2.cooldown })})${
             masteryLevel(save.mastery[h.id] ?? 0) >= ULT2_UNLOCK ? '' : ` <span class="lockline">${this.icon('lock', 's')} ${t('needMastery', { n: ULT2_UNLOCK })}</span>`
           }</p>
-          <p class="note">${this.icon('dash', 's')} ${t('dashNote', { n: DASH.cooldown })}</p>
+          <p class="note">${this.icon('dash', 's')} ${t('dashNote', { n: DASH.cooldown, u: DODGE.ult, c: DODGE.crit })}</p>
           ${this.masteryHtml(h)}
           <h4>${t('howAttacks')}</h4>
           <p class="hd-text">${esc(this.attackLine(h))}</p>
@@ -2035,6 +2074,7 @@ export class UI {
           }
           <dt>${t('kills')}</dt><dd>${r.kills}</dd>
           <dt>${t('level')}</dt><dd>${r.level}</dd>
+          <dt>${t('closeCalls')}</dt><dd>${r.run.perfects}</dd>
           ${rw.score !== undefined ? `<dt>${t('score')}</dt><dd class="gain">${rw.score}</dd>` : ''}
           <dt>${t('mastery')}</dt><dd>+${rw.masteryGain}</dd>
         </dl>

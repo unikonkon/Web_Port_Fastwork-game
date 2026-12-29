@@ -25,13 +25,18 @@ interface Hazard extends HazardSpec {
 }
 
 const WARN = 0xe84537;
+const INK = 0x3f2631;
+const TEAL = 0x2ce8f5;
 
 /**
  * สัญญาณเตือนการโจมตี: วงบนพื้นที่ค่อย ๆ เต็มแล้วระเบิด และเส้นทางพุ่งชน
- * วาดใหม่ทุกเฟรมบน Graphics แผ่นเดียวใต้ตัวละคร — ทุกการโจมตีหนักของศัตรูต้องผ่านที่นี่ ผู้เล่นจึงอ่านและหลบได้เสมอ
+ * วาดใหม่ทุกเฟรมสองชั้น: พื้นสีอยู่ใต้ตัวละคร ส่วนเส้นขอบของท่าที่ทำให้เจ็บอยู่เหนือฝูง (ศัตรูแน่นจอก็ยังเห็นว่าวงอยู่ตรงไหน)
+ * ทุกการโจมตีหนักของศัตรูต้องผ่านที่นี่ ผู้เล่นจึงอ่านและหลบได้เสมอ
  */
 export class Hazards {
   private readonly g: Phaser.GameObjects.Graphics;
+  /** เส้นขอบเหนือฝูงศัตรู แต่ใต้ผู้เล่น */
+  private readonly top: Phaser.GameObjects.Graphics;
   private readonly list: Hazard[] = [];
 
   constructor(
@@ -39,16 +44,19 @@ export class Hazards {
     private readonly w: World,
   ) {
     this.g = scene.add.graphics().setDepth(DEPTH.decor + 1);
+    this.top = scene.add.graphics().setDepth(DEPTH.ally + 1);
   }
 
   /** เรียกต้นเฟรม ก่อนระบบอื่นจะวาดสัญญาณเตือนของตัวเอง */
   begin(): void {
     this.g.clear();
+    this.top.clear();
   }
 
   /** ยกสัญญาณเตือนขึ้นเหนือความมืด (บอสดับไฟ: มืดแต่ยังอ่านท่าได้) */
   over(on: boolean): void {
     this.g.setDepth(on ? DEPTH.fog + 0.5 : DEPTH.decor + 1);
+    this.top.setDepth(on ? DEPTH.fog + 0.6 : DEPTH.ally + 1);
   }
 
   /** เส้นโยงบาง ๆ (บอส ↔ ผู้คุ้มกัน) */
@@ -67,14 +75,59 @@ export class Hazards {
     g.lineBetween(x1, y1, x2, y2);
     g.lineStyle(Math.max(2, width * f), WARN, 0.32);
     g.lineBetween(x1, y1, x2, y2);
+    // ขอบสองข้างของทางพุ่ง เหนือฝูง
+    const d = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = (-(y2 - y1) / d) * (width / 2);
+    const ny = ((x2 - x1) / d) * (width / 2);
+    for (const [w, col, a] of [[5, INK, 0.6], [2, WARN, 1]] as const) {
+      this.top.lineStyle(w, col, a);
+      this.top.lineBetween(x1 + nx, y1 + ny, x2 + nx, y2 + ny);
+      this.top.lineBetween(x1 - nx, y1 - ny, x2 - nx, y2 - ny);
+    }
   }
 
-  /** วงบนพื้น (ใช้กับแท่นบูชาด้วย): ขอบ + พื้นจาง + ส่วนที่เติมแล้ว */
-  circle(x: number, y: number, r: number, f: number, color = WARN): void {
+  /** วงบนพื้น (ใช้กับแท่นบูชาด้วย): ขอบ + พื้นจาง + ส่วนที่เติมแล้ว — danger = ท่าที่ทำให้เจ็บ: วาดขอบซ้ำเหนือฝูง */
+  circle(x: number, y: number, r: number, f: number, color = WARN, danger = false): void {
     const g = this.g;
     g.fillStyle(color, 0.1).fillCircle(x, y, r);
     if (f > 0) g.fillStyle(color, 0.24).fillCircle(x, y, r * Math.min(1, f));
     g.lineStyle(2, color, 0.85).strokeCircle(x, y, r);
+    if (!danger) return;
+    const top = this.top;
+    top.lineStyle(6, INK, 0.6).strokeCircle(x, y, r);
+    top.lineStyle(3, color, 1).strokeCircle(x, y, r);
+    // วงในขยายไปชนขอบ = จังหวะที่จะโดน (ใช้จับจังหวะหลบเฉียด)
+    if (f > 0) top.lineStyle(2, color, 0.8).strokeCircle(x, y, r * Math.min(1, f));
+  }
+
+  /** คลื่นระฆังของบอส: เส้นโค้งเหนือฝูง */
+  arc(x: number, y: number, r: number, a0: number, a1: number): void {
+    this.top.lineStyle(8, INK, 0.6).beginPath().arc(x, y, r, a0, a1).strokePath();
+    this.top.lineStyle(4, 0xffd0d4, 1).beginPath().arc(x, y, r, a0, a1).strokePath();
+  }
+
+  /** กรอบเล็งสี่มุมสีเดียวกับตัวชี้ของเมนู: เป้าที่ล็อกไว้ / จุดที่เมาส์เล็ง */
+  reticle(x: number, y: number, r: number): void {
+    const k = Math.max(5, r * 0.45);
+    for (const [w, col] of [[6, INK], [3, TEAL]] as const) {
+      this.top.lineStyle(w, col, 1);
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          this.top.beginPath().moveTo(x + sx * (r - k), y + sy * r).lineTo(x + sx * r, y + sy * r).lineTo(x + sx * r, y + sy * (r - k)).strokePath();
+        }
+      }
+    }
+  }
+
+  /** ขีดบอกทิศที่เล็ง ออกจากตัวผู้เล่น */
+  aimLine(x: number, y: number, angle: number): void {
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    for (const [w, col] of [[6, INK], [2, TEAL]] as const) this.top.lineStyle(w, col, 0.9).lineBetween(x + c * 28, y + s * 28, x + c * 72, y + s * 72);
+  }
+
+  /** จุดนี้กำลังจะโดนวงระเบิดภายใน sec วินาที */
+  looms(x: number, y: number, sec: number): boolean {
+    return this.list.some((h) => h.dmg > 0 && h.delay - h.t <= sec && Math.hypot(x - h.x, y - h.y) <= h.r + PLAYER_RADIUS * 0.5);
   }
 
   /** โล่ด้านหน้าของทหารโล่: เส้นโค้งหันไปทาง angle */
@@ -121,7 +174,8 @@ export class Hazards {
       h.t += dt;
       const color = h.color ?? WARN;
       if (h.t < h.delay) {
-        this.circle(h.x, h.y, h.r, h.t / h.delay, color);
+        // ไม่นับวงที่โดนแต่ศัตรู (ประตูผีปิดแล้วระเบิดใส่ฝูง)
+        this.circle(h.x, h.y, h.r, h.t / h.delay, color, h.dmg > 0 || !h.enemyPct);
         continue;
       }
       this.list.splice(i, 1);
@@ -129,7 +183,7 @@ export class Hazards {
       this.w.fx.burst(h.x, h.y, color, 14);
       if (h.dmg > 0) {
         const rr = h.r + PLAYER_RADIUS * 0.5;
-        if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 <= rr * rr) this.w.hurtPlayer(h.dmg, h.by);
+        if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 <= rr * rr) this.w.hurtPlayer(h.dmg, h.by, true);
       }
       if (h.enemyDmg) for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, h.enemyDmg);
       if (h.enemyPct) {
@@ -141,5 +195,6 @@ export class Hazards {
   clear(): void {
     this.list.length = 0;
     this.g.clear();
+    this.top.clear();
   }
 }

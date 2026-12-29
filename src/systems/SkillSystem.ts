@@ -116,12 +116,13 @@ export class SkillSystem {
 
     switch (d.behaviour) {
       case 'bolt': {
-        const targets = w.nearest(p.x, p.y, 460, n);
-        if (!targets.length) return false;
+        const targets = w.targets(460, n);
+        // เล็งเอง: ยิงไปทางเมาส์ แม้ไม่มีศัตรูในระยะ (หลุมศพและถังก็ยิงได้)
+        if (!targets.length && !w.aiming) return false;
         for (let i = 0; i < n; i++) {
           const t = targets[i % targets.length];
           const spread = i >= targets.length ? (i - targets.length + 1) * 0.18 : 0;
-          const a = Math.atan2(t.y - p.y, t.x - p.x) + spread;
+          const a = w.aiming ? p.aim + (i - (n - 1) / 2) * 0.12 : Math.atan2(t.y - p.y, t.x - p.x) + spread;
           w.fire({ ...base, texture: TEX.bolt, angle: a, radius: 7 * area, scale: area, mode: 'straight' });
         }
         return true;
@@ -131,11 +132,11 @@ export class SkillSystem {
           // กิ่ง "พายุมีด": ขว้างรอบตัวทุกทิศ จำนวนเป็น 2 เท่า (แทนการยิงหน้า/หลัง)
           const total = n * 2;
           for (let i = 0; i < total; i++) {
-            w.fire({ ...base, texture: TEX.fan, angle: p.facing + (i * Math.PI * 2) / total, radius: 7 * area, scale: area, mode: 'straight' });
+            w.fire({ ...base, texture: TEX.fan, angle: p.aim + (i * Math.PI * 2) / total, radius: 7 * area, scale: area, mode: 'straight' });
           }
           return true;
         }
-        const dirs = s.evolved && d.evoFlags?.backFan ? [p.facing, p.facing + Math.PI] : [p.facing];
+        const dirs = s.evolved && d.evoFlags?.backFan ? [p.aim, p.aim + Math.PI] : [p.aim];
         const step = f.wide ? 0.22 : 0.16;
         for (const dir of dirs) {
           for (let i = 0; i < n; i++) {
@@ -146,9 +147,9 @@ export class SkillSystem {
         return true;
       }
       case 'lance': {
-        const t = w.nearest(p.x, p.y, 520, 1)[0];
-        if (!t) return false;
-        const a0 = Math.atan2(t.y - p.y, t.x - p.x);
+        const t = w.targets(520, 1)[0];
+        if (!t && !w.aiming) return false;
+        const a0 = w.aiming ? p.aim : Math.atan2(t.y - p.y, t.x - p.x);
         for (let i = 0; i < n; i++) {
           const a = a0 + (i - (n - 1) / 2) * 0.22;
           w.fire({ ...base, texture: TEX.lance, angle: a, radius: 10 * area, scale: area, mode: 'straight' });
@@ -156,8 +157,8 @@ export class SkillSystem {
         return true;
       }
       case 'boomerang': {
-        const t = w.nearest(p.x, p.y, 400, 1)[0];
-        const a0 = t ? Math.atan2(t.y - p.y, t.x - p.x) : p.facing;
+        const t = w.targets(400, 1)[0];
+        const a0 = t && !w.aiming ? Math.atan2(t.y - p.y, t.x - p.x) : p.aim;
         for (let i = 0; i < n; i++) {
           const a = a0 + (i * Math.PI * 2) / n;
           w.fire({
@@ -168,7 +169,7 @@ export class SkillSystem {
         return true;
       }
       case 'homing': {
-        const targets = w.nearest(p.x, p.y, 520, n);
+        const targets = w.targets(520, n);
         if (!targets.length) return false;
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
@@ -177,7 +178,7 @@ export class SkillSystem {
         return true;
       }
       case 'chain': {
-        const starts = w.nearest(p.x, p.y, 380, n);
+        const starts = w.targets(380, n);
         if (!starts.length) return false;
         sfx('zap');
         for (const start of starts) {
@@ -213,7 +214,7 @@ export class SkillSystem {
         return true;
       }
       case 'smite': {
-        const targets = f.seekStrong ? w.strongestVisible(n) : w.randomVisible(n);
+        const targets = w.aiming ? w.targets(640, n) : f.seekStrong ? w.strongestVisible(n) : w.randomVisible(n);
         if (!targets.length) return false;
         const r = 55 * area;
         for (let i = 0; i < n; i++) {
@@ -241,7 +242,7 @@ export class SkillSystem {
       case 'totem': {
         const r = 95 * area;
         for (let i = 0; i < n; i++) {
-          const a = p.facing + (i * Math.PI * 2) / n;
+          const a = p.aim + (i * Math.PI * 2) / n;
           const off = i === 0 ? 0 : 84;
           w.summons.totem({
             x: p.x + Math.cos(a) * off, y: p.y + Math.sin(a) * off, r, life: st.duration,
@@ -268,13 +269,13 @@ export class SkillSystem {
         };
         const swing = () => {
           sfx('dash');
-          if (spin) cut(p.facing, Math.PI * 2);
+          if (spin) cut(p.aim, Math.PI * 2);
           else {
-            cut(p.facing, 2.3);
-            if (f.back) cut(p.facing + Math.PI, 2.3);
+            cut(p.aim, 2.3);
+            if (f.back) cut(p.aim + Math.PI, 2.3);
           }
           if (f.wave) {
-            for (const dir of spin || f.back ? [p.facing, p.facing + Math.PI] : [p.facing]) {
+            for (const dir of spin || f.back ? [p.aim, p.aim + Math.PI] : [p.aim]) {
               w.fire({
                 texture: TEX.boomerang, x: p.x, y: p.y, angle: dir, speed: 520, life: 0.55, damage: st.damage * 0.6, dtype: d.dmgType, pierce: 999,
                 radius: 18 * area, scale: area, color: d.color, skillId: d.id, mode: 'straight', spin: 18, child: true,
@@ -300,11 +301,12 @@ export class SkillSystem {
       }
       case 'vortex': {
         const r = 110 * area;
-        const cands = w.nearest(p.x, p.y, 420, 8);
+        const cands = w.targets(420, 8);
         if (!cands.length) return false;
         // ลอยตรงจุดที่ศัตรูหนาแน่นที่สุด ใบถัดไปเลือกจุดที่ไม่ทับใบก่อน
         const scored = cands.map((e) => ({ x: e.x, y: e.y, n: w.inRadius(e.x, e.y, r).length })).sort((a, b) => b.n - a.n);
-        const spots: { x: number; y: number }[] = [];
+        // เล็งเองหรือล็อกเป้าอยู่: ใบแรกลงที่เป้านั้น
+        const spots: { x: number; y: number }[] = w.aiming || cands[0] === w.marked ? [{ x: cands[0].x, y: cands[0].y }] : [];
         for (const c of scored) {
           if (spots.length >= n) break;
           if (spots.every((q) => (q.x - c.x) ** 2 + (q.y - c.y) ** 2 > (r * 0.9) ** 2)) spots.push(c);
@@ -333,21 +335,21 @@ export class SkillSystem {
         return true;
       }
       case 'toss': {
-        const targets = w.nearest(p.x, p.y, 440, n);
-        if (!targets.length) return false;
+        const targets = w.targets(440, n);
+        if (!targets.length && !w.aiming) return false;
         const bonus = 1 + Math.min(TOLL_CAP + (f.hoard ?? 0), run.coins / TOLL_PER / 100);
         for (let i = 0; i < n; i++) {
           const t = targets[i % targets.length];
           const spread = i >= targets.length ? (i - targets.length + 1) * 0.2 : 0;
           w.fire({
-            ...base, texture: 'coin', angle: Math.atan2(t.y - p.y, t.x - p.x) + spread, radius: 7 * area, scale: 1.2 * area, mode: 'straight', spin: 16,
+            ...base, texture: 'coin', angle: w.aiming ? p.aim + (i - (n - 1) / 2) * 0.14 : Math.atan2(t.y - p.y, t.x - p.x) + spread, radius: 7 * area, scale: 1.2 * area, mode: 'straight', spin: 16,
             pierce: 0, bounces: st.pierce + (f.ricochet ?? 0), damage: st.damage * bonus,
           });
         }
         return true;
       }
       case 'dice': {
-        const targets = w.nearest(p.x, p.y, 420, n);
+        const targets = w.targets(420, n);
         if (!targets.length) return false;
         const r = 70 * area;
         for (let i = 0; i < n; i++) {

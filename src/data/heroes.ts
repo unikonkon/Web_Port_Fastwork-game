@@ -35,7 +35,12 @@ export interface AbilityDef {
 }
 
 /** พุ่งหลบ (ทุกฮีโร่): ปุ่ม Space / ปุ่มบนจอ */
-export const DASH = { cooldown: 2.4, time: 0.16, speed: 640, iframes: 0.3 };
+export const DASH = { cooldown: 2.2, time: 0.16, speed: 640, iframes: 0.3, buffer: 0.15 };
+/**
+ * หลบเฉียด: พุ่งตอนที่ท่าหนักกำลังจะโดนใน window วินาที — ลดคูลดาวน์ท่าไม้ตาย และคริแน่นอนชั่วครู่
+ * มีแต่รางวัล ไม่มีโทษ: พลาดจังหวะก็ยังเป็นการพุ่งหลบธรรมดา (every = ได้รางวัลถี่สุดกี่วินาทีต่อครั้ง)
+ */
+export const DODGE = { window: 0.25, ult: 3, crit: 1.5, every: 4 };
 
 export const BASE_STATS: Stats = {
   maxHp: 100,

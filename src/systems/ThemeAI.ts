@@ -160,7 +160,7 @@ export class ThemeAI {
       return;
     }
     if (e.hideMode === 'blink') {
-      w.hazards.circle(e.tx, e.ty, BLINK.r, 1 - Math.max(0, e.hideT) / BLINK.gone, VIOLET);
+      w.hazards.circle(e.tx, e.ty, BLINK.r, 1 - Math.max(0, e.hideT) / BLINK.gone, VIOLET, true);
       if (e.hideT > 0) return;
       this.show(e);
       e.x = e.tx;
@@ -177,7 +177,7 @@ export class ThemeAI {
         e.tx += (to.x - e.tx) * Math.min(1, dt * 6);
         e.ty += (to.y - e.ty) * Math.min(1, dt * 6);
       }
-      w.hazards.circle(e.tx, e.ty, DIG.r, e.hideT > DIG.lock ? 0 : 1 - e.hideT / DIG.lock, EARTH);
+      w.hazards.circle(e.tx, e.ty, DIG.r, e.hideT > DIG.lock ? 0 : 1 - e.hideT / DIG.lock, EARTH, true);
       if (e.hideT > 0) return;
       this.show(e);
       e.x = e.tx;
@@ -200,7 +200,7 @@ export class ThemeAI {
       w.popText(e.x, e.y - 20, t('burrowFoiled'), 0xfee761);
       return;
     }
-    if (e.hideT < BURROW_WARN) w.hazards.circle(g.x, g.y, BURST_R, 1 - e.hideT / BURROW_WARN, EARTH);
+    if (e.hideT < BURROW_WARN) w.hazards.circle(g.x, g.y, BURST_R, 1 - e.hideT / BURROW_WARN, EARTH, true);
     if (e.hideT > 0) return;
     const a = Math.atan2(p.y - g.y, p.x - g.x);
     this.show(e);
@@ -208,6 +208,13 @@ export class ThemeAI {
     e.y = g.y + Math.sin(a) * (g.radius + e.radius + 4);
     e.aiT = BURROW_EVERY;
     w.hazards.add({ x: g.x, y: g.y, r: BURST_R, delay: 0, dmg: e.damage * 1.2, by: e.def.name, color: EARTH });
+  }
+
+  /** ศัตรูที่หายตัวอยู่กำลังจะโผล่มาตีจุดนี้ภายใน sec วินาที (วงของมันเป็นของตัวเอง ไม่ได้อยู่ใน Hazards จนกว่าจะโผล่) */
+  looms(e: Enemy, x: number, y: number, sec: number): boolean {
+    if (e.hideT <= 0 || e.hideT > sec) return false;
+    const r = e.hideMode === 'blink' ? BLINK.r : e.hideMode === 'dig' ? DIG.r : e.hideMode === 'burrow' ? BURST_R : 0;
+    return r > 0 && (x - e.tx) ** 2 + (y - e.ty) ** 2 <= (r + 6) ** 2;
   }
 
   private show(e: Enemy): void {

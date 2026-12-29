@@ -18,7 +18,7 @@ import {
   STAGES,
 } from '../config';
 import { bus } from '../core/events';
-import { touchInput } from '../core/input';
+import { aimInput, touchInput } from '../core/input';
 import { seededRng, type Rng } from '../core/rng';
 import { clearTier, isItemUnlocked, recordRun, save, type HuntRecord, type RunMode, type RunRewards, type TierRewards } from '../core/save';
 import { settings } from '../core/settings';
@@ -181,11 +181,19 @@ const BUFF_TINT = 0xffb080;
 /** โหมดไม่สิ้นสุด: บอสตัวถัดไปออกหลังล้มตัวก่อนกี่วินาที และ HP ศัตรูเพิ่มต่อรอบ */
 const ENDLESS_BOSS_EVERY = STAGE_LEN;
 const ENDLESS_HP_STEP = 0.6;
+/** ล็อกเป้า: แตะห่างขอบตัวได้กี่ px / แต้มต่อของตัวสำคัญ / ไกลเกินนี้หลุดล็อก */
+const MARK = { reach: 46, favor: 26, lose: 900 };
 const STATUS_TINT = { stun: 0x8fd0ff, fire: 0xff9a5a, poison: 0x9be36b, frost: 0xa8dcff, shock: 0xfff27a };
 
 export class GameScene extends Phaser.Scene implements World {
   run!: RunState;
-  readonly player = { x: 0, y: 0, facing: 0 };
+  readonly player = { x: 0, y: 0, facing: 0, aim: 0 };
+  aiming = false;
+  /** จุดในสนามที่เมาส์เล็งอยู่ */
+  private readonly aimAt = { x: 0, y: 0 };
+  /** ศัตรูที่ผู้เล่นล็อกเป้าไว้ (แตะบนจอสัมผัส) */
+  marked: Enemy | null = null;
+  private markedId = 0;
   fx!: Effects;
   now = 0;
   /** มินิบอส/บอสที่กำลังสู้ (HUD แสดงแถบ HP) */
@@ -222,7 +230,6 @@ export class GameScene extends Phaser.Scene implements World {
   private vignette!: Phaser.GameObjects.Image;
   private readonly bufQ: Enemy[] = [];
   private readonly countBy: Record<string, number> = {};
-  private wantDash = false;
   private wantUlt = false;
   private wardUp = false;
   private wardT = 0;
@@ -366,7 +373,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.gemCount = this.spawnAcc = this.iframes = this.frame = 0;
     this.now = 0;
     this.bossUp = this.ended = this.modalOpen = this.pausedByUser = false;
-    this.cleared = this.wantDash = this.wantUlt = this.wardUp = false;
+    this.aiming = false;
+    this.marked = null;
+    this.cleared = this.wantUlt = this.wardUp = false;
     this.wardT = this.endlessCycle = this.stageStart = this.stageBossId = this.propCount = this.frostSlow = this.pvx = this.pvy = this.lastDmg = 0;
     this.stageBoss = null;
     this.waveKey = -1;
@@ -382,7 +391,7 @@ export class GameScene extends Phaser.Scene implements World {
     for (const k of Object.keys(this.countBy)) delete this.countBy[k];
     for (const el of ELEMENT_IDS) this.resoSeen[el] = false;
     this.bossTarget = null;
-    this.player.x = this.player.y = this.player.facing = 0;
+    this.player.x = this.player.y = this.player.facing = this.player.aim = 0;
     this.wardenTimes = (this.mode === 'hunt' ? [] : tier.wardenPatrols).map((at) => ({ at, life: WARDEN_PATROL_LIFETIME }));
 
     const cam = this.cameras.main;
@@ -460,7 +469,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,SHIFT,E,Q', false) as Keys;
     this.input.keyboard!.addCapture('W,A,S,D,UP,DOWN,LEFT,RIGHT');
     // ใช้ event 'down' แทนการถาม JustDown ทุกเฟรม: แตะปุ่มเร็วแค่ไหน (กด-ปล่อยในเฟรมเดียว) ก็ไม่หลุด
-    for (const key of [this.keys.SPACE, this.keys.SHIFT]) key.on('down', () => (this.wantDash = true));
+    for (const key of [this.keys.SPACE, this.keys.SHIFT]) key.on('down', () => this.actions.queueDash());
     for (const key of [this.keys.E, this.keys.Q]) key.on('down', () => (this.wantUlt = true));
 
     this.bindBus();
@@ -521,7 +530,8 @@ export class GameScene extends Phaser.Scene implements World {
     });
     on('pact:choose', (id: string) => this.choosePact(id));
     on('bounty:choose', (id: string) => this.chooseBounty(id as BountyRewardId));
-    on('act:dash', () => (this.wantDash = true));
+    on('act:dash', () => this.actions.queueDash());
+    on('act:mark', (x: number, y: number) => this.markAt(x, y));
     on('act:ult', () => (this.wantUlt = true));
     on('game:pause', () => {
       if (this.modalOpen || this.ended || this.pausedByUser) return;
@@ -606,10 +616,10 @@ export class GameScene extends Phaser.Scene implements World {
       my /= len;
     }
     const act = this.actions;
-    if (this.wantDash) act.dash(mx, my);
+    this.updateAim();
     if (this.wantUlt) act.ult();
-    this.wantDash = this.wantUlt = false;
-    act.update(dt);
+    this.wantUlt = false;
+    act.update(dt, mx, my);
 
     const run = this.run;
     const st = run.stats;
@@ -626,12 +636,15 @@ export class GameScene extends Phaser.Scene implements World {
     this.terrain.resolve(p, PLAYER_RADIUS - 2);
     this.fight.confine(p, PLAYER_RADIUS + 2);
     if (moving) p.facing = Math.atan2(my, mx);
-    if (mx < -0.1) this.heroImg.setFlipX(true);
-    else if (mx > 0.1) this.heroImg.setFlipX(false);
+    if (!this.aiming) p.aim = p.facing;
+    const look = this.aiming ? Math.cos(p.aim) : mx;
+    if (look < -0.1) this.heroImg.setFlipX(true);
+    else if (look > 0.1) this.heroImg.setFlipX(false);
+    this.drawAim();
 
     const bob = moving ? Math.sin(this.now * 14) * 0.06 : 0;
     this.heroImg.setPosition(p.x, p.y).setScale(1 - bob * 0.5, 1 + bob);
-    this.heroGlow.setPosition(p.x, p.y + 12).setAlpha(0.4 + Math.sin(this.now * 3) * 0.08);
+    this.heroGlow.setPosition(p.x, p.y + 12).setAlpha(0.4 + Math.sin(this.now * 3) * 0.08).setTint(act.focusT > 0 ? 0xfee761 : run.hero.accent);
 
     if (this.iframes > 0) this.iframes -= dt;
     if (act.ghostT > 0 || act.dashing > 0) this.heroImg.setAlpha(0.5);
@@ -666,8 +679,92 @@ export class GameScene extends Phaser.Scene implements World {
     if (this.wardUp) g.lineStyle(2, 0xc0cbdc, 0.9).strokeCircle(p.x, p.y, 20);
   }
 
-  hurtPlayer(amount: number, by: L): void {
-    if (amount <= 0 || this.actions.invuln > 0 || this.ended) return;
+  // ── เล็งเอง (คลิกขวาค้าง) และล็อกเป้า (แตะศัตรู)
+  /** ตำแหน่ง client px → พิกัดสนาม (จอเกมถูกย่อ/ขยายให้พอดีหน้าต่าง) */
+  private toWorld(cx: number, cy: number): { x: number; y: number } {
+    const r = this.game.canvas.getBoundingClientRect();
+    const v = this.cameras.main.worldView;
+    return { x: v.x + ((cx - r.left) / r.width) * v.width, y: v.y + ((cy - r.top) / r.height) * v.height };
+  }
+
+  private updateAim(): void {
+    const p = this.player;
+    this.aiming = aimInput.held;
+    if (this.aiming) {
+      const at = this.toWorld(aimInput.x, aimInput.y);
+      this.aimAt.x = at.x;
+      this.aimAt.y = at.y;
+      // เมาส์ทับตัวเอง: คงทิศเดิม
+      if (Math.hypot(at.x - p.x, at.y - p.y) > PLAYER_RADIUS) p.aim = Math.atan2(at.y - p.y, at.x - p.x);
+    }
+    const m = this.marked;
+    if (m && (!m.alive || m.id !== this.markedId || (m.x - p.x) ** 2 + (m.y - p.y) ** 2 > MARK.lose ** 2)) this.marked = null;
+  }
+
+  private drawAim(): void {
+    const m = this.marked;
+    if (m && m.hideT <= 0) this.hazards.reticle(m.x, m.y, m.radius + 7);
+    if (!this.aiming) return;
+    this.hazards.aimLine(this.player.x, this.player.y, this.player.aim);
+    this.hazards.reticle(this.aimAt.x, this.aimAt.y, 11);
+  }
+
+  /** แตะสนาม: ล็อกศัตรูที่ใกล้นิ้วที่สุด (ตัวสำคัญที่ปนอยู่ในฝูงได้เปรียบ) แตะที่ว่าง = ปลดล็อก */
+  private markAt(cx: number, cy: number): void {
+    const at = this.toWorld(cx, cy);
+    let best: Enemy | null = null;
+    let bd = MARK.reach;
+    for (const e of this.enemies) {
+      if (!e.alive || e.hideT > 0 || e.def.kind === 'warden' || e.def.kind === 'prop') continue;
+      const key = e.elite || e.def.kind !== 'normal' || e.def.heal || e.def.aura || e.def.summon || e.def.guard;
+      const d = Math.hypot(e.x - at.x, e.y - at.y) - e.radius - (key ? MARK.favor : 0);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    this.marked = best;
+    this.markedId = best?.id ?? 0;
+    if (best) sfx('click');
+  }
+
+  evaded(): void {
+    this.actions.evaded();
+  }
+
+  looms(sec: number): boolean {
+    const { x, y } = this.player;
+    if (this.hazards.looms(x, y, sec) || this.fight.looms(x, y, sec)) return true;
+    const hitR = PLAYER_RADIUS + 5;
+    for (const b of this.bullets) {
+      const [dx, dy] = [x - b.x, y - b.y];
+      const v2 = b.vx * b.vx + b.vy * b.vy || 1;
+      const k = Math.max(0, Math.min(sec, (dx * b.vx + dy * b.vy) / v2));
+      if ((dx - b.vx * k) ** 2 + (dy - b.vy * k) ** 2 < hitR * hitR) return true;
+    }
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (e.hideT > 0) {
+        if (this.themeAI.looms(e, x, y, sec)) return true;
+        continue;
+      }
+      // กำลังพุ่งชน หรือจะออกตัวทันภายใน sec
+      const run = e.state === 2 ? Math.min(sec, e.stateT) : e.state === 1 ? sec - e.stateT : 0;
+      if (run <= 0 || !e.def.charge) continue;
+      const pad = e.radius + PLAYER_RADIUS;
+      const [dx, dy] = [x - e.x, y - e.y];
+      const along = dx * e.dirX + dy * e.dirY;
+      if (along > 0 && along < e.def.charge.speed * run + pad && Math.abs(dx * e.dirY - dy * e.dirX) < pad) return true;
+    }
+    return false;
+  }
+
+  hurtPlayer(amount: number, by: L, heavy = false): void {
+    if (amount <= 0 || this.ended) return;
+    if (this.actions.invuln > 0) {
+      if (heavy) this.actions.evaded();
+      return;
+    }
     let dmg = Math.max(1, amount * this.actions.takenMul * this.run.world.taken * (1 - armorCut(this.run.stats.armor)));
     if (this.iframes > 0) {
       // เพิ่งโดนตี: กันเฉพาะดาเมจที่เบากว่าหรือเท่ากัน (ยืนในแอ่งพิษเพื่อกันท่าหนักไม่ได้)
@@ -1227,7 +1324,7 @@ export class GameScene extends Phaser.Scene implements World {
         this.fx.burst(e.x, e.y, 0xc0cbdc, 8);
       }
 
-      if (contact > 0 && d < e.radius + PLAYER_RADIUS) this.hurtPlayer(contact, def.name);
+      if (contact > 0 && d < e.radius + PLAYER_RADIUS) this.hurtPlayer(contact, def.name, e.state === 2);
 
       e.sprite.setPosition(e.x, e.y).setFlipX(def.ai === 'flee' ? dx > 0 : dx < 0);
       if (e.flash > 0) e.flash -= dt;
@@ -1290,6 +1387,20 @@ export class GameScene extends Phaser.Scene implements World {
     }
     out.sort((a, b) => a.d - b.d);
     return out.slice(0, n).map((o) => o.e);
+  }
+
+  targets(r: number, n: number): Enemy[] {
+    const p = this.player;
+    if (this.aiming) {
+      const { x, y } = this.aimAt;
+      const d2 = (e: Enemy) => (e.x - x) ** 2 + (e.y - y) ** 2;
+      return this.nearest(p.x, p.y, r, Infinity).sort((a, b) => d2(a) - d2(b)).slice(0, n);
+    }
+    const near = this.nearest(p.x, p.y, r, n);
+    const m = this.marked;
+    if (!m || m.hideT > 0 || (m.x - p.x) ** 2 + (m.y - p.y) ** 2 > (r + m.radius) ** 2) return near;
+    const rest = near.filter((e) => e !== m);
+    return Array.from({ length: n }, (_, i) => (i % 2 ? (rest.shift() ?? m) : m));
   }
 
   inRadius(x: number, y: number, r: number): Enemy[] {
@@ -1396,7 +1507,7 @@ export class GameScene extends Phaser.Scene implements World {
     const blocked = this.guarded(e, skillId, fromX, fromY);
     if (blocked) dmg *= 0.25;
 
-    let crit = Math.random() < st.critChance + (f?.crit ?? 0);
+    let crit = this.actions.focusT > 0 || Math.random() < st.critChance + (f?.crit ?? 0);
     let critMult = st.critMult;
     if (e.marked) {
       crit = true;
@@ -1973,7 +2084,7 @@ export class GameScene extends Phaser.Scene implements World {
       b.sprite.setPosition(b.x, b.y);
       let dead = b.life <= 0;
       if (!dead && (b.x - px) ** 2 + (b.y - py) ** 2 < hitR * hitR) {
-        this.hurtPlayer(b.damage, b.by);
+        this.hurtPlayer(b.damage, b.by, true);
         dead = true;
       }
       // สิ่งกีดขวางกันกระสุนศัตรู: ใช้เป็นที่กำบังได้

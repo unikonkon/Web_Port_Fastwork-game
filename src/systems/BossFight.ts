@@ -148,6 +148,16 @@ export class BossFight {
     return true;
   }
 
+  /** คลื่นระฆังกำลังจะกวาดผ่านจุดนี้ภายใน sec วินาที (ไม่นับช่องว่าง) */
+  looms(x: number, y: number, sec: number): boolean {
+    return this.waves.some((o) => {
+      const left = Math.hypot(x - o.x, y - o.y) - o.r;
+      const pad = WAVE_W / 2 + PLAYER_RADIUS * 0.5;
+      if (o.hit || left < -pad || left - pad > o.speed * sec) return false;
+      return Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(y - o.y, x - o.x) - o.gap)) >= o.half;
+    });
+  }
+
   addPatch(kind: PatchKind, x: number, y: number): void {
     if (this.patches.length >= MAX_PATCHES) this.patches.shift();
     this.patches.push({ kind, x, y, t: 0 });
@@ -273,12 +283,15 @@ export class BossFight {
       const a0 = o.gap + o.half;
       const a1 = o.gap - o.half + Math.PI * 2;
       g.lineStyle(WAVE_W, RED, 0.3).beginPath().arc(o.x, o.y, o.r, a0, a1).strokePath();
-      g.lineStyle(4, 0xffd0d4, 0.95).beginPath().arc(o.x, o.y, o.r, a0, a1).strokePath();
+      w.hazards.arc(o.x, o.y, o.r, a0, a1);
       if (o.hit) continue;
       const d = Math.hypot(p.x - o.x, p.y - o.y);
       if (Math.abs(d - o.r) > WAVE_W / 2 + PLAYER_RADIUS * 0.5) continue;
       if (Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(p.y - o.y, p.x - o.x) - o.gap)) < o.half) continue;
-      if (w.untouchable) continue; // พุ่งหลบผ่านวงได้
+      if (w.untouchable) {
+        w.evaded(); // พุ่งหลบผ่านวงได้
+        continue;
+      }
       o.hit = true;
       w.hurtPlayer(o.dmg, this.boss!.def.name);
     }
