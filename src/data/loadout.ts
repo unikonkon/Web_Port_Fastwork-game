@@ -46,6 +46,10 @@ export interface CharmDef {
   fx?: Partial<ItemFx>;
   rerolls?: number;
   banishes?: number;
+  /** ผ้าคลุมทอง: ดาเมจโตตามจำนวนที่กำจัดติดต่อกันโดยไม่โดนตี แต่รับดาเมจแรงขึ้น */
+  cloak?: { perKill: number; cap: number; taken: number };
+  /** ช่องสกิลที่เพิ่ม และจำนวนช่องไอเทม (แทนค่าปกติ) */
+  slots?: { skill: number; items: number };
 }
 
 /** เครื่องรางเริ่มต้น: เลือกได้ 1 ชิ้นต่อรอบ ทุกชิ้นได้อย่างเสียอย่าง */
@@ -71,6 +75,14 @@ export const CHARMS: CharmDef[] = [
     id: 'gambler', name: { th: 'รูปเคารพนักพนัน', en: 'Gambler Idol' }, unlock: 5, rerolls: 3, banishes: -2,
     desc: { th: 'สุ่มใหม่ +3 ครั้ง แต่ตัดทิ้งไม่ได้', en: '+3 rerolls, but no banishes' },
   },
+  {
+    id: 'cloak', name: { th: 'ผ้าคลุมทอง', en: 'Golden Cloak' }, unlock: 4, cloak: { perKill: 0.005, cap: 0.6, taken: 2 },
+    desc: { th: 'ทุกตัวที่กำจัดโดยไม่โดนตี ดาเมจ +0.5% (สูงสุด 60%) โดนตีแล้วเริ่มใหม่ และรับดาเมจ 2 เท่า', en: '+0.5% damage per kill without being hit (up to 60%); a hit resets it. You take 2× damage' },
+  },
+  {
+    id: 'shroud', name: { th: 'ผ้าห่อศพ', en: 'Burial Shroud' }, unlock: 5, slots: { skill: 1, items: 3 },
+    desc: { th: 'ช่องสกิล +1 (สูงสุด 7) แต่ถือไอเทมได้แค่ 3 ช่อง', en: '+1 skill slot (up to 7), but only 3 item slots' },
+  },
 ];
 
 export const CHARM_MAP: Record<string, CharmDef> = Object.fromEntries(CHARMS.map((c) => [c.id, c]));
@@ -79,19 +91,22 @@ export const CHARM_MAP: Record<string, CharmDef> = Object.fromEntries(CHARMS.map
 export const ULT2_UNLOCK = 4;
 
 export interface Loadout {
+  /** 0 = ความสามารถติดตัวหลัก, 1 = แบบที่สอง */
+  passive: 0 | 1;
   /** 0 = ท่าไม้ตายหลัก, 1 = แบบที่สอง */
   ult: 0 | 1;
   dash: DashId;
   charm: string;
 }
 
-export const DEFAULT_LOADOUT: Loadout = { ult: 0, dash: 'dash', charm: 'none' };
+export const DEFAULT_LOADOUT: Loadout = { passive: 0, ult: 0, dash: 'dash', charm: 'none' };
 
 /** ตัดตัวเลือกที่ยังไม่ปลดล็อกออก (เซฟเก่า / ด่านประจำวัน) */
-export function cleanLoadout(l: Partial<Loadout> | undefined, mastery: number): Loadout {
+export function cleanLoadout(l: Partial<Loadout> | undefined, mastery: number, passive2 = false): Loadout {
   const dash = DASH_MAP[l?.dash as DashId];
   const charm = CHARM_MAP[l?.charm ?? ''];
   return {
+    passive: l?.passive === 1 && passive2 ? 1 : 0,
     ult: l?.ult === 1 && mastery >= ULT2_UNLOCK ? 1 : 0,
     dash: dash && mastery >= dash.unlock ? dash.id : 'dash',
     charm: charm && mastery >= charm.unlock ? charm.id : 'none',

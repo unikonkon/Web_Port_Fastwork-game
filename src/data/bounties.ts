@@ -23,7 +23,7 @@ export const BOUNTIES: Record<BountyKind, BountyDef> = {
   defend: { id: 'defend', name: { th: 'เฝ้าโลงวิญญาณ', en: 'Vigil' }, desc: { th: 'ปกป้องโลงวิญญาณ {t} วิ อย่าให้ศัตรูรุมจนแตก', en: 'Guard the soul casket for {t}s — keep enemies off it' }, time: 30 },
 };
 
-export type BountyRewardId = 'coins' | 'chest' | 'rerolls' | 'heal' | 'card';
+export type BountyRewardId = 'coins' | 'chest' | 'rerolls' | 'heal' | 'card' | 'stamp';
 
 export const BOUNTY_REWARDS: Record<BountyRewardId, { name: L; desc: L; icon: string }> = {
   coins: { name: { th: 'ถุงเหรียญ', en: 'Coin Pouch' }, desc: { th: 'ได้ 70 เหรียญ', en: 'Gain 70 coins' }, icon: 'coin' },
@@ -31,6 +31,7 @@ export const BOUNTY_REWARDS: Record<BountyRewardId, { name: L; desc: L; icon: st
   rerolls: { name: { th: 'ชะตาใหม่', en: 'New Fate' }, desc: { th: 'สุ่มใหม่ +2 และตัดทิ้ง +1', en: '+2 rerolls and +1 banish' }, icon: 'dice' },
   heal: { name: { th: 'น้ำมนต์', en: 'Holy Water' }, desc: { th: 'ฟื้น HP 50%', en: 'Restore 50% HP' }, icon: 'heal' },
   card: { name: { th: 'พรจากผู้ว่าจ้าง', en: 'Patron’s Boon' }, desc: { th: 'ได้การ์ดเลเวลอัป 1 ใบ', en: 'A free level-up card' }, icon: 'evo' },
+  stamp: { name: { th: 'ตราประทับ', en: 'Skill Stamp' }, desc: { th: 'เลือกตราประทับ 1 จาก 3 ดวง แล้วติดสกิลที่ต้องการ', en: 'Pick 1 of 3 stamps and put it on a skill' }, icon: 'stamp' },
 };
 
 export const BOUNTY_COINS = 70;

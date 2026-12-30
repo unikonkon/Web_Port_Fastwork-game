@@ -1,4 +1,5 @@
 import type { SkillDef, SkillStats } from '../data/skills';
+import { HAND, NEAR_STAMP } from '../data/stamps';
 import type { OwnedSkill, RunState } from '../systems/RunState';
 import { dieMul, TOLL_CAP, TOLL_PER } from '../systems/SkillSystem';
 import { BELL_FINAL } from '../systems/Summons';
@@ -37,6 +38,13 @@ export function skillDps(run: RunState, s: OwnedSkill): number {
   v *= 1 + Math.min(1, st.critChance + (f.crit ?? 0)) * (st.critMult - 1);
   if (b === 'minion' || b === 'familiar') v *= 1 + run.fx.minionDmg;
   if (b === 'toss') v *= 1 + Math.min(TOLL_CAP + (f.hoard ?? 0), run.coins / TOLL_PER / 100);
+  // ตราประทับ: ลงมือคิดแบบแตะแล้วปล่อย, ประชิดคิดว่าโดนใกล้กับไกลเท่ากัน, สะท้อนได้ฟรี 1 ใน n ครั้ง
+  if (f.hand) v *= HAND.tap;
+  if (f.near) v *= 1 + (f.near - NEAR_STAMP.far) / 2;
+  if (f.recast) v *= 1 + 1 / f.recast;
+  // กิ่งที่ให้ผลแน่นอนทุกครั้ง: หอกกลับหลังนับครึ่งเดียว, ลูกเห็บยักษ์ 3 เท่าทุก n นัด
+  if (f.rear) v *= 1 + f.rear / 2;
+  if (f.hail) v *= 1 + 2 / f.hail;
   return v * run.hoardMul;
 }
 

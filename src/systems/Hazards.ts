@@ -113,6 +113,13 @@ export class Hazards {
     this.top.lineStyle(4, 0xffd0d4, 1).beginPath().arc(x, y, r, a0, a1).strokePath();
   }
 
+  /** วงชาร์จรอบตัวผู้เล่น (เส้นวาดตามเข็มจากด้านบน f = 0..1) */
+  gauge(x: number, y: number, r: number, f: number, color: number, width: number): void {
+    const a0 = -Math.PI / 2;
+    this.top.lineStyle(width + 4, INK, 0.7).strokeCircle(x, y, r);
+    if (f > 0) this.top.lineStyle(width, color, 1).beginPath().arc(x, y, r, a0, a0 + Math.PI * 2 * f).strokePath();
+  }
+
   /** กรอบเล็งสี่มุมสีเดียวกับตัวชี้ของเมนู: เป้าที่ล็อกไว้ / จุดที่เมาส์เล็ง */
   reticle(x: number, y: number, r: number): void {
     const k = Math.max(5, r * 0.45);

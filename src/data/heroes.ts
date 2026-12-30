@@ -1,7 +1,16 @@
 import type { L, Stats } from '../core/types';
 
 export type HeroId = 'aster' | 'morrow' | 'vex' | 'sable' | 'bram';
-export type Passive = 'multishot' | 'hex' | 'mark' | 'legion' | 'hide';
+export type Passive = 'multishot' | 'hex' | 'mark' | 'legion' | 'hide' | 'bigstar' | 'contagion' | 'backstab' | 'colossus' | 'grudge';
+
+/** ความสามารถติดตัวแบบที่สอง: ใช้แทนแบบแรก ปลดล็อกด้วยความสำเร็จเฉพาะฮีโร่ (data/feats.ts) */
+export interface PassiveDef {
+  id: Passive;
+  name: L;
+  desc: L;
+  /** ค่าพลังที่ต่างจากแบบแรก (บวกเพิ่ม) */
+  mods?: Partial<Stats>;
+}
 
 export interface HeroDef {
   id: HeroId;
@@ -16,6 +25,7 @@ export interface HeroDef {
   stats: Partial<Stats>; // ค่าที่ต่างจากค่าพื้นฐาน
   startSkill: string;
   passive: Passive;
+  passive2: PassiveDef;
   /** 0 = เล่นได้ทันที, n = ต้องผ่านระดับ n ก่อน */
   unlockTier: number;
   /** ท่าไม้ตายที่กดใช้เอง (ปุ่ม E / ปุ่มบนจอ) */
@@ -71,6 +81,17 @@ export const LEGION_DMG = 0.2;
 /** Venomous Hide (Bram): สกิลสายอื่น (ไม่ใช่สายยิง/อัญเชิญ) แรงขึ้น 20% และโดนตีแล้วพิษกระเซ็นใส่ศัตรูรอบตัว */
 export const HIDE_DMG = 0.2;
 export const HIDE = { radius: 120, stacks: 2, dps: 3, perLevel: 0.4 };
+// ── ความสามารถติดตัวแบบที่สอง
+/** ดาวยักษ์ (แอสเตอร์): ทุกการร่ายครั้งที่ every ของสกิลสายยิงใหญ่และแรงขึ้น */
+export const BIGSTAR = { every: 3, dmg: 2, area: 1.5, pierce: 1 };
+/** คำสาปลาม (มอร์โรว์): คำสาปอ่อนลงต่อสแตก แต่ตัวที่ติดเต็มตายแล้วลามให้ตัวรอบข้างเต็มทันที */
+export const CONTAGION = { perStack: 0.04, r: 140 };
+/** แทงหลัง (เว็กซ์): คริแน่นอนเมื่อโดนจากด้านหลัง หรือภายใน time วินาทีหลังพุ่งผ่านตัวมัน */
+export const BACKSTAB = { bonus: 0.5, time: 1.5, r: 46 };
+/** ศพยักษ์ (เซเบิล): รวมศพรับใช้ทุกตัวเป็นตัวเดียว ฟันเป็นวง (ตัวรอบข้างโดน splash) */
+export const COLOSSUS = { dmg: 1.25, size: 1.8, r: 70, splash: 0.12, reach: 380 };
+/** ความแค้น (บรัม): สะสมดาเมจที่ได้รับ (ก่อนหักเกราะ) พุ่งแล้วระเบิดใส่ศัตรูรอบตัว */
+export const GRUDGE = { cap: 90, min: 8, base: 2, perLevel: 0.22, r: 165 };
 /** ทุบธรณี: ลดดาเมจที่ได้รับ และอยู่กี่วินาที */
 export const QUAKE_GUARD = { cut: 0.5, time: 4 };
 
@@ -93,6 +114,15 @@ export const HEROES: HeroDef[] = [
     stats: { maxHp: 90, projectiles: 1 },
     startSkill: 'arcane_bolt',
     passive: 'multishot',
+    passive2: {
+      id: 'bigstar',
+      name: { th: 'ดาวยักษ์', en: 'Giant Star' },
+      desc: {
+        th: 'ไม่ได้กระสุนเพิ่ม แต่ทุกการร่ายครั้งที่ 3 ของสกิลสายยิงเป็นลูกยักษ์: ดาเมจ ×2 ใหญ่ขึ้น 50% ทะลุ +1 — HP สูงสุดยังลดลง 10%',
+        en: 'No extra projectile, but every 3rd cast of a projectile skill is giant: ×2 damage, 50% larger, +1 pierce — still −10% max HP',
+      },
+      mods: { projectiles: -1 },
+    },
     unlockTier: 0,
     ability: {
       id: 'starfall',
@@ -125,6 +155,14 @@ export const HEROES: HeroDef[] = [
     stats: { maxHp: 100 },
     startSkill: 'spirit_lance',
     passive: 'hex',
+    passive2: {
+      id: 'contagion',
+      name: { th: 'คำสาปลาม', en: 'Contagion' },
+      desc: {
+        th: 'คำสาปแรงแค่ 4% ต่อสแตก (สูงสุด 20%) แต่ศัตรูที่ติดคำสาปเต็มตายแล้วลามคำสาปเต็มสแตกให้ทุกตัวรอบข้าง',
+        en: 'Hexes are only 4% per stack (max 20%), but a fully hexed enemy spreads full stacks to everything nearby when it dies',
+      },
+    },
     unlockTier: 1,
     ability: {
       id: 'hexsnare',
@@ -157,6 +195,14 @@ export const HEROES: HeroDef[] = [
     stats: { speed: 1.25, maxHp: 90 },
     startSkill: 'daggers',
     passive: 'mark',
+    passive2: {
+      id: 'backstab',
+      name: { th: 'แทงหลัง', en: 'Backstab' },
+      desc: {
+        th: 'ยังเร็ว +25% แต่ไม่ติดตราเอง: คริแรงแน่นอนเมื่อโดนจากด้านหลัง หรือภายใน 1.5 วิ หลังคุณพุ่งผ่านตัวมัน',
+        en: 'Still +25% speed, but no random marks: strong guaranteed crits on hits from behind, or within 1.5s after you dash past an enemy',
+      },
+    },
     unlockTier: 0,
     ability: {
       id: 'shadowform',
@@ -189,6 +235,14 @@ export const HEROES: HeroDef[] = [
     stats: { maxHp: 90 },
     startSkill: 'bone_servant',
     passive: 'legion',
+    passive2: {
+      id: 'colossus',
+      name: { th: 'ศพยักษ์', en: 'Bone Colossus' },
+      desc: {
+        th: 'ศพรับใช้ทุกตัวรวมเป็นยักษ์ตัวเดียว ฟันเป็นวงกว้าง และไปตีจุดที่คุณเล็งหรือล็อกเป้า — ไม่ได้ลูกสมุนเพิ่มและโบนัส 20%',
+        en: 'All servants merge into one giant that cleaves an area and strikes where you aim or lock on — no extra minion or +20% bonus',
+      },
+    },
     unlockTier: 2,
     ability: {
       id: 'legion',
@@ -221,6 +275,14 @@ export const HEROES: HeroDef[] = [
     stats: { maxHp: 130, armor: 3, speed: 0.9 },
     startSkill: 'blight_aura',
     passive: 'hide',
+    passive2: {
+      id: 'grudge',
+      name: { th: 'ความแค้น', en: 'Grudge' },
+      desc: {
+        th: 'สะสมดาเมจที่ได้รับไว้ แล้วพุ่งเพื่อระเบิดใส่ศัตรูรอบตัว — ไม่ได้โบนัส 20% และพิษกระเซ็น',
+        en: 'Stores the damage you take; dash to release it as a blast around you — no +20% bonus or poison splash',
+      },
+    },
     unlockTier: 3,
     ability: {
       id: 'quake',

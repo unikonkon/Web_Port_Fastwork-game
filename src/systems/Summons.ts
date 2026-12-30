@@ -3,8 +3,11 @@ import { DEPTH } from '../config';
 import { iconKey } from '../core/icons';
 import { sfx } from '../core/sfx';
 import type { DamageType } from '../core/types';
+import { COLOSSUS } from '../data/heroes';
 import { AIM_RANGE } from '../data/limits';
+import { BOMBERS, FIRESTORM, KNIVES } from '../data/pairs';
 import type { Enemy } from '../entities/Enemy';
+import type { Projectile } from '../entities/Projectile';
 import type { OwnedSkill } from './RunState';
 import type { World } from './World';
 
@@ -14,6 +17,10 @@ const MAX_MINES = 26;
 const MAX_TOTEMS = 9;
 const MAX_BELLS = 6;
 const MAX_SHADES = 16;
+const MAX_STUCK = 8;
+/** ระยะที่การพุ่งโดนของที่วางไว้ (หอก เสา ระฆัง) และความยาวสายฟ้าของเสา: ถึงผู้เล่น / ถึงเสาอื่น */
+const DASH_REACH = 48;
+const LINK = { me: 320, totem: 460, wide: 16 };
 /** ระฆังกลืนวิญญาณ: ช่วงห่างการตี และตัวคูณดาเมจของเสียงสุดท้าย */
 const BELL_TICK = 0.4;
 export const BELL_FINAL = 4;
@@ -28,6 +35,10 @@ interface Minion {
   target: Enemy | null;
   targetId: number;
   slide: number;
+  /** ศพยักษ์ (เซเบิล): รวมลูกสมุนกี่ตัว (0 = ลูกสมุนปกติ) */
+  big: number;
+  /** หน่วยพลีชีพ: วางกับดักได้อีกครั้งในกี่วินาที */
+  bomb: number;
 }
 
 interface Familiar {
@@ -50,6 +61,8 @@ export interface PatchSpec {
   every: number;
   /** ระเบิดเมื่อมอด (ตัวคูณดาเมจ) */
   burst?: number;
+  /** เผากระสุนศัตรูที่ผ่านเข้ามา */
+  burnShots?: boolean;
 }
 
 interface Patch extends PatchSpec {
@@ -69,11 +82,31 @@ export interface TotemSpec {
   color: number;
   pull: boolean;
   overload: number;
+  /** สายฟ้าเชื่อมผู้เล่น/เสาอื่น (สัดส่วนดาเมจ), พุ่งผ่านแล้วปล่อยประจุ (ตัวคูณ), ยืนในวงแล้วรับดาเมจลดลง */
+  link: number;
+  dashPulse: number;
+  shelter: number;
 }
 
 interface Totem extends TotemSpec {
   img: Phaser.GameObjects.Image;
   t: number;
+  /** ปล่อยประจุได้อีกครั้งเมื่อถึงเวลานี้ */
+  pulseAt: number;
+}
+
+/** หอกที่ปักค้าง (กิ่งหอกปักดิน) */
+interface Stuck {
+  img: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  life: number;
+  damage: number;
+  scale: number;
+  radius: number;
+  pierce: number;
+  color: number;
+  skillId: string;
 }
 
 export interface MineSpec {
@@ -111,6 +144,9 @@ export interface BellSpec {
   grip: boolean;
   /** เสียงสุดท้ายทำให้หยุดนิ่ง (ร่างปลุกพลัง) */
   stun: boolean;
+  /** พุ่งชนแล้วเสียงสุดท้ายดังทันที (ตัวคูณดาเมจ) / ความเร็วลอยเข้าหาฝูง */
+  dashToll: number;
+  drift: number;
 }
 
 interface Bell extends BellSpec {
@@ -171,6 +207,13 @@ export class Summons {
   private readonly bells: Bell[] = [];
   private readonly shades: Shade[] = [];
   private readonly lobs: Lob[] = [];
+  private readonly stuck: Stuck[] = [];
+  /** ผู้เล่นยืนในวงเสาคุ้มภัย: รับดาเมจลดลงเท่านี้ */
+  shelter = 0;
+  /** ภูตจองเวร: เป้าที่ยิงซ้ำอยู่ และยิงไปแล้วกี่นัด / นับนัดของลูกเห็บยักษ์ */
+  private focusId = 0;
+  private focusN = 0;
+  private hailN = 0;
   private readonly free: Phaser.GameObjects.Image[] = [];
   private readonly g: Phaser.GameObjects.Graphics;
   private think = 0;
@@ -203,7 +246,7 @@ export class Summons {
     const p = this.w.player;
     const a = Math.random() * Math.PI * 2;
     const img = this.img('mn_servant', DEPTH.ally);
-    const m: Minion = { img, x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, atk: Math.random() * 0.5, life, target: null, targetId: 0, slide: Math.random() < 0.5 ? 1 : -1 };
+    const m: Minion = { img, x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, atk: Math.random() * 0.5, life, target: null, targetId: 0, slide: Math.random() < 0.5 ? 1 : -1, big: 0, bomb: Math.random() * BOMBERS.every };
     this.minions.push(m);
     this.w.fx.glow(m.x, m.y, 20, 0x9ff5dd, 0.3);
   }
@@ -211,7 +254,9 @@ export class Summons {
   /** ให้มีลูกสมุนถาวร n ตัว (SkillSystem เรียกทุกเฟรมขณะถือสกิลศพรับใช้) */
   syncMinions(s: OwnedSkill | null): void {
     this.minionSkill = s;
-    const n = s ? this.w.run.cast(s).st.count : 0;
+    const all = s ? this.w.run.cast(s).st.count : 0;
+    const giant = this.w.run.passive.id === 'colossus';
+    const n = giant ? Math.min(1, all) : all;
     let perm = 0;
     for (const m of this.minions) if (m.life === Infinity) perm++;
     for (; perm < n; perm++) this.addMinion(Infinity);
@@ -221,6 +266,7 @@ export class Summons {
       this.minions.splice(i, 1);
       perm--;
     }
+    if (giant) for (const m of this.minions) if (m.life === Infinity) m.big = all;
   }
 
   /** ลูกสมุนชั่วคราว (ท่าไม้ตาย ปลุกกองทัพ) */
@@ -232,9 +278,10 @@ export class Summons {
   detonate(damage: number, r: number): number {
     const w = this.w;
     for (const m of this.minions) {
-      w.fx.ring(m.x, m.y, r, 0x9ff5dd, 0.35);
+      const rr = m.big ? r * 1.4 : r;
+      w.fx.ring(m.x, m.y, rr, 0x9ff5dd, 0.35);
       w.fx.burst(m.x, m.y, 0x9ff5dd, 12);
-      for (const e of w.inRadius(m.x, m.y, r)) w.damage(e, damage, 'phys', 'ult_legion', 120, m.x, m.y);
+      for (const e of w.inRadius(m.x, m.y, rr)) w.damage(e, damage * Math.max(1, m.big * 0.7), 'phys', 'ult_legion', 120, m.x, m.y);
       m.atk = 0.8;
     }
     return this.minions.length;
@@ -253,6 +300,7 @@ export class Summons {
     const dtype: DamageType = s?.def.dmgType ?? 'phys';
     const skillId = s?.def.id ?? 'ult_legion';
     const knock = s?.evolved ? 90 : 30;
+    const mineSkill = run.hasPair('bombers') ? run.getSkill('plague_mine') : undefined;
 
     this.think -= dt;
     let targets: Enemy[] | null = null;
@@ -270,7 +318,7 @@ export class Summons {
         continue;
       }
       if (targets) {
-        const tg = targets.length ? targets[i % targets.length] : null;
+        const tg = m.big ? this.giantTarget() : targets.length ? targets[i % targets.length] : null;
         m.target = tg;
         m.targetId = tg?.id ?? 0;
       }
@@ -279,12 +327,15 @@ export class Summons {
 
       // ไม่มีเป้า: กลับมาเดินเป็นวงรอบตัวผู้เล่น
       const a = (i / Math.max(1, this.minions.length)) * Math.PI * 2 + now * 0.4;
-      const gx = tg ? tg.x : p.x + Math.cos(a) * 46;
-      const gy = tg ? tg.y : p.y + Math.sin(a) * 46;
+      // ศพยักษ์ไม่มีเป้า: ไปยืนรอที่จุดเล็ง
+      const at = m.big && !tg ? w.aimPoint : null;
+      const gx = tg ? tg.x : at ? at.x : p.x + Math.cos(a) * 46;
+      const gy = tg ? tg.y : at ? at.y : p.y + Math.sin(a) * 46;
       const dx = gx - m.x;
       const dy = gy - m.y;
       const d = Math.hypot(dx, dy) || 1;
-      const reach = tg ? tg.radius + 14 * size : 4;
+      const scale = size * (m.big ? COLOSSUS.size : 1);
+      const reach = tg ? tg.radius + 14 * scale : 4;
       if (d > reach) {
         const step = Math.min(d - reach + 1, speed * (tg ? 1 : 1.25) * dt);
         m.x += (dx / d) * step;
@@ -303,12 +354,18 @@ export class Summons {
       }
 
       m.atk -= dt;
+      m.bomb -= dt;
       if (tg && d <= reach + 6 && m.atk <= 0) {
         m.atk = every;
-        w.damage(tg, damage, dtype, skillId, knock, m.x, m.y);
-        m.img.setScale(size * 1.25);
+        if (m.big) this.cleave(m, tg, damage * m.big * COLOSSUS.dmg, dtype, skillId, size);
+        else w.damage(tg, damage, dtype, skillId, knock, m.x, m.y);
+        m.img.setScale(scale * 1.25);
+        if (mineSkill && m.bomb <= 0) {
+          m.bomb = BOMBERS.every;
+          this.miniMine(mineSkill, tg.x, tg.y);
+        }
       }
-      const sc = m.img.scaleX + (size - m.img.scaleX) * Math.min(1, dt * 10);
+      const sc = m.img.scaleX + (scale - m.img.scaleX) * Math.min(1, dt * 10);
       m.img
         .setPosition(m.x, m.y + Math.sin(now * 9 + i) * 1.5)
         .setScale(sc)
@@ -316,6 +373,34 @@ export class Summons {
         .setTint(0x9ff5dd)
         .setAlpha(m.life !== Infinity && m.life < 1.5 ? 0.55 : 0.95);
     }
+  }
+
+  /** หน่วยพลีชีพ: กับดักขนาดเล็กของสกิลกับดักหมอกพิษ */
+  private miniMine(s: OwnedSkill, x: number, y: number): void {
+    const { st, area } = this.w.run.cast(s);
+    this.mine({
+      x, y, r: 80 * area * BOMBERS.r, life: BOMBERS.life, damage: st.damage * BOMBERS.dmg, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
+      cloud: 0, chain: false,
+    });
+  }
+
+  /** เป้าของศพยักษ์: ตัวที่ใกล้จุดเล็ง/เป้าที่ล็อกที่สุด นอกนั้นตัวที่ใกล้ผู้เล่นที่สุด */
+  private giantTarget(): Enemy | null {
+    const w = this.w;
+    const at = w.aimPoint;
+    const { x, y } = w.player;
+    if (at && (at.x - x) ** 2 + (at.y - y) ** 2 <= COLOSSUS.reach ** 2) return w.nearest(at.x, at.y, 90, 1)[0] ?? null;
+    return w.targets(LEASH, 1)[0] ?? null;
+  }
+
+  /** ศพยักษ์ฟันเป็นวง: เป้าหลักโดนเต็ม ตัวรอบข้างโดนบางส่วน */
+  private cleave(m: Minion, tg: Enemy, damage: number, dtype: DamageType, skillId: string, size: number): void {
+    const w = this.w;
+    const { x, y } = tg;
+    const r = COLOSSUS.r * size;
+    w.fx.slash(x, y, r, Math.atan2(y - m.y, x - m.x), Math.PI * 2, 0x9ff5dd);
+    for (const e of w.inRadius(x, y, r)) if (e !== tg) w.damage(e, damage * COLOSSUS.splash, dtype, skillId, 60, m.x, m.y);
+    w.damage(tg, damage, dtype, skillId, 60, m.x, m.y);
   }
 
   // ═══════════════════════════ ภูต ═══════════════════════════
@@ -351,9 +436,15 @@ export class Summons {
         continue;
       }
       f.t = st.cooldown * run.stats.cooldown;
+      const fl = s.flags;
+      this.focusN = tg.id === this.focusId ? Math.min(5, this.focusN + 1) : 0;
+      this.focusId = tg.id;
+      const hail = !!fl.hail && ++this.hailN % fl.hail === 0;
+      const mul = (1 + (fl.focus ?? 0) * this.focusN) * (hail ? 3 : 1);
+      const big = hail ? 2.4 : 1;
       w.fire({
         texture: 'pr_bolt', x, y, angle: Math.atan2(tg.y - y, tg.x - x), speed: st.speed, life: st.duration,
-        damage: st.damage * (1 + run.fx.minionDmg), dtype: s.def.dmgType, pierce: st.pierce, radius: 7 * area, scale: area, color: s.def.color, skillId: s.def.id, mode: 'straight',
+        damage: st.damage * (1 + run.fx.minionDmg) * mul, dtype: s.def.dmgType, pierce: st.pierce + (hail ? 3 : 0), radius: 7 * area * big, scale: area * big, color: s.def.color, skillId: s.def.id, mode: 'straight',
         bounces: s.flags.ricochet ?? 0,
       });
     }
@@ -388,6 +479,7 @@ export class Summons {
       pt.t -= dt;
       if (pt.t > 0) continue;
       pt.t = 0.2;
+      if (pt.burnShots) w.cutBullets(pt.x, pt.y, pt.r + 8);
       const key = `pt:${pt.skillId}`;
       for (const e of w.inRadius(pt.x, pt.y, pt.r)) {
         if (w.now < (e.hitCd.get(key) ?? 0)) continue;
@@ -401,7 +493,7 @@ export class Summons {
   totem(spec: TotemSpec): void {
     if (this.totems.length >= MAX_TOTEMS) this.endTotem(0, false);
     const img = this.img('mn_totem', DEPTH.ally).setPosition(spec.x, spec.y - 8).setTint(spec.color);
-    this.totems.push({ ...spec, img, t: 0.3 });
+    this.totems.push({ ...spec, img, t: 0.3, pulseAt: 0 });
     this.w.fx.ring(spec.x, spec.y, spec.r, spec.color, 0.3);
   }
 
@@ -421,8 +513,11 @@ export class Summons {
   private updateTotems(dt: number): void {
     const w = this.w;
     const g = this.g;
+    const p = w.player;
+    this.shelter = 0;
     for (let i = this.totems.length - 1; i >= 0; i--) {
       const tm = this.totems[i];
+      if (tm.shelter > 0 && (p.x - tm.x) ** 2 + (p.y - tm.y) ** 2 < tm.r * tm.r) this.shelter = tm.shelter;
       tm.life -= dt;
       if (tm.life <= 0) {
         this.endTotem(i, true);
@@ -445,6 +540,7 @@ export class Summons {
       tm.t -= dt;
       if (tm.t > 0) continue;
       tm.t = 0.7;
+      if (tm.link > 0) this.linkTotem(tm, i);
       const hit = w.inRadius(tm.x, tm.y, tm.r);
       if (!hit.length) continue;
       sfx('zap');
@@ -452,6 +548,82 @@ export class Summons {
       for (let k = 0; k < Math.min(4, hit.length); k++) pts.push({ x: hit[k].x, y: hit[k].y }, { x: tm.x, y: tm.y - 18 });
       w.fx.bolt(pts, tm.color);
       for (const e of hit) w.damage(e, tm.damage, tm.dtype, tm.skillId);
+    }
+  }
+
+  /** สายส่งไฟ: สายฟ้าจากเสาถึงผู้เล่นและเสาใบก่อนหน้า ศัตรูที่ขวางสายโดนด้วย */
+  private linkTotem(tm: Totem, i: number): void {
+    const w = this.w;
+    const ends: { x: number; y: number; reach: number }[] = [{ x: w.player.x, y: w.player.y, reach: LINK.me }];
+    if (i > 0) ends.push({ x: this.totems[i - 1].x, y: this.totems[i - 1].y, reach: LINK.totem });
+    const done = new Set<number>();
+    for (const q of ends) {
+      const [dx, dy] = [q.x - tm.x, q.y - tm.y];
+      const d = Math.hypot(dx, dy);
+      if (d > q.reach || d < 20) continue;
+      w.fx.bolt([{ x: tm.x, y: tm.y - 14 }, { x: q.x, y: q.y }], tm.color);
+      for (const e of w.inRadius(tm.x + dx / 2, tm.y + dy / 2, d / 2)) {
+        const k = Math.max(0, Math.min(1, ((e.x - tm.x) * dx + (e.y - tm.y) * dy) / (d * d)));
+        const wide = e.radius + LINK.wide;
+        if (done.has(e.id) || (e.x - tm.x - dx * k) ** 2 + (e.y - tm.y - dy * k) ** 2 > wide * wide) continue;
+        done.add(e.id);
+        w.damage(e, tm.damage * tm.link, tm.dtype, tm.skillId);
+      }
+    }
+  }
+
+  // ═══════════════════════════ ของที่ตอบสนองการพุ่ง ═══════════════════════════
+  /** หอกหมดทาง: ปักค้างไว้ */
+  plant(p: Projectile): void {
+    if (this.stuck.length >= MAX_STUCK) this.release(this.stuck.shift()!.img);
+    const life = this.w.run.getSkill(p.skillId)?.flags.plant ?? 0;
+    const color = p.sprite.tintTopLeft;
+    const img = this.img('pr_lance', DEPTH.pickup).setPosition(p.x, p.y).setRotation(Math.PI / 2 + 0.25).setScale(Math.min(1.4, p.sprite.scaleX)).setTint(color).setAlpha(0.85);
+    this.stuck.push({ img, x: p.x, y: p.y, life, damage: p.damage, scale: p.sprite.scaleX, radius: p.radius, pierce: Math.max(8, p.pierce), color, skillId: p.skillId });
+  }
+
+  /** ผู้เล่นพุ่งผ่านจุดนี้: หอกที่ปักพุ่งต่อ เสาปล่อยประจุ ระฆังลั่น */
+  dashAt(x: number, y: number, dx: number, dy: number): void {
+    const w = this.w;
+    const near = (o: { x: number; y: number }, r = DASH_REACH) => (o.x - x) ** 2 + (o.y - y) ** 2 < r * r;
+    for (let i = this.stuck.length - 1; i >= 0; i--) {
+      const s = this.stuck[i];
+      if (!near(s)) continue;
+      this.release(s.img);
+      this.stuck.splice(i, 1);
+      sfx('dash');
+      w.fire({
+        texture: 'pr_lance', x: s.x, y: s.y, angle: Math.atan2(dy, dx), speed: 820, life: 0.7, damage: s.damage * 2, dtype: 'magic', pierce: s.pierce,
+        radius: s.radius, scale: s.scale, color: s.color, skillId: s.skillId, mode: 'straight', child: true,
+      });
+    }
+    for (const tm of this.totems) {
+      if (!tm.dashPulse || w.now < tm.pulseAt || !near(tm)) continue;
+      tm.pulseAt = w.now + 1;
+      const r = tm.r * 1.25;
+      sfx('zap');
+      w.fx.ring(tm.x, tm.y, r, tm.color, 0.35);
+      w.fx.burst(tm.x, tm.y, tm.color, 14);
+      for (const e of w.inRadius(tm.x, tm.y, r)) w.damage(e, tm.damage * tm.dashPulse, tm.dtype, tm.skillId, 90, tm.x, tm.y);
+    }
+    for (let i = this.bells.length - 1; i >= 0; i--) {
+      const b = this.bells[i];
+      if (!b.dashToll || !near(b)) continue;
+      b.toll *= b.dashToll;
+      this.endBell(i, true);
+    }
+  }
+
+  private updateStuck(dt: number): void {
+    for (let i = this.stuck.length - 1; i >= 0; i--) {
+      const s = this.stuck[i];
+      s.life -= dt;
+      if (s.life > 0) {
+        if (s.life < 1) s.img.setAlpha(s.life * 0.85);
+        continue;
+      }
+      this.release(s.img);
+      this.stuck.splice(i, 1);
     }
   }
 
@@ -530,12 +702,26 @@ export class Summons {
   private updateBells(dt: number): void {
     const w = this.w;
     const g = this.g;
+    const storm = this.bells.length > 0 && w.run.hasPair('firestorm');
     for (let i = this.bells.length - 1; i >= 0; i--) {
       const b = this.bells[i];
       b.life -= dt;
       if (b.life <= 0) {
         this.endBell(i, true);
         continue;
+      }
+      if (b.drift > 0) {
+        const to = w.nearest(b.x, b.y, b.r * 2.2, 10);
+        if (to.length) {
+          const mx = to.reduce((q, e) => q + e.x, 0) / to.length - b.x;
+          const my = to.reduce((q, e) => q + e.y, 0) / to.length - b.y;
+          const d = Math.hypot(mx, my);
+          if (d > 6) {
+            b.x += (mx / d) * b.drift * dt;
+            b.y += (my / d) * b.drift * dt;
+            b.img.setPosition(b.x, b.y - 20);
+          }
+        }
       }
       // วงนอกคงที่ + วงในหดเข้าหาระฆัง บอกทิศที่ศัตรูถูกดูด
       g.fillStyle(b.color, 0.07).fillCircle(b.x, b.y, b.r);
@@ -559,7 +745,22 @@ export class Summons {
       if (!inside.length) continue;
       w.fx.ring(b.x, b.y, b.r * 0.5, b.color, 0.2);
       for (const e of inside) w.damage(e, b.damage, b.dtype, b.skillId);
+      if (storm) this.firestorm(b);
     }
+  }
+
+  /** พายุเพลิงวน: มีกองไฟของทางเพลิงอยู่ในวงระฆัง → ทั้งวงลุกเป็นไฟ */
+  private firestorm(b: Bell): void {
+    const w = this.w;
+    const s = w.run.getSkill('ember_trail');
+    if (!s || !this.patches.some((q) => q.skillId === s.def.id && (q.x - b.x) ** 2 + (q.y - b.y) ** 2 < (b.r + q.r) ** 2)) return;
+    const { st } = w.run.cast(s);
+    w.fx.glow(b.x, b.y, b.r, s.def.color, 0.3);
+    for (let i = 0; i < 3; i++) {
+      const a = w.now * 5 + (i * Math.PI * 2) / 3;
+      w.fx.burst(b.x + Math.cos(a) * b.r * 0.6, b.y + Math.sin(a) * b.r * 0.6, s.def.color, 4);
+    }
+    for (const e of w.inRadius(b.x, b.y, b.r)) w.damage(e, st.damage * FIRESTORM.dmg, s.def.dmgType, s.def.id);
   }
 
   // ═══════════════════════════ ร่างเงา ═══════════════════════════
@@ -574,17 +775,33 @@ export class Summons {
   }
 
   /** ทิ้งร่างเงาของสกิลนี้ไว้ที่จุด (x, y) — เรียกจาก SkillSystem ตามคูลดาวน์ และจาก Actions ตอนพุ่งหลบ */
-  shadeFor(s: OwnedSkill, x: number, y: number): void {
+  shadeFor(s: OwnedSkill, x: number, y: number, mul = 1): void {
     const { run, player } = this.w;
     const { st, area } = run.cast(s);
     this.shade({
-      x, y, r: 78 * area, arm: st.duration, damage: st.damage, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
-      twice: s.evolved && !!s.def.evoFlags?.doublePulse, texture: `hero_${run.hero.id}`, flip: Math.cos(player.facing) < 0,
+      x, y, r: 78 * area, arm: st.duration, damage: st.damage * mul, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
+      twice: s.evolved && !!s.def.evoFlags?.doublePulse, texture: this.w.heroTex, flip: Math.cos(player.facing) < 0,
     });
+  }
+
+  /** เงามือมีด: ขว้างมีดของสกิลมีดใส่ตัวที่ใกล้ร่างเงาที่สุด */
+  private throwKnives(sh: Shade): void {
+    const w = this.w;
+    const s = w.run.getSkill('daggers')!;
+    const { st, area } = w.run.cast(s);
+    const to = w.nearest(sh.x, sh.y, KNIVES.reach, KNIVES.n);
+    for (let i = 0; to.length && i < KNIVES.n; i++) {
+      const e = to[i % to.length];
+      w.fire({
+        texture: 'pr_dagger', x: sh.x, y: sh.y, angle: Math.atan2(e.y - sh.y, e.x - sh.x) + (i >= to.length ? (i - to.length + 1) * 0.16 : 0), speed: st.speed, life: st.duration,
+        damage: st.damage * KNIVES.dmg, dtype: s.def.dmgType, pierce: st.pierce, radius: 7 * area, scale: area, color: s.def.color, skillId: s.def.id, mode: 'straight', child: true,
+      });
+    }
   }
 
   private updateShades(dt: number): void {
     const w = this.w;
+    const knives = this.shades.length > 0 && w.run.hasPair('knives');
     for (let i = this.shades.length - 1; i >= 0; i--) {
       const sh = this.shades[i];
       if (sh.left > 0) {
@@ -594,6 +811,7 @@ export class Summons {
         sfx('dash');
         w.fx.slash(sh.x, sh.y, sh.r, 0, Math.PI * 2, sh.color);
         for (const e of w.inRadius(sh.x, sh.y, sh.r)) w.damage(e, sh.damage, sh.dtype, sh.skillId, 110, sh.x, sh.y);
+        if (knives) this.throwKnives(sh);
         sh.arm = 0.28;
         if (--sh.left <= 0) sh.fade = 0.25;
         continue;
@@ -635,6 +853,7 @@ export class Summons {
     this.updateBells(dt);
     this.updateShades(dt);
     this.updateLobs(dt);
+    this.updateStuck(dt);
   }
 
   /** เข้าด่านใหม่: เก็บของที่วางไว้ทั้งหมด (ลูกสมุนและภูตตามผู้เล่นไปด้วย) */
@@ -645,6 +864,9 @@ export class Summons {
     for (const b of this.bells) this.release(b.img);
     for (const sh of this.shades) this.release(sh.img);
     for (const l of this.lobs) this.release(l.img);
+    for (const q of this.stuck) this.release(q.img);
+    this.stuck.length = 0;
+    this.shelter = 0;
     this.patches.length = this.totems.length = this.mines.length = this.bells.length = this.shades.length = this.lobs.length = 0;
   }
 }

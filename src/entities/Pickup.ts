@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config';
 
-export type PickupKind = 'xp' | 'chest' | 'core' | 'heal' | 'coin' | 'vessel';
+export type PickupKind = 'xp' | 'chest' | 'core' | 'heal' | 'coin' | 'vessel' | 'stamp';
 
-/** ของที่ตกบนพื้น: EXP, หีบ, แก่นวิญญาณ, ตะเกียงฟื้น HP, เหรียญ, ภาชนะวิญญาณ (+1 ช่องสกิล) */
+/** ของที่ตกบนพื้น: EXP, หีบ, แก่นวิญญาณ, ตะเกียงฟื้น HP, เหรียญ, ภาชนะวิญญาณ (+1 ช่องสกิล), ตราประทับ */
 export class Pickup {
   readonly sprite: Phaser.GameObjects.Image;
   alive = false;
@@ -38,7 +38,7 @@ export class Pickup {
   }
 
   private textureFor(): string {
-    if (this.kind !== 'xp') return this.kind; // ชื่อ texture ตรงกับชนิด: chest / core / heal / coin / vessel
+    if (this.kind !== 'xp') return this.kind; // ชื่อ texture ตรงกับชนิด: chest / core / heal / coin / vessel / stamp
     return this.value >= 20 ? 'gem_l' : this.value >= 5 ? 'gem_m' : 'gem_s';
   }
 

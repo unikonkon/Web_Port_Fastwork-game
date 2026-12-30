@@ -3,7 +3,12 @@ import { DEPTH } from '../config';
 import { iconKey } from '../core/icons';
 import { sfx } from '../core/sfx';
 import { ELEMENT_IDS, ELEMENTS } from '../data/elements';
-import { AIM_RANGE, type Cast } from '../data/limits';
+import { BIGSTAR } from '../data/heroes';
+import { AIM_RANGE, softArea, type Cast } from '../data/limits';
+import { ECHO_STAMP } from '../data/stamps';
+import { HandCast } from './HandCast';
+import { CHAIN_KILLS, CHAIN_ON, type ChainOn } from '../data/chains';
+import type { Enemy } from '../entities/Enemy';
 import type { OwnedSkill } from './RunState';
 import type { World } from './World';
 
@@ -40,15 +45,33 @@ export class SkillSystem {
   private trailX = 0;
   private trailY = 0;
   private trailOn = false;
+  /** ร่ายเอง (ตราลงมือ) — UI อ่านสถานะไปวาดปุ่ม */
+  readonly hand: HandCast;
+  /** มุมสะสมของวงกะโหลก (ความเร็วเปลี่ยนกลางคันแล้วไม่กระโดด) */
+  private orbA = 0;
+  /** กะโหลกแต่ละลูกหายไปจนถึงเวลานี้ (กันกระสุน / ถูกเหวี่ยง) */
+  private readonly orbOff: number[] = [];
+  /** หมุนเร็วหลังพุ่งจนถึงเวลานี้ / เหวี่ยงกะโหลกได้อีกครั้ง / แช่แข็งรอบตัวได้อีกครั้ง / ไฟลามได้อีกครั้ง */
+  private spinTill = 0;
+  private flingAt = 0;
+  private freezeAt = 0;
+  private kindleAt = 0;
+  /** ทางที่ทิ้งไฟไว้ (กิ่งวงแหวนไฟ) */
+  private path: { x: number; y: number; t: number }[] = [];
+  private rains = 0;
+  /** จำนวนครั้งที่ร่ายของแต่ละสกิล (ตราสะท้อน) */
+  private readonly casts = new Map<string, number>();
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly w: World,
   ) {
+    this.hand = new HandCast(w);
     this.auraImg = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.aura).setVisible(false);
   }
 
-  update(dt: number): void {
+  /** handDown = แป้นร่ายเองกดค้างอยู่ */
+  update(dt: number, handDown = false): void {
     const { run, summons } = this.w;
     let hasOrbit = false;
     let hasAura = false;
@@ -60,7 +83,7 @@ export class SkillSystem {
       switch (s.def.behaviour) {
         case 'orbit':
           hasOrbit = true;
-          this.updateOrbit(s, c);
+          this.updateOrbit(s, c, dt);
           continue;
         case 'aura':
           hasAura = true;
@@ -78,10 +101,11 @@ export class SkillSystem {
           continue;
       }
       s.timer -= dt;
-      if (s.timer > 0) continue;
-      const fired = this.fire(s, c);
-      s.timer = fired ? s.st.cooldown * run.stats.cooldown : 0.25; // ไม่มีเป้า → ลองใหม่เร็ว ๆ
+      // ตราลงมือ: สกิลพร้อมแล้วรอผู้เล่นกด
+      if (s.timer > 0 || s.flags.hand) continue;
+      if (!this.cast(s)) s.timer = 0.25; // ไม่มีเป้า → ลองใหม่เร็ว ๆ
     }
+    this.hand.update(dt, run.handSkill, handDown, (s, mul) => this.cast(s, mul));
     if (!hasOrbit) for (const o of this.orbs) o.setVisible(false);
     if (!hasAura) this.auraImg.setVisible(false);
     if (!hasTrail) this.trailOn = false;
@@ -89,7 +113,30 @@ export class SkillSystem {
     summons.syncFamiliars(familiar, dt);
   }
 
-  private fire(s: OwnedSkill, { st, area }: Cast): boolean {
+  /** ร่ายหนึ่งครั้งแล้วเริ่มนับคูลดาวน์ — คืน false ถ้าไม่มีเป้า (คูลดาวน์ไม่เดิน) */
+  private cast(s: OwnedSkill, power = 1): boolean {
+    const { run } = this.w;
+    const mul = power * (s.boost ?? 1);
+    const n = (this.casts.get(s.def.id) ?? 0) + 1;
+    // ดาวยักษ์ (แอสเตอร์): ทุกครั้งที่ n ของสกิลสายยิง
+    const big = run.passive.id === 'bigstar' && s.def.kind === 'projectile' && n % BIGSTAR.every === 0;
+    if (!this.trigger(s, mul, big)) return false;
+    s.boost = undefined;
+    s.timer = s.st.cooldown * run.stats.cooldown;
+    this.casts.set(s.def.id, n);
+    if (!s.flags.recast) return true;
+    if (n % s.flags.recast === 0) this.w.delay(ECHO_STAMP.delay, () => run.skills.includes(s) && this.trigger(s, mul));
+    return true;
+  }
+
+  /** ร่ายทันทีโดยไม่แตะคูลดาวน์ (mul = ตัวคูณดาเมจของครั้งนี้) */
+  trigger(s: OwnedSkill, mul = 1, big = false): boolean {
+    let c = this.w.run.cast(s);
+    if (big) c = { ...c, area: softArea(c.area) * BIGSTAR.area, st: { ...c.st, damage: c.st.damage * BIGSTAR.dmg, pierce: c.st.pierce + BIGSTAR.pierce } };
+    return this.fire(s, mul === 1 ? c : { ...c, st: { ...c.st, damage: c.st.damage * mul } }, mul);
+  }
+
+  private fire(s: OwnedSkill, { st, area }: Cast, mul: number): boolean {
     const w = this.w;
     const { player: p, run } = w;
     const n = st.count;
@@ -147,7 +194,9 @@ export class SkillSystem {
         for (let i = 0; i < n; i++) {
           const a = a0 + (i - (n - 1) / 2) * 0.22;
           w.fire({ ...base, texture: TEX.lance, angle: a, radius: 10 * area, scale: area, mode: 'straight' });
+          if (f.rear) w.fire({ ...base, texture: TEX.lance, angle: a + Math.PI, radius: 10 * area, scale: area, mode: 'straight', damage: st.damage * f.rear });
         }
+        if (f.rain && ++this.rains % f.rain === 0) this.lanceRain(s, st.damage * 0.8, area);
         return true;
       }
       case 'boomerang': {
@@ -177,10 +226,12 @@ export class SkillSystem {
         sfx('zap');
         for (const start of starts) {
           const hit = new Set<number>();
+          this.chained.length = 0;
           const pts = [{ x: p.x, y: p.y }];
           let cur = start;
           for (let j = 0; j <= st.pierce && cur; j++) {
             hit.add(cur.id);
+            this.chained.push(cur);
             pts.push({ x: cur.x, y: cur.y });
             const cx = cur.x;
             const cy = cur.y;
@@ -192,6 +243,7 @@ export class SkillSystem {
             cur = next;
           }
           w.fx.bolt(pts, d.color);
+          this.chainTail(s, pts, st.damage, area);
         }
         return true;
       }
@@ -241,7 +293,7 @@ export class SkillSystem {
           w.summons.totem({
             x: p.x + Math.cos(a) * off, y: p.y + Math.sin(a) * off, r, life: st.duration,
             damage: st.damage * (1 + run.fx.minionDmg), dtype: d.dmgType, skillId: d.id, color: d.color,
-            pull: !!f.pull, overload: f.overload ?? 0,
+            pull: !!f.pull, overload: f.overload ?? 0, link: f.link ?? 0, dashPulse: f.dashPulse ?? 0, shelter: f.shelter ?? 0,
           });
         }
         sfx('block');
@@ -312,7 +364,7 @@ export class SkillSystem {
         for (const q of spots) {
           w.summons.bell({
             x: q.x, y: q.y, r, life: st.duration, damage: st.damage, dtype: d.dmgType, skillId: d.id, color: d.color,
-            toll: f.toll ?? 1, grip: !!f.grip, stun: s.evolved,
+            toll: f.toll ?? 1, grip: !!f.grip, stun: s.evolved, dashToll: f.dashToll ?? 0, drift: f.drift ?? 0,
           });
         }
         sfx('block');
@@ -323,7 +375,7 @@ export class SkillSystem {
         // ทิ้งทีละร่างห่างกัน 0.22 วิ — ถ้ากำลังเดิน เงาจะเรียงตามทางที่เดิน
         for (let i = 0; i < n; i++) {
           w.delay(i * 0.22, () => {
-            if (run.skills.includes(s)) w.summons.shadeFor(s, p.x, p.y);
+            if (run.skills.includes(s)) w.summons.shadeFor(s, p.x, p.y, mul);
           });
         }
         return true;
@@ -360,6 +412,167 @@ export class SkillSystem {
     }
   }
 
+  /** ศัตรูที่สายฟ้าเส้นล่าสุดกระโดดผ่าน ตามลำดับ */
+  private readonly chained: Enemy[] = [];
+
+  /** ปลายสายฟ้า: ไหลย้อนผ่านทุกตัว / ฟ้าผ่าตรงตัวสุดท้าย */
+  private chainTail(s: OwnedSkill, pts: { x: number; y: number }[], damage: number, area: number): void {
+    const w = this.w;
+    const f = s.flags;
+    const { dmgType, id, color } = s.def;
+    if (f.backflow) {
+      const back = this.chained.map((e) => ({ e, id: e.id })).reverse();
+      w.delay(0.14, () => {
+        w.fx.bolt([...pts].reverse(), color);
+        for (const b of back) if (b.e.alive && b.e.id === b.id) w.damage(b.e, damage * f.backflow!, dmgType, id);
+      });
+    }
+    if (f.rod) {
+      const { x, y } = pts[pts.length - 1];
+      const r = 72 * area;
+      w.fx.ring(x, y, r, color, 0.8);
+      w.delay(0.8, () => {
+        w.fx.beam(x, y, color);
+        w.fx.glow(x, y, r, color);
+        sfx('zap');
+        for (const e of w.inRadius(x, y, r)) w.damage(e, damage * f.rod!, dmgType, id, 60, x, y);
+      });
+    }
+  }
+
+  /** ห่าหอก: หอกตกจากฟ้าตรงจุดเล็ง หรือที่ศัตรูหนาแน่นที่สุด */
+  private lanceRain(s: OwnedSkill, damage: number, area: number): void {
+    const w = this.w;
+    const near = w.targets(AIM_RANGE, 8);
+    const at = w.aimPoint ?? near.map((e) => ({ x: e.x, y: e.y, n: w.inRadius(e.x, e.y, 90).length })).sort((a, b) => b.n - a.n)[0];
+    if (!at) return;
+    const { x, y } = at;
+    const r = 34 * area;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const [lx, ly] = [x + (i ? Math.cos(a) * 58 : 0), y + (i ? Math.sin(a) * 58 : 0)];
+      w.delay(0.1 + i * 0.09, () => {
+        w.fx.beam(lx, ly, s.def.color);
+        w.fx.ring(lx, ly, r, s.def.color, 0.2);
+        for (const e of w.inRadius(lx, ly, r)) w.damage(e, damage, s.def.dmgType, s.def.id, 40, lx, ly);
+      });
+    }
+  }
+
+  // ═══════════════════════════ โซ่สกิล ═══════════════════════════
+  private readonly chainAt = new Map<ChainOn, number>();
+  private chainKills = 0;
+
+  /** เกิดเหตุการณ์ของโซ่ — เรียกจากกลางลูปศัตรูได้ (ร่ายเฟรมถัดไป) */
+  chain(on: ChainOn): void {
+    const w = this.w;
+    const { run } = w;
+    if (!run.chains.length) return;
+    const c = run.chains.find((x) => x.on === on);
+    if (!c || w.now < (this.chainAt.get(on) ?? 0)) return;
+    if (on === 'kills' && ++this.chainKills < CHAIN_KILLS) return;
+    const s = run.getSkill(c.skill);
+    if (!s) return;
+    this.chainKills = 0;
+    const { cd, mul } = CHAIN_ON[on];
+    this.chainAt.set(on, w.now + Math.max(cd, s.st.cooldown * run.stats.cooldown));
+    w.delay(0.01, () => {
+      // ไม่มีเป้าในระยะ: ไม่เสียโซ่ครั้งนี้
+      if (run.skills.includes(s) && !this.trigger(s, mul)) this.chainAt.set(on, w.now + 0.5);
+      else w.fx.glow(w.player.x, w.player.y, 26, s.def.color, 0.25);
+    });
+  }
+
+  // ═══════════════════════════ จังหวะของผู้เล่น ═══════════════════════════
+  /** ผู้เล่นพุ่งหลบ */
+  onDash(): void {
+    const w = this.w;
+    const s = w.run.getSkill('skull_orbit');
+    if (!s) return;
+    const f = s.flags;
+    if (f.dashSpin) this.spinTill = w.now + f.dashSpin;
+    if (!f.fling || w.now < this.flingAt) return;
+    this.flingAt = w.now + 3;
+    const { st, area } = w.run.cast(s);
+    const { x, y } = w.player;
+    for (let i = 0; i < st.count; i++) {
+      if ((this.orbOff[i] ?? 0) > w.now) continue;
+      this.orbOff[i] = w.now + 0.7;
+      const a = this.orbA + (i * Math.PI * 2) / st.count;
+      w.fire({
+        texture: 'pr_skull', x: x + Math.cos(a) * 40, y: y + Math.sin(a) * 40, angle: a, speed: 520, life: 0.6, damage: st.damage * f.fling, dtype: s.def.dmgType, pierce: 4,
+        radius: 12 * area, scale: Math.min(area, 1.6), color: s.flags.element ? ELEMENTS[s.flags.element].color : s.def.color, skillId: s.def.id, mode: 'straight', spin: 12, child: true,
+      });
+    }
+  }
+
+  /** ผู้เล่นโดนตี: ภูตเหมันต์แช่แข็งรอบตัว */
+  onHurt(): void {
+    const w = this.w;
+    this.chain('hurt');
+    const s = w.run.getSkill('frost_sprite');
+    if (!s?.flags.hurtFreeze || w.now < this.freezeAt) return;
+    this.freezeAt = w.now + s.flags.hurtFreeze;
+    const { x, y } = w.player;
+    // เรียกจากกลางลูปศัตรูได้ จึงทำเฟรมถัดไป
+    w.delay(0.02, () => {
+      w.fx.ring(x, y, 170, s.def.color, 0.4);
+      sfx('nova');
+      for (const e of w.inRadius(x, y, 170)) {
+        w.damage(e, s.st.damage * 2, s.def.dmgType, s.def.id, 0, x, y);
+        if (e.alive && e.def.kind !== 'prop') e.stunT = Math.max(e.stunT, e.def.kind === 'normal' ? 1.2 : 0.3);
+      }
+    });
+  }
+
+  /** ศัตรูตายเพราะไฟจากทางเพลิง: ทิ้งกองไฟไว้ */
+  kindle(x: number, y: number): void {
+    const w = this.w;
+    const s = w.run.getSkill('ember_trail');
+    if (!s?.flags.kindle || w.now < this.kindleAt) return;
+    this.kindleAt = w.now + 0.12;
+    const { st, area } = w.run.cast(s);
+    // หน่วง: ศัตรูอาจตายระหว่างที่กำลังวนรายการกองไฟอยู่
+    w.delay(0.02, () => w.summons.patch({ x, y, r: 24 * area, life: s.flags.kindle!, damage: st.damage, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color, every: st.cooldown }));
+  }
+
+  /** วงแหวนไฟ: จุดล่าสุดบรรจบกับทางเก่า → ทุกตัวข้างในลุกไหม้ */
+  private closeLoop(s: OwnedSkill, damage: number, gap: number, life: number): void {
+    const w = this.w;
+    const now = w.now;
+    const { x, y } = w.player;
+    this.path = this.path.filter((q) => now - q.t < life);
+    this.path.push({ x, y, t: now });
+    const near = gap * 1.4;
+    const from = this.path.findIndex((q, i) => i < this.path.length - 8 && (q.x - x) ** 2 + (q.y - y) ** 2 < near * near);
+    if (from < 0) return;
+    const poly = this.path.slice(from);
+    let size = 0;
+    let [cx, cy] = [0, 0];
+    poly.forEach((q, i) => {
+      const n = poly[(i + 1) % poly.length];
+      size += q.x * n.y - n.x * q.y;
+      cx += q.x / poly.length;
+      cy += q.y / poly.length;
+    });
+    // เส้นที่เดินไปแล้วย้อนกลับทางเดิมไม่มีพื้นที่ข้างใน
+    if (Math.abs(size) / 2 < 3600) return;
+    this.path = [];
+    const r = Math.max(...poly.map((q) => Math.hypot(q.x - cx, q.y - cy)));
+    sfx('nova');
+    w.fx.glow(cx, cy, r, s.def.color, 0.5);
+    for (const e of w.inRadius(cx, cy, r)) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [a, b] = [poly[i], poly[j]];
+        if (a.y > e.y !== b.y > e.y && e.x < ((b.x - a.x) * (e.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+      }
+      if (!inside) continue;
+      w.fx.burst(e.x, e.y, s.def.color, 5);
+      w.damage(e, damage, s.def.dmgType, s.def.id);
+    }
+  }
+
   /** ลูกเต๋ากระดูกตกถึงพื้น: ทอยแต้ม (ร่างปลุกพลังทอยสองครั้งใช้แต้มสูง) แล้วระเบิด */
   private rollDie(s: OwnedSkill, damage: number, x: number, y: number, r: number): void {
     const f = s.flags;
@@ -390,10 +603,13 @@ export class SkillSystem {
   }
 
   /** หัวกะโหลกหมุนรอบตัว — โดนศัตรูตัวเดิมซ้ำได้ทุก cooldown วินาที */
-  private updateOrbit(s: OwnedSkill, { st, area }: Cast): void {
+  private updateOrbit(s: OwnedSkill, { st, area }: Cast, dt: number): void {
     const { player: p, now } = this.w;
     const n = st.count;
-    const R = 72 * area;
+    const fast = now < this.spinTill;
+    this.orbA += st.speed * (fast ? 2 : 1) * dt;
+    const R = 72 * area * (fast ? 1.35 : 1);
+    const every = st.cooldown * (fast ? 0.5 : 1);
     const hitR = 10 * area;
     const color = s.flags.element ? ELEMENTS[s.flags.element].color : s.def.color;
     while (this.orbs.length < n) {
@@ -401,18 +617,19 @@ export class SkillSystem {
     }
     for (let i = 0; i < this.orbs.length; i++) {
       const o = this.orbs[i];
-      if (i >= n) {
+      if (i >= n || (this.orbOff[i] ?? 0) > now) {
         o.setVisible(false);
         continue;
       }
-      const a = now * st.speed + (i * Math.PI * 2) / n;
+      const a = this.orbA + (i * Math.PI * 2) / n;
       const x = p.x + Math.cos(a) * R;
       const y = p.y + Math.sin(a) * R;
       o.setPosition(x, y).setScale(Math.min(area, 1.6)).setRotation(a).setTint(color).setVisible(true);
+      if (s.flags.shield && this.w.cutBullets(x, y, hitR + 8)) this.orbOff[i] = now + s.flags.shield;
       for (const e of this.w.inRadius(x, y, hitR)) {
         const next = e.hitCd.get(s.def.id) ?? 0;
         if (now < next) continue;
-        e.hitCd.set(s.def.id, now + st.cooldown);
+        e.hitCd.set(s.def.id, now + every);
         this.w.damage(e, st.damage, s.def.dmgType, s.def.id, 90, p.x, p.y);
       }
     }
@@ -463,8 +680,9 @@ export class SkillSystem {
     if (d2 < 400 * 400) {
       summons.patch({
         x: this.trailX, y: this.trailY, r: 24 * area, life: st.duration, damage: st.damage, dtype: s.def.dmgType, skillId: s.def.id, color: s.def.color,
-        every: st.cooldown, burst: s.evolved ? 2.5 : undefined,
+        every: st.cooldown, burst: s.evolved ? 2.5 : undefined, burnShots: s.flags.burnShots,
       });
+      if (s.flags.loop) this.closeLoop(s, st.damage * s.flags.loop, gap, st.duration);
     }
     this.trailX = p.x;
     this.trailY = p.y;

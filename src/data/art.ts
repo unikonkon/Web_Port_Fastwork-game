@@ -81,6 +81,11 @@ export const SPRITE_OVERRIDES: Record<string, SpriteOverride> = {
   // ของเก็บ
   chest: td(89, 32),
   heal: td(115, 32),
+  // อาวุธในมือฮีโร่ (data/outfits.ts)
+  wp_knife: td(103, 32),
+  wp_axe: td(119, 32),
+  wp_hammer: td(117, 32),
+  wp_staff: td(129, 32),
   altar: td(74, 48), // แท่นบูชา (ทั่ง)
   vessel: td(116, 32), // ภาชนะวิญญาณ (+1 ช่องสกิล)
   // ตัวละครและของในเหตุการณ์

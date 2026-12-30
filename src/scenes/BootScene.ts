@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { SHEETS, SPRITE_OVERRIDES } from '../data/art';
+import { OUTFITS } from '../data/outfits';
 import { THEMES } from '../data/themes';
 import { bus } from '../core/events';
-import { buildIcons } from '../core/icons';
+import { buildIcons, iconKey } from '../core/icons';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -24,7 +25,13 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     this.makeProcedural();
     this.applyOverrides();
+    this.makeOutfits();
     buildIcons(this);
+    // ตราประทับบนพื้น: ไอคอนเดียวกับในหน้าต่าง ขยาย 2 เท่า
+    this.canvas('stamp', 32, 32, (c) => {
+      c.imageSmoothingEnabled = false;
+      c.drawImage(this.textures.get(iconKey('stamp')).getSourceImage() as HTMLCanvasElement, 0, 0, 32, 32);
+    });
     bus.emit('boot:ready');
   }
 
@@ -276,6 +283,25 @@ export class BootScene extends Phaser.Scene {
       }
     });
 
+    // ── รางเกวียน (วางตามแนวนอน) และฝาโลงที่ตั้งเป็นที่กำบัง
+    gfx('rail', 32, 26, (g) => {
+      for (const x of [4, 20]) {
+        g.fillStyle(0x3f2631).fillRect(x, 1, 8, 24);
+        g.fillStyle(0x763b36).fillRect(x + 2, 3, 4, 20);
+      }
+      for (const y of [5, 17]) {
+        g.fillStyle(0x3f2631).fillRect(0, y - 1, 32, 6);
+        g.fillStyle(0x5a6988).fillRect(0, y + 1, 32, 2);
+      }
+    });
+    gfx('lid', 78, 20, (g) => {
+      g.fillStyle(0x3f2631).fillRect(2, 0, 74, 20).fillRect(0, 2, 78, 16);
+      g.fillStyle(0xbd6c4a).fillRect(3, 3, 72, 14);
+      g.fillStyle(0xeaa56c).fillRect(3, 3, 72, 4);
+      g.fillStyle(0x3f2631).fillRect(24, 3, 2, 14).fillRect(52, 3, 2, 14);
+      g.fillStyle(0xc0cbdc).fillRect(36, 5, 6, 10).fillRect(33, 8, 12, 4);
+    });
+
     // ── ของประดับแบน (เดินทับได้) และพื้นที่อันตราย
     gfx('deco_grass', 18, 10, (g) => {
       g.fillStyle(0xdddddd).fillRect(2, 4, 2, 6).fillRect(6, 1, 2, 9).fillRect(10, 3, 2, 7).fillRect(14, 5, 2, 5);
@@ -397,6 +423,17 @@ export class BootScene extends Phaser.Scene {
       d[i + 2] = to & 255;
     }
     c.putImageData(img, 0, 0);
+  }
+
+  /** ชุดสีของฮีโร่: สไปรต์เดิมเปลี่ยนสีทีละสี */
+  private makeOutfits(): void {
+    for (const o of OUTFITS) {
+      const src = this.textures.get(`hero_${o.hero}`).getSourceImage() as HTMLCanvasElement;
+      this.canvas(`hero_${o.id}`, 32, 32, (c) => {
+        c.drawImage(src, 0, 0);
+        this.recolor(c, 32, o.swap);
+      });
+    }
   }
 
   /** แทนที่ texture ด้วย frame จาก sprite sheet ตาม data/art.ts */

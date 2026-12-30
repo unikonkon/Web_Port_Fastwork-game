@@ -91,6 +91,58 @@ export interface MutFlags {
   pity?: number;
   /** dice: แต้ม 5–6 ดาเมจ ×2, แต้ม 1–2 ไม่ทำดาเมจ */
   highRoll?: boolean;
+  // ── กิ่งที่เปลี่ยนวิธีเล่น (ใช้การพุ่ง ตำแหน่ง หรือจังหวะ)
+  /** lance: ปักค้างที่ปลายทาง (วินาที) พุ่งผ่านแล้วหอกพุ่งต่อ */
+  plant?: number;
+  /** lance: ขว้างกลับหลังด้วย (สัดส่วนดาเมจ) */
+  rear?: number;
+  /** lance: ทุก n ครั้งที่ร่าย หอกตกจากฟ้าเพิ่ม */
+  rain?: number;
+  /** chain: กระโดดสุดแล้วไหลย้อนผ่านทุกตัว (สัดส่วนดาเมจ) */
+  backflow?: number;
+  /** chain: ตัวสุดท้ายเป็นสายล่อฟ้า ฟ้าผ่าซ้ำตรงนั้น (ตัวคูณดาเมจ) */
+  rod?: number;
+  /** orbit: กะโหลกกันกระสุนศัตรู แล้วหายไปชั่วครู่ (วินาที) */
+  shield?: number;
+  /** orbit: หลังพุ่งหลบ หมุนเร็วและกางกว้าง (วินาที) */
+  dashSpin?: number;
+  /** orbit: พุ่งหลบแล้วเหวี่ยงกะโหลกออกไป (ตัวคูณดาเมจ) */
+  fling?: number;
+  /** familiar: ยิงตัวเดิมซ้ำแรงขึ้นต่อครั้ง (สูงสุด 5 ครั้ง) */
+  focus?: number;
+  /** familiar: ทุก n นัดเป็นลูกเห็บยักษ์ */
+  hail?: number;
+  /** familiar: โดนตีแล้วแช่แข็งรอบตัว (คูลดาวน์ วินาที) */
+  hurtFreeze?: number;
+  /** totem: สายฟ้าเชื่อมเสากับผู้เล่นและเสาอื่น (สัดส่วนดาเมจ) */
+  link?: number;
+  /** totem: พุ่งผ่านเสาแล้วปล่อยประจุ (ตัวคูณดาเมจ) */
+  dashPulse?: number;
+  /** totem: ยืนในวงแล้วรับดาเมจลดลง (0..1) */
+  shelter?: number;
+  /** trail: เดินวนให้ทางไฟบรรจบกันแล้วข้างในลุกไหม้ (ตัวคูณดาเมจ) */
+  loop?: number;
+  /** trail: ศัตรูที่ตายเพราะไฟทิ้งกองไฟไว้ (วินาที) */
+  kindle?: number;
+  /** trail: กองไฟเผากระสุนศัตรู */
+  burnShots?: boolean;
+  /** vortex: พุ่งชนระฆังแล้วเสียงสุดท้ายดังทันที (ตัวคูณดาเมจ) */
+  dashToll?: number;
+  /** vortex: ระฆังลอยเข้าหาฝูง (px/วิ) */
+  drift?: number;
+  // ── จากตราประทับ (data/stamps.ts)
+  /** ไม่ออกเอง ผู้เล่นกดร่าย */
+  hand?: boolean;
+  /** พุ่งหลบแล้วออกทันที ถ้าคูลดาวน์เหลือไม่เกินสัดส่วนนี้ */
+  dashReady?: number;
+  /** ทุก n ครั้งที่ร่าย ออกซ้ำอีกครั้ง */
+  recast?: number;
+  /** ระเบิดใส่ตัวรอบข้างเมื่อโดน (รัศมี px) แบบมีโควตาต่อวินาที */
+  blast?: number;
+  /** ดาเมจเพิ่มกับศัตรูใกล้ตัว (ไกลกว่านั้นเบาลง) */
+  near?: number;
+  /** ลดคูลดาวน์ท่าไม้ตายต่อการกำจัด (วินาที) */
+  soul?: number;
 }
 
 export interface MutationDef {
@@ -114,7 +166,8 @@ export function mutationReady(tier: MutTier, level: number, evolved: boolean): b
   return tier === 3 ? evolved : level >= MUT_LEVELS[tier - 1];
 }
 
-type Extra = Pick<MutationDef, 'mul' | 'add' | 'flags'>;
+/** ส่วนที่เปลี่ยนค่าสกิล — กิ่งกลายพันธุ์และตราประทับใช้รูปแบบเดียวกัน */
+export type Extra = Pick<MutationDef, 'mul' | 'add' | 'flags'>;
 const m = (skill: string, tier: MutTier, key: string, th: string, en: string, dth: string, den: string, extra: Extra): MutationDef => ({
   id: `${skill}.${key}`,
   skill,
@@ -146,13 +199,13 @@ export const MUTATIONS: MutationDef[] = [
   m('daggers', 3, 'giant', 'มีดล่ายักษ์', 'Giant Killer', 'แรงขึ้น 70% กับอีลิตและบอส', '+70% damage vs elites and bosses', { flags: { bossDmg: 0.7 } }),
   m('daggers', 3, 'shrapnel', 'มีดแตกคม', 'Shrapnel', 'โดนครั้งแรกแล้วแตกเป็นเศษมีด 2 ชิ้น', 'Splits into 2 shards on first hit', { flags: { split: 2 } }),
   // ── หอกวิญญาณ
-  m('spirit_lance', 1, 'twin', 'หอกคู่', 'Twin Lance', 'หอก +1 เล่ม ดาเมจ −15%', '+1 lance, −15% damage', { add: { count: 1 }, mul: { damage: 0.85 } }),
+  m('spirit_lance', 1, 'twin', 'หอกสองทาง', 'Two-way Lance', 'ขว้างหอกกลับหลังด้วย ดาเมจ 60%', 'Also throws lances behind you for 60% damage', { flags: { rear: 0.6 } }),
   m('spirit_lance', 1, 'giant', 'หอกยักษ์', 'Giant Lance', 'หอกใหญ่ขึ้น 50% ดาเมจ +30% คูลดาวน์ +15%', '50% larger, +30% damage, +15% cooldown', { mul: { area: 1.5, damage: 1.3, cooldown: 1.15 } }),
-  m('spirit_lance', 1, 'quick', 'หอกฉับไว', 'Quick Lance', 'คูลดาวน์ −20% พุ่งเร็วขึ้น 30%', '−20% cooldown, flies 30% faster', { mul: { cooldown: 0.8, speed: 1.3 } }),
+  m('spirit_lance', 1, 'quick', 'หอกปักดิน', 'Planted Lance', 'หอกปักค้างที่ปลายทาง 4 วิ พุ่งหลบผ่านแล้วหอกพุ่งต่อไปทางนั้น ดาเมจ 2 เท่า คูลดาวน์ −10%', 'Lances stay planted for 4s; dash past one to launch it your way for 2× damage. −10% cooldown', { mul: { cooldown: 0.9 }, flags: { plant: 4 } }),
   m('spirit_lance', 2, 'rime', 'หอกแช่แข็ง', 'Rime Lance', 'โอกาส 20% ทำให้ศัตรูหยุดนิ่ง 1 วิ', '20% chance to freeze enemies for 1s', { flags: { stun: 0.2 } }),
   m('spirit_lance', 2, 'pin', 'ปักตรึง', 'Impale', 'แรงขึ้น 60% กับอีลิตและบอส', '+60% damage vs elites and bosses', { flags: { bossDmg: 0.6 } }),
   m('spirit_lance', 2, 'shatter', 'ทุบน้ำแข็ง', 'Shatter', 'แรงขึ้น 40% กับศัตรูที่ช้าลง หนาวเย็น หรือหยุดนิ่ง', '+40% vs slowed, chilled or stunned enemies', { flags: { shatter: 0.4 } }),
-  m('spirit_lance', 3, 'volley', 'ห่าหอก', 'Lance Volley', 'หอก +2 เล่ม ดาเมจ −20%', '+2 lances, −20% damage', { add: { count: 2 }, mul: { damage: 0.8 } }),
+  m('spirit_lance', 3, 'volley', 'ห่าหอก', 'Lance Rain', 'ทุกการร่ายครั้งที่ 3 หอก 5 เล่มตกจากฟ้าตรงที่ศัตรูหนาแน่นหรือจุดที่เล็ง ดาเมจเล่มละ 80%', 'Every 3rd cast, 5 lances rain on the thickest crowd or your aim point for 80% damage each', { flags: { rain: 3 } }),
   m('spirit_lance', 3, 'burst', 'หอกระเบิดเยือก', 'Frostburst', 'ระเบิดเป็นวงทุกครั้งที่โดน', 'Bursts in a small area on every hit', { flags: { explode: 64 } }),
   m('spirit_lance', 3, 'colossus', 'หอกมหากาฬ', 'Colossus', 'ดาเมจ +50% หอกใหญ่ขึ้น 30% คูลดาวน์ +20%', '+50% damage, 30% larger, +20% cooldown', { mul: { damage: 1.5, area: 1.3, cooldown: 1.2 } }),
   // ── เคียวกระดูก
@@ -176,23 +229,23 @@ export const MUTATIONS: MutationDef[] = [
   m('grave_wisps', 3, 'hunter', 'ไฟล่าวิญญาณ', 'Soul Hunters', 'แรงขึ้น 50% กับอีลิตและบอส ทะลุ +1', '+50% vs elites and bosses; +1 pierce', { add: { pierce: 1 }, flags: { bossDmg: 0.5 } }),
   m('grave_wisps', 3, 'twin', 'ระลอกสอง', 'Second Wave', 'พลังรวม +50% — เพิ่มดวงไฟจนเต็มเพดาน ที่เหลือเป็นดาเมจ', '+50% total power — extra wisps up to the limit, the rest becomes damage', { flags: { volley: 0.5 } }),
   // ── สายฟ้าโซ่
-  m('storm_chain', 1, 'long', 'โซ่ยาว', 'Long Chain', 'กระโดดเพิ่ม 3 ครั้ง', '+3 jumps', { add: { pierce: 3 } }),
+  m('storm_chain', 1, 'long', 'สายฟ้าย้อน', 'Backflow', 'กระโดดเพิ่ม 1 ครั้ง สุดทางแล้วไหลย้อนผ่านทุกตัว ดาเมจ 30%', '+1 jump; at the end it flows back through every target for 30% damage', { add: { pierce: 1 }, flags: { backflow: 0.3 } }),
   m('storm_chain', 1, 'fork', 'สายฟ้าแยก', 'Forked Bolt', 'สายฟ้า +1 สาย ดาเมจ −15%', '+1 bolt, −15% damage', { add: { count: 1 }, mul: { damage: 0.85 } }),
-  m('storm_chain', 1, 'heavy', 'อสนีหนัก', 'Heavy Arc', 'ดาเมจ +35% คูลดาวน์ +10%', '+35% damage, +10% cooldown', { mul: { damage: 1.35, cooldown: 1.1 } }),
+  m('storm_chain', 1, 'heavy', 'สายล่อฟ้า', 'Lightning Rod', 'ตัวสุดท้ายกลายเป็นสายล่อฟ้า อีก 0.8 วิ ฟ้าผ่าเป็นวงตรงนั้น ดาเมจ 70%', 'The last target becomes a rod: 0.8s later lightning strikes the area for 70% damage', { flags: { rod: 0.7 } }),
   m('storm_chain', 2, 'ramp', 'ทวีกำลัง', 'Overcharge', 'แรงขึ้น 15% ทุกครั้งที่กระโดด', '+15% damage with every jump', { flags: { ramp: 0.15 } }),
   m('storm_chain', 2, 'stun', 'ฟ้าผ่าสลบ', 'Stunning Arc', 'โอกาส 25% ทำให้ศัตรูหยุดนิ่ง 1 วิ', '25% chance to stun for 1s', { flags: { stun: 0.25 } }),
   m('storm_chain', 2, 'conduct', 'นำไฟฟ้า', 'Conductive', 'ศัตรูที่โดนรับดาเมจทุกชนิดเพิ่ม 12% นาน 2 วิ', 'Struck enemies take 12% more damage from everything for 2s', { flags: { corrode: 0.12 } }),
   m('storm_chain', 3, 'tempest', 'พายุโซ่', 'Tempest', 'สายฟ้า +2 สาย ดาเมจ −15%', '+2 bolts, −15% damage', { add: { count: 2 }, mul: { damage: 0.85 } }),
   m('storm_chain', 3, 'arc', 'ประจุระเบิด', 'Arc Burst', 'ระเบิดเป็นวงทุกครั้งที่กระโดดโดน', 'Every jump bursts in a small area', { flags: { explode: 56 } }),
-  m('storm_chain', 3, 'flash', 'ฟ้าแลบ', 'Flash', 'คูลดาวน์ −30%', '−30% cooldown', { mul: { cooldown: 0.7 } }),
+  m('storm_chain', 3, 'flash', 'ฟ้าแลบ', 'Flash', 'พุ่งหลบแล้วสายฟ้าออกทันที คูลดาวน์ −10%', 'Dashing fires a bolt at once, −10% cooldown', { mul: { cooldown: 0.9 }, flags: { dashCast: true } }),
   // ── หัวกะโหลกวนรอบ
   m('skull_orbit', 1, 'outer', 'วงนอก', 'Outer Ring', 'วงกว้างขึ้น 40% และกะโหลก +1', '40% wider orbit and +1 skull', { mul: { area: 1.4 }, add: { count: 1 } }),
-  m('skull_orbit', 1, 'spin', 'หมุนเร็ว', 'Fast Spin', 'หมุนเร็วขึ้น 50% โดนซ้ำถี่ขึ้น 20%', 'Spins 50% faster and re-hits 20% sooner', { mul: { speed: 1.5, cooldown: 0.8 } }),
-  m('skull_orbit', 1, 'iron', 'กะโหลกเหล็ก', 'Iron Skulls', 'ดาเมจ +35%', '+35% damage', { mul: { damage: 1.35 } }),
+  m('skull_orbit', 1, 'spin', 'ลูกข่างกะโหลก', 'Whirling Skulls', 'หลังพุ่งหลบ 1.5 วิ กะโหลกหมุนเร็วเท่าตัว กางกว้าง และโดนซ้ำถี่เท่าตัว', 'For 1.5s after a dash, skulls spin twice as fast, swing wide and re-hit twice as often', { mul: { speed: 1.15 }, flags: { dashSpin: 1.5 } }),
+  m('skull_orbit', 1, 'iron', 'กะโหลกเหล็ก', 'Iron Skulls', 'กะโหลกกันกระสุนศัตรู ลูกที่กันแล้วหายไป 1.5 วิ ดาเมจ +15%', 'Skulls block enemy shots; one that blocks is gone for 1.5s. +15% damage', { mul: { damage: 1.15 }, flags: { shield: 1.5 } }),
   m('skull_orbit', 2, 'fire', 'กะโหลกเพลิง', 'Burning Skulls', 'กะโหลกติดธาตุไฟ (นับเป็นแหล่งธาตุไฟ)', 'Skulls deal Fire (counts as a Fire source)', { flags: { element: 'fire' } }),
   m('skull_orbit', 2, 'spike', 'กะโหลกหนาม', 'Spiked Skulls', 'ดาเมจ +30% ผลักแรงขึ้นเท่าตัว', '+30% damage and double knockback', { mul: { damage: 1.3 }, flags: { knock: 2 } }),
   m('skull_orbit', 2, 'frost', 'กะโหลกน้ำแข็ง', 'Frozen Skulls', 'กะโหลกติดธาตุน้ำแข็ง (นับเป็นแหล่งธาตุน้ำแข็ง)', 'Skulls deal Frost (counts as a Frost source)', { flags: { element: 'frost' } }),
-  m('skull_orbit', 3, 'crown', 'มงกุฎกะโหลก', 'Skull Crown', 'กะโหลก +3', '+3 skulls', { add: { count: 3 } }),
+  m('skull_orbit', 3, 'crown', 'เหวี่ยงมงกุฎ', 'Hurled Crown', 'กะโหลก +1 และพุ่งหลบแล้วเหวี่ยงทุกลูกออกไปรอบทิศ ดาเมจ 3 เท่า (ทุก 3 วิ)', '+1 skull; dashing hurls every skull outward for 3× damage (every 3s)', { add: { count: 1 }, flags: { fling: 3 } }),
   m('skull_orbit', 3, 'grind', 'บดกระดูก', 'Grinder', 'โดนศัตรูตัวเดิมซ้ำถี่ขึ้น 40%', 'Re-hits the same enemy 40% sooner', { mul: { cooldown: 0.6 } }),
   m('skull_orbit', 3, 'guard', 'วงพิทักษ์', 'Warding Ring', 'ผลักแรงขึ้น 2.5 เท่า โอกาส 10% ทำให้หยุดนิ่ง 1 วิ', '2.5× knockback; 10% chance to stun for 1s', { flags: { knock: 2.5, stun: 0.1 } }),
   // ── ไอพิษสุสาน
@@ -238,32 +291,32 @@ export const MUTATIONS: MutationDef[] = [
   // ── ภูตเหมันต์
   m('frost_sprite', 1, 'pair', 'ภูตแฝด', 'Twin Sprites', 'ภูต +1 ตน ดาเมจ −20%', '+1 sprite, −20% damage', { add: { count: 1 }, mul: { damage: 0.8 } }),
   m('frost_sprite', 1, 'shard', 'ลิ่มน้ำแข็ง', 'Ice Shards', 'ทะลุ +2 ดาเมจ +15%', '+2 pierce, +15% damage', { add: { pierce: 2 }, mul: { damage: 1.15 } }),
-  m('frost_sprite', 1, 'wrath', 'ภูตพิโรธ', 'Wrathful Sprites', 'ดาเมจ +35%', '+35% damage', { mul: { damage: 1.35 } }),
-  m('frost_sprite', 2, 'hail', 'ลูกเห็บ', 'Hail', 'ยิงถี่ขึ้น 35%', 'Fires 35% faster', { mul: { cooldown: 0.65 } }),
+  m('frost_sprite', 1, 'wrath', 'ภูตจองเวร', 'Vengeful Sprites', 'ยิงตัวเดิมซ้ำแรงขึ้นครั้งละ 12% สูงสุด 60% — ล็อกเป้าหรือเล็งเพื่อเลี้ยงไว้', 'Repeated shots on one target gain 12% each, up to 60% — lock on or aim to keep it going', { mul: { damage: 1.1 }, flags: { focus: 0.12 } }),
+  m('frost_sprite', 2, 'hail', 'ลูกเห็บยักษ์', 'Great Hail', 'ทุกนัดที่ 5 เป็นลูกเห็บยักษ์ ดาเมจ 3 เท่า ทะลุ +3', 'Every 5th shot is a giant hailstone: 3× damage, +3 pierce', { flags: { hail: 5 } }),
   m('frost_sprite', 2, 'burst', 'น้ำแข็งแตก', 'Frost Burst', 'ระเบิดเป็นวงเมื่อโดน และทำให้ช้าลง 20%', 'Bursts on hit and slows by 20%', { flags: { explode: 52, slow: 0.2 } }),
   m('frost_sprite', 2, 'rebound', 'ลิ่มสะท้อน', 'Rebound', 'ลิ่มน้ำแข็งเด้งไปหาศัตรูตัวถัดไป 2 ครั้ง', 'Shards bounce to 2 more enemies', { flags: { ricochet: 2 } }),
-  m('frost_sprite', 3, 'court', 'ราชสำนักภูต', 'Sprite Court', 'ภูต +2 ตน ดาเมจ −15%', '+2 sprites, −15% damage', { add: { count: 2 }, mul: { damage: 0.85 } }),
+  m('frost_sprite', 3, 'court', 'ราชองครักษ์', 'Royal Guard', 'ภูต +1 ตน และเมื่อคุณโดนตี ศัตรูรอบตัวถูกแช่แข็ง 1.2 วิ (ทุก 8 วิ)', '+1 sprite; when you are hit, nearby enemies freeze for 1.2s (every 8s)', { add: { count: 1 }, flags: { hurtFreeze: 8 } }),
   m('frost_sprite', 3, 'shatter', 'ทุบน้ำแข็ง', 'Shatter', 'แรงขึ้น 50% กับศัตรูที่ช้าลง หนาวเย็น หรือหยุดนิ่ง', '+50% vs slowed, chilled or stunned enemies', { flags: { shatter: 0.5 } }),
   m('frost_sprite', 3, 'glacier', 'ธารน้ำแข็ง', 'Glacier', 'โอกาส 15% ทำให้หยุดนิ่ง 1 วิ และแรงขึ้น 30% กับอีลิตและบอส', '15% chance to freeze for 1s; +30% vs elites and bosses', { flags: { stun: 0.15, bossDmg: 0.3 } }),
   // ── เสาอสนี
   m('storm_totem', 1, 'twin', 'เสาคู่', 'Twin Totems', 'ปักเพิ่ม 1 เสา', '+1 totem per cast', { add: { count: 1 } }),
-  m('storm_totem', 1, 'tall', 'เสาสูง', 'Tall Totem', 'วงกว้างขึ้น 40% อยู่นานขึ้น 30%', '40% wider and lasts 30% longer', { mul: { area: 1.4, duration: 1.3 } }),
-  m('storm_totem', 1, 'surge', 'เสาแรงสูง', 'High Voltage', 'ดาเมจ +35%', '+35% damage', { mul: { damage: 1.35 } }),
+  m('storm_totem', 1, 'tall', 'เสาคุ้มภัย', 'Sheltering Totem', 'ยืนในวงเสาแล้วรับดาเมจลดลง 15% วงกว้างขึ้น 20%', 'Take 15% less damage while standing in range; 20% wider', { mul: { area: 1.2 }, flags: { shelter: 0.15 } }),
+  m('storm_totem', 1, 'surge', 'สายส่งไฟ', 'Power Line', 'สายฟ้าเชื่อมเสากับตัวคุณและเสาอื่น ศัตรูที่ขวางสายโดนดาเมจ 80%', 'Lightning links the totem to you and to other totems, hitting anything on the line for 80% damage', { flags: { link: 0.8 } }),
   m('storm_totem', 2, 'pull', 'เสาเหนี่ยวนำ', 'Lodestone Totem', 'เสาดูดศัตรูในวงเข้าหาตัวมัน', 'The totem drags enemies in range toward it', { flags: { pull: true } }),
   m('storm_totem', 2, 'overload', 'โอเวอร์โหลด', 'Overload', 'เสาระเบิดเมื่อหมดอายุ ดาเมจ 5 เท่า', 'Explodes for 5× damage when it expires', { flags: { overload: 5 } }),
   m('storm_totem', 2, 'daze', 'เสาสะกด', 'Dazing Totem', 'แต่ละจังหวะมีโอกาส 12% ทำให้ศัตรูหยุดนิ่ง 1 วิ', 'Each shock has a 12% chance to stun for 1s', { flags: { stun: 0.12 } }),
   m('storm_totem', 3, 'grid', 'โครงข่ายอสนี', 'Storm Grid', 'ปักเพิ่ม 2 เสา', '+2 totems per cast', { add: { count: 2 } }),
-  m('storm_totem', 3, 'rapid', 'ปักรัว', 'Rapid Planting', 'คูลดาวน์ −30%', '−30% cooldown', { mul: { cooldown: 0.7 } }),
+  m('storm_totem', 3, 'rapid', 'ปลดประจุ', 'Discharge', 'พุ่งหลบผ่านเสาแล้วเสาปล่อยประจุเป็นวงกว้าง ดาเมจ 2.2 เท่า คูลดาวน์ −15%', 'Dash past a totem to discharge it in a wide blast for 2.2× damage. −15% cooldown', { mul: { cooldown: 0.85 }, flags: { dashPulse: 2.2 } }),
   m('storm_totem', 3, 'field', 'สนามไฟฟ้า', 'Static Field', 'ศัตรูในวงช้าลง 20% และรับดาเมจทุกชนิดเพิ่ม 15%', 'Enemies in range are 20% slower and take 15% more damage from everything', { flags: { slow: 0.2, corrode: 0.15 } }),
   // ── ทางเพลิง
   m('ember_trail', 1, 'long', 'ทางยาว', 'Long Burn', 'กองไฟอยู่นานขึ้น 60%', 'Fires last 60% longer', { mul: { duration: 1.6 } }),
-  m('ember_trail', 1, 'wide', 'ไฟกว้าง', 'Wide Burn', 'กองไฟกว้างขึ้น 40%', 'Fires are 40% wider', { mul: { area: 1.4 } }),
-  m('ember_trail', 1, 'hot', 'ไฟแรง', 'White Heat', 'ดาเมจ +35%', '+35% damage', { mul: { damage: 1.35 } }),
+  m('ember_trail', 1, 'wide', 'วงแหวนไฟ', 'Ring of Fire', 'เดินวนให้ทางไฟบรรจบกัน ทุกตัวข้างในลุกไหม้ ดาเมจ 6 เท่า กองไฟกว้างขึ้น 15%', 'Close a loop with your trail to ignite everything inside for 6× damage. Fires 15% wider', { mul: { area: 1.15 }, flags: { loop: 6 } }),
+  m('ember_trail', 1, 'hot', 'ไฟลาม', 'Wildfire', 'ศัตรูที่ตายเพราะไฟนี้ทิ้งกองไฟไว้ 2.5 วิ', 'Enemies killed by this fire leave a fire behind for 2.5s', { mul: { damage: 1.1 }, flags: { kindle: 2.5 } }),
   m('ember_trail', 2, 'blast', 'เชื้อปะทุ', 'Blast Off', 'พุ่งหลบแล้วระเบิดตรงจุดเริ่ม ดาเมจ 4 เท่า', 'Dashing leaves a blast for 4× damage where you started', { flags: { dashBlast: 4 } }),
   m('ember_trail', 2, 'tar', 'ไฟเหนียว', 'Tar Fire', 'ดาเมจ +40% และศัตรูในกองไฟช้าลง 25%', '+40% damage; enemies in the fire are 25% slower', { mul: { damage: 1.4 }, flags: { slow: 0.25 } }),
   m('ember_trail', 2, 'flare', 'ไฟลุกถี่', 'Flare', 'กองไฟทำดาเมจถี่ขึ้น 30%', 'Fires tick 30% faster', { mul: { cooldown: 0.7 } }),
   m('ember_trail', 3, 'inferno', 'นรกบนดิน', 'Inferno', 'เผาไหม้จากทางเพลิงแรงขึ้นเท่าตัว', 'Burn from the trail deals double damage', { flags: { dot: 2 } }),
-  m('ember_trail', 3, 'wall', 'กำแพงเพลิง', 'Firewall', 'กองไฟกว้างขึ้น 30% และอยู่นานขึ้น 40%', 'Fires are 30% wider and last 40% longer', { mul: { area: 1.3, duration: 1.4 } }),
+  m('ember_trail', 3, 'wall', 'กำแพงเพลิง', 'Firewall', 'กองไฟเผากระสุนศัตรูที่ผ่านเข้ามา กว้างขึ้น 15% และอยู่นานขึ้น 20%', 'Fires burn up enemy shots that cross them; 15% wider and last 20% longer', { mul: { area: 1.15, duration: 1.2 }, flags: { burnShots: true } }),
   m('ember_trail', 3, 'purge', 'ไฟชำระ', 'Purging Fire', 'แรงขึ้น 60% กับศัตรูเลือดน้อย กำจัดแล้วฟื้น HP 0.15', '+60% vs low-health enemies; kills restore 0.15 HP', { flags: { execute: 0.6, reap: 0.15 } }),
   // ── มีดสับสุสาน
   m('grave_cleaver', 1, 'back', 'ฟันสองทาง', 'Backswing', 'ฟันด้านหลังด้วยในครั้งเดียวกัน', 'Also cleaves behind you', { flags: { back: true } }),
@@ -287,8 +340,8 @@ export const MUTATIONS: MutationDef[] = [
   m('plague_mine', 3, 'snare', 'กับดักตรึง', 'Snare', 'ศัตรูที่โดนช้าลง 40% และรับดาเมจทุกชนิดเพิ่ม 12%', 'Struck enemies are 40% slower and take 12% more damage from everything', { flags: { slow: 0.4, corrode: 0.12 } }),
   // ── ระฆังกลืนวิญญาณ
   m('hollow_bell', 1, 'twin', 'ระฆังคู่', 'Twin Bells', 'ระฆัง +1 ใบ ดาเมจ −15%', '+1 bell, −15% damage', { add: { count: 1 }, mul: { damage: 0.85 } }),
-  m('hollow_bell', 1, 'wide', 'เสียงก้องไกล', 'Far Toll', 'วงดูดกว้างขึ้น 35%', '35% wider pull', { mul: { area: 1.35 } }),
-  m('hollow_bell', 1, 'long', 'ตีไม่หยุด', 'Long Toll', 'ระฆังอยู่นานขึ้น 40%', 'Bells last 40% longer', { mul: { duration: 1.4 } }),
+  m('hollow_bell', 1, 'wide', 'ระฆังเร่ร่อน', 'Wandering Bell', 'ระฆังลอยเข้าหาฝูงศัตรู วงดูดกว้างขึ้น 15%', 'Bells drift toward the crowd; 15% wider pull', { mul: { area: 1.15 }, flags: { drift: 70 } }),
+  m('hollow_bell', 1, 'long', 'ลั่นระฆัง', 'Ring the Bell', 'พุ่งหลบชนระฆังแล้วเสียงสุดท้ายดังทันที ดาเมจ 2.5 เท่า ระฆังอยู่นานขึ้น 20%', 'Dash into a bell to sound its final toll at once for 2.5× damage. Bells last 20% longer', { mul: { duration: 1.2 }, flags: { dashToll: 2.5 } }),
   m('hollow_bell', 2, 'frost', 'ระฆังเหมันต์', 'Winter Bell', 'ระฆังติดธาตุน้ำแข็ง (นับเป็นแหล่งธาตุน้ำแข็ง)', 'Bells deal Frost (counts as a Frost source)', { flags: { element: 'frost' } }),
   m('hollow_bell', 2, 'crush', 'บดขยี้', 'Crushing Toll', 'เสียงสุดท้ายแรงขึ้นเท่าตัว', 'The final toll deals double damage', { flags: { toll: 2 } }),
   m('hollow_bell', 2, 'grip', 'แรงดึงมรณะ', 'Death Grip', 'ดูดแรงขึ้น 60% และดูดอีลิตได้', 'Pulls 60% harder and drags elites too', { flags: { grip: true } }),
@@ -335,7 +388,7 @@ export function mutationsFor(skillId: string, tier: MutTier): MutationDef[] {
 }
 
 /** ปรับค่าสกิลตามการกลายพันธุ์ที่เลือกไว้ */
-export function applyMutations(base: SkillStats, muts: readonly MutationDef[]): SkillStats {
+export function applyMutations(base: SkillStats, muts: readonly Extra[]): SkillStats {
   const st = { ...base };
   for (const x of muts) {
     for (const k of Object.keys(x.mul ?? {}) as (keyof SkillStats)[]) st[k] *= x.mul![k] ?? 1;
@@ -352,7 +405,7 @@ const MULTIPLY: ReadonlySet<string> = new Set(['knock', 'dot', 'toll']);
 const TAKE_MAX: ReadonlySet<string> = new Set(['slow', 'explode', 'minFace', 'volley']);
 
 /** รวม flag ของทุกกิ่งที่เลือก: ตัวเลขบวกกัน (ยกเว้นตัวคูณ/ค่ามากสุด) ธาตุใช้ของกิ่งหลังสุด */
-export function mergeFlags(muts: readonly MutationDef[]): MutFlags {
+export function mergeFlags(muts: readonly Extra[]): MutFlags {
   const out: Record<string, unknown> = {};
   for (const x of muts) {
     for (const [k, v] of Object.entries(x.flags ?? {})) {

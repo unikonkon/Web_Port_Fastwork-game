@@ -1,12 +1,14 @@
 import type Phaser from 'phaser';
-import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, SKILL_MAX_LEVEL, STAGES } from '../config';
+import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, SKILL_MAX_LEVEL, STAGES } from '../config';
 import { bus } from '../core/events';
 import { iconUrl } from '../core/icons';
-import { aimInput, touchInput } from '../core/input';
+import { aimInput, handInput, touchInput } from '../core/input';
 import {
   isHeroUnlocked,
   isTierUnlocked,
+  heroTexture,
   loadoutOf,
+  outfitOf,
   masteryLevel,
   masteryProgress,
   modsUnlocked,
@@ -25,16 +27,21 @@ import { dailyConfig } from '../data/daily';
 import { getTier, TIERS } from '../data/difficulty';
 import { ELEMENT_IDS, ELEMENTS, REACTION_IDS, REACTIONS, RESO_NEED } from '../data/elements';
 import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, BOSS_TRAITS, ENEMIES, type EnemyDef } from '../data/enemies';
-import { BASE_STATS, DASH, DODGE, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId } from '../data/heroes';
+import { BASE_STATS, DASH, DODGE, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId, type PassiveDef } from '../data/heroes';
 import { HUNT_TOTAL } from '../data/hunt';
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
+import { FEAT_MAP } from '../data/feats';
+import { OUTFIT_MAP, OUTFITS, WEAPONS, weaponUnlock, type WeaponId } from '../data/outfits';
 import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout } from '../data/loadout';
 import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type MutationDef } from '../data/mutations';
 import { LEGEND, MARKS } from '../data/mapmarks';
 import { PACT_MAP } from '../data/pacts';
 import type { BossReport } from '../data/prowess';
 import { QUESTS, type QuestDef } from '../data/quests';
+import { CHAIN_IDS, CHAIN_MAX, CHAIN_ON, type Chain } from '../data/chains';
+import { PAIRS } from '../data/pairs';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
+import { STAMP_MAP, STAMP_SLOTS, STAMPS, type StampId } from '../data/stamps';
 import { GOAL_BOSS_HP, GOALS, ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
 import { THEMES, type ThemeId } from '../data/themes';
 import { getLang, setLang, t } from '../i18n';
@@ -51,10 +58,10 @@ import { SkillPreview } from './SkillPreview';
 
 type Screen =
   | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
-  | 'run' | 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'pause' | 'map' | 'result';
+  | 'run' | 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'stamp' | 'stamps' | 'chain' | 'pause' | 'map' | 'result';
 type RecTab = 'stats' | 'quests' | 'bestiary' | 'recipes';
 /** หน้าต่างที่เด้งขึ้นกลางรอบ (เกมหยุดรอคำตอบ) — ใช้กันกดพลาดช่วงแรกและปุ่มลัดตัวเลข */
-const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'forge', 'shrine', 'mutate', 'route', 'shop', 'pact', 'bounty']);
+const MODALS: ReadonlySet<Screen> = new Set<Screen>(['levelup', 'core', 'forge', 'shrine', 'mutate', 'route', 'shop', 'pact', 'bounty', 'stamp', 'stamps', 'chain']);
 /** สไปรต์ประจำฉาก (การ์ดเลือกเส้นทาง) */
 const THEME_ART: Record<ThemeId, string> = { graveyard: 'pp_grave', crypt: 'sd_pillar', bone_marsh: 'sd_stump', necropolis: 'pp_barrel' };
 const SHRINE_ICON: Record<string, string> = { fury: 'phys', haste: 'swift_boots', guard: 'bone_ward' };
@@ -106,6 +113,8 @@ export class UI {
   private readonly acts: HTMLElement;
   private readonly actDash: HTMLButtonElement;
   private readonly actUlt: HTMLButtonElement;
+  /** ปุ่มที่สาม: ร่ายเอง (มีเมื่อติดตราลงมือเท่านั้น) */
+  private readonly actHand: HTMLButtonElement;
   private levelUp: LevelUpPayload | null = null;
   private banishMode = false;
   private coreOptions: string[] = [];
@@ -113,6 +122,11 @@ export class UI {
   private route: RoutePayload | null = null;
   private pactIds: string[] = [];
   private bountyIds: BountyRewardId[] = [];
+  private chainOpts: Chain[] = [];
+  private stampIds: StampId[] = [];
+  /** หน้าติดตรา: ดวงที่เลือกอยู่ (from = '' คืออยู่ในถุง) และเปิดมาจากไหน */
+  private stampSel: { id: string; from: string } | null = null;
+  private stampsReturn: 'run' | 'pause' = 'run';
   /** ร้านพ่อค้า: ไอเทมที่กดขายครั้งแรกแล้ว รอกดซ้ำเพื่อยืนยัน */
   private sellArm = '';
   private result: RunEndPayload | null = null;
@@ -134,7 +148,7 @@ export class UI {
     this.root = document.getElementById('ui')!;
     const actBtn = (id: string, key: string) =>
       `<button id="${id}" class="act" tabindex="-1"><img class="ic" alt=""><i class="cd"></i><b class="n" hidden></b>${TOUCH ? '' : `<kbd>${key}</kbd>`}</button>`;
-    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><button id="radar" tabindex="-1" hidden><canvas></canvas>${TOUCH ? '' : '<kbd>M</kbd>'}</button><div id="acts" hidden>${actBtn('act-ult', 'E')}${actBtn('act-dash', 'Space')}</div>`;
+    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><button id="radar" tabindex="-1" hidden><canvas></canvas>${TOUCH ? '' : '<kbd>M</kbd>'}</button><div id="acts" hidden>${actBtn('act-hand', 'R')}${actBtn('act-ult', 'E')}${actBtn('act-dash', 'Space')}</div>`;
     this.screenEl = this.root.querySelector('#screen')!;
     this.toasts = this.root.querySelector('#toasts')!;
     this.pauseBtn = this.root.querySelector('#pause-btn')!;
@@ -150,6 +164,19 @@ export class UI {
         if (this.screen === 'run') bus.emit(ev);
       });
     }
+    // ร่ายเอง: กดค้าง = ชาร์จ, ปล่อย (ที่ไหนก็ได้) = ร่าย
+    this.actHand = this.root.querySelector('#act-hand')!;
+    this.actHand.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (this.screen !== 'run') return;
+      handInput.held = handInput.tap = true;
+      try {
+        this.actHand.setPointerCapture(e.pointerId);
+      } catch {
+        /* นิ้วยกไปแล้ว */
+      }
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.actHand.addEventListener(ev, () => (handInput.held = false));
     // เรดาร์: เปิดแผนที่ตั้งแต่นิ้วแตะเช่นกัน (นิ้วที่สองระหว่างลากเดินไม่เกิด click)
     this.radar.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -224,6 +251,19 @@ export class UI {
       this.bountyIds = ids;
       this.show('bounty');
     });
+    bus.on('ui:chain', (list: Chain[]) => {
+      this.chainOpts = list;
+      this.show('chain');
+    });
+    bus.on('ui:stamp', (ids: StampId[]) => {
+      this.stampIds = ids;
+      this.show('stamp');
+    });
+    // หน้าติดตราเปิดค้างไว้: ย้ายแล้วเกมส่งสัญญาณเดิมกลับมา (id = ดวงที่เพิ่งขยับ, on = สกิลที่มันอยู่ตอนนี้)
+    bus.on('ui:stamps', (id: string, on = '') => {
+      this.stampSel = { id, from: on };
+      this.show('stamps');
+    });
     bus.on('ui:runEnd', (p: RunEndPayload) => {
       this.result = p;
       this.toasts.replaceChildren(); // ข้อความเหตุการณ์ที่ค้างอยู่จะไม่ทับหัวข้อสรุปผล
@@ -239,7 +279,7 @@ export class UI {
     this.render();
   }
 
-  private get scene(): Partial<Pick<GameScene, 'run' | 'actions' | 'theme' | 'map' | 'mode' | 'huntN' | 'cleared' | 'endlessCycle'>> | null {
+  private get scene(): Partial<Pick<GameScene, 'run' | 'actions' | 'theme' | 'map' | 'mode' | 'huntN' | 'cleared' | 'endlessCycle' | 'skills'>> | null {
     return this.game.scene.getScene('Game') as GameScene | null;
   }
 
@@ -294,6 +334,16 @@ export class UI {
     n.hidden = a.maxCharges < 2;
     if (!n.hidden && n.textContent !== String(a.charges)) n.textContent = String(a.charges);
     set(this.actUlt, a.ultT, a.ultMax);
+    const run = this.run;
+    const s = run?.handSkill;
+    this.actHand.hidden = !s;
+    if (!run || !s) return;
+    set(this.actHand, Math.max(0, s.timer), s.st.cooldown * run.stats.cooldown);
+    this.actHand.classList.toggle('gold', this.scene?.skills?.hand.phase === 'gold');
+    if (this.actHand.dataset.skill === s.def.id) return;
+    this.actHand.dataset.skill = s.def.id;
+    this.actHand.querySelector('img')!.src = iconUrl(s.def.id);
+    this.actHand.setAttribute('aria-label', t('castSkill', { skill: t(s.def.name) }));
   }
 
   private openPause(): void {
@@ -428,7 +478,9 @@ export class UI {
         const lo: Loadout = { ...loadoutOf(this.hero) };
         if (k === 'ult') lo.ult = v === '1' ? 1 : 0;
         else if (k === 'dash') lo.dash = v as Loadout['dash'];
-        else lo.charm = v;
+        else if (k === 'passive') lo.passive = v === '1' ? 1 : 0;
+        else if (k === 'charm') lo.charm = v;
+        else save.outfit[this.hero] = { ...outfitOf(this.hero), ...(k === 'skin' ? { skin: v } : { weapon: v as WeaponId }) };
         save.loadout[this.hero] = lo;
         persist();
         return this.render();
@@ -465,6 +517,35 @@ export class UI {
       case 'bounty':
         this.show('run');
         bus.emit('bounty:choose', arg);
+        return;
+      case 'chain':
+        this.show('run');
+        bus.emit('chain:choose', Number(arg));
+        return;
+      case 'stamp':
+        bus.emit('stamp:choose', arg);
+        return;
+      case 'stamps':
+        this.stampsReturn = 'pause';
+        this.stampSel = null;
+        return this.show('stamps');
+      case 'stamp-sel': {
+        const [id, from] = arg.split(':');
+        this.stampSel = { id, from };
+        return this.render();
+      }
+      case 'stamp-to': {
+        const sel = this.stampSel;
+        if (sel) bus.emit('stamp:move', sel.id, sel.from, arg);
+        return;
+      }
+      case 'stamps-close':
+        if (this.stampsReturn === 'pause') {
+          this.stampsReturn = 'run';
+          return this.show('pause');
+        }
+        this.show('run');
+        bus.emit('stamp:close');
         return;
       case 'shop-buy':
         this.sellArm = '';
@@ -631,7 +712,7 @@ export class UI {
       // ลูกศรเป็นปุ่มเดินด้วย: ปุ่มที่กดค้างมาจากตอนเล่น (หรือเพิ่งเด้งหน้าต่างขึ้นมา) ต้องไม่ทำให้ตัวชี้วิ่ง
       if (ev.repeat) return;
       if (MODALS.has(this.screen) && performance.now() - this.modalShownAt < 350) return;
-      if (this.screen === 'shop' || this.screen === 'forge') return this.shopNav(k, focused);
+      if (this.screen === 'shop' || this.screen === 'forge' || this.screen === 'stamps') return this.shopNav(k, focused);
       const rowsOf = (g: HTMLElement) => [...g.querySelectorAll<HTMLElement>(':scope > button:not([disabled])')];
       const vertical = k === 'ArrowUp' || k === 'ArrowDown';
       // ขึ้น/ลง = รายการแนวตั้ง, ซ้าย/ขวา = การ์ด แถบคำสั่ง และแท็บฮีโร่
@@ -746,6 +827,8 @@ export class UI {
   private initAim(): void {
     // ฟัง mousedown ไม่ใช่ pointerdown: กดปุ่มที่สองขณะปุ่มแรกค้างอยู่ pointerdown จะไม่เกิด
     window.addEventListener('mousedown', (e) => {
+      // คลิกซ้ายระหว่างเล็งเอง = ร่ายเอง (ปุ่มที่สองไม่เกิด pointerdown จึงไม่ชนกับการลากเดิน)
+      if (e.button === 0 && aimInput.held && this.screen === 'run') handInput.held = handInput.tap = true;
       if (e.button !== 2 || this.screen !== 'run') return;
       [aimInput.held, aimInput.x, aimInput.y] = [true, e.clientX, e.clientY];
     });
@@ -756,11 +839,12 @@ export class UI {
     });
     let freed = -1e9;
     window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) handInput.held = false;
       if (e.button !== 2 || !aimInput.held) return;
       aimInput.held = false;
       freed = performance.now();
     });
-    window.addEventListener('blur', () => (aimInput.held = false));
+    window.addEventListener('blur', () => (aimInput.held = handInput.held = false));
     // Windows เปิดเมนูคลิกขวาตอนปล่อยปุ่ม ซึ่งอาจเป็นตอนที่หน้าต่างเลเวลอัปขึ้นมาแล้ว
     document.addEventListener('contextmenu', (e) => {
       if (this.screen === 'run' || aimInput.held || performance.now() - freed < 200) e.preventDefault();
@@ -810,7 +894,7 @@ export class UI {
     this.layoutRadar();
     const zone = document.getElementById('joy-zone')!;
     zone.hidden = !inRun;
-    if (!inRun) touchInput.active = false;
+    if (!inRun) touchInput.active = handInput.held = handInput.tap = false;
     document.body.dataset.screen = s;
 
     const html: Record<Screen, () => string> = {
@@ -833,6 +917,9 @@ export class UI {
       shop: () => this.shopHtml(),
       pact: () => this.pactHtml(),
       bounty: () => this.bountyHtml(),
+      stamp: () => this.stampHtml(),
+      stamps: () => this.stampsHtml(),
+      chain: () => this.chainHtml(),
       pause: () => this.pauseHtml(),
       map: () => this.mapHtml(),
       result: () => this.resultHtml(),
@@ -848,7 +935,7 @@ export class UI {
         ? `button[data-act="${act}"]${cur!.dataset.arg !== undefined ? `[data-arg="${cur!.dataset.arg}"]` : ''}:not([disabled])`
         : '';
     // ร้านค้า: แถวที่เพิ่งซื้อ/ขายจะหายหรือกดไม่ได้ — ตัวชี้ต้องอยู่ในรายการเดิม (แถวลำดับเดียวกัน) ไม่กระโดดไปปุ่ม "ออกจากร้าน"
-    const shopRow = act === 'shop-buy' || act === 'shop-sell' ? act : '';
+    const shopRow = act === 'shop-buy' || act === 'shop-sell' || act === 'stamp-sel' || act === 'stamp-to' ? act : '';
     const shopIdx = shopRow ? [...this.screenEl.querySelectorAll(`button[data-act="${shopRow}"]:not([disabled])`)].indexOf(cur!) : -1;
     this.screenEl.classList.toggle('enter', !same);
     this.screenEl.innerHTML = html[s]();
@@ -867,7 +954,7 @@ export class UI {
     if (s === 'map') this.paintMap();
     const cv = s === 'hero' ? this.screenEl.querySelector<HTMLCanvasElement>('#skill-preview') : null;
     this.simCard = this.armed = -1;
-    if (cv) this.preview.mount(cv, { hero: HERO_MAP[this.hero], skill: SKILL_MAP[this.pvSkill], level: this.pvLevel });
+    if (cv) this.preview.mount(cv, { hero: HERO_MAP[this.hero], passive: this.passiveOf(HERO_MAP[this.hero]), heroTex: heroTexture(this.hero), skill: SKILL_MAP[this.pvSkill], level: this.pvLevel });
     else if (s === 'levelup' && !SIM_FLOAT.matches) {
       // จอใหญ่: จอจำลองอยู่เหนือการ์ดตลอด — เริ่มที่ใบที่ตัวชี้อยู่
       const on = target?.matches('.cards > .card') ? Number(target.dataset.arg) : 0;
@@ -930,6 +1017,8 @@ export class UI {
     const stats = { ...next.stats, critChance: Math.min(1, next.stats.critChance + (s.flags.crit ?? 0)) };
     this.preview.mount(cv, {
       hero: run.hero,
+      passive: run.passive,
+      heroTex: heroTexture(run.hero.id),
       skill: s.def,
       level: s.level,
       // สัดส่วนจริงของกรอบบนจอ (ขอบ 3px ทำให้ไม่ใช่ 2:1 เป๊ะ) — ภาพจะไม่ถูกบีบ
@@ -951,7 +1040,11 @@ export class UI {
   private renderedScreen: Screen | null = null;
 
   private heroImg(id: HeroId, cls = 'hero-img'): string {
-    const src = this.game.textures.exists(`hero_${id}`) ? this.game.textures.getBase64(`hero_${id}`) : '';
+    return this.texImg(heroTexture(id), cls);
+  }
+
+  private texImg(key: string, cls: string): string {
+    const src = this.game.textures.exists(key) ? this.game.textures.getBase64(key) : '';
     return src ? `<img class="${cls}" src="${src}" alt="">` : '';
   }
 
@@ -996,7 +1089,7 @@ export class UI {
       kind === 'menu'
         ? [['deco_tomb', 56, 14], ['deco_cross', 70, 8], ['deco_tomb', 86, 18], ['deco_cross', 90, 38], ['deco_bush', 62, 70], ['en_bat', 54, 80], ['en_skeleton', 74, 78], ['en_zombie', 90, 72]]
         : [['deco_tomb', 68, 17], ['deco_cross', 84, 13], ['deco_tomb', 91, 60], ['deco_bush', 73, 66], ['en_skeleton', 66, 78], ['en_bat', 83, 76], ['en_zombie', 92, 28]];
-    heroes.forEach((id, i) => spots[i] && items.push([`hero_${id}`, ...spots[i]]));
+    heroes.forEach((id, i) => spots[i] && items.push([heroTexture(id), ...spots[i]]));
     // ตัวละคร/ศัตรูขยับขึ้นลง 1 พิกเซลสไปรต์สลับจังหวะกัน (ของประดับไม่ขยับ)
     const img = (key: string, x: number, y: number, i: number) => {
       if (!this.game.textures.exists(key)) return '';
@@ -1056,6 +1149,10 @@ export class UI {
           ${this.heroStatsHtml(h)}
           <h4>${t('passive')}: <span class="acc">${esc(t(h.passiveName))}</span></h4>
           <p class="hd-text">${esc(t(h.passiveDesc))}</p>
+          <h4>${t('passive2')}: <span class="acc">${esc(t(h.passive2.name))}</span></h4>
+          <p class="hd-text">${esc(t(h.passive2.desc))}${
+            save.feats.includes(`${h.id}_passive`) ? '' : ` <span class="lockline">${this.icon('lock', 's')} ${esc(t(FEAT_MAP[`${h.id}_passive`].desc))}</span>`
+          }</p>
           <h4>${t('ability')}: <span class="acc">${this.icon(`ult_${h.ability.id}`, 's')} ${esc(t(h.ability.name))}</span></h4>
           <p class="hd-text">${esc(t(h.ability.desc))} (${t('abilityCd', { n: h.ability.cooldown })})</p>
           <h4>${t('ability2')}: <span class="acc">${this.icon(`ult_${h.ability2.id}`, 's')} ${esc(t(h.ability2.name))}</span></h4>
@@ -1120,8 +1217,14 @@ export class UI {
 
   /** จำนวนที่ฮีโร่ได้เพิ่มเองตั้งแต่เริ่ม: กระสุนของสายยิง / ลูกสมุนของสายอัญเชิญ */
   private bonusCount(h: HeroDef, d: SkillDef): number {
-    if (d.kind === 'projectile') return h.stats.projectiles ?? 0;
-    return d.kind === 'summon' && h.passive === 'legion' ? LEGION_MINIONS : 0;
+    const p = this.passiveOf(h);
+    if (d.kind === 'projectile') return (h.stats.projectiles ?? 0) + (p.mods?.projectiles ?? 0);
+    return d.kind === 'summon' && p.id === 'legion' ? LEGION_MINIONS : 0;
+  }
+
+  /** ความสามารถติดตัวที่เลือกไว้ในชุดเตรียม */
+  private passiveOf(h: HeroDef): PassiveDef {
+    return loadoutOf(h.id).passive === 1 ? h.passive2 : { id: h.passive, name: h.passiveName, desc: h.passiveDesc };
   }
 
   /** การกลายพันธุ์ทั้ง 3 กิ่งของสกิล (หน้าเลือกฮีโร่) */
@@ -1169,15 +1272,17 @@ export class UI {
 
   private skillPreviewHtml(h: HeroDef): string {
     const d = SKILL_MAP[this.pvSkill] ?? SKILL_MAP[h.startSkill];
-    const bonus = d.kind === 'projectile' ? h.stats.projectiles ?? 0 : 0;
+    const p = this.passiveOf(h);
+    const bonus = d.kind === 'projectile' ? this.bonusCount(h, d) : 0;
     const isStart = d.id === h.startSkill;
     const bonuses: string[] = [];
-    if (bonus) bonuses.push(t('bonusMultishot', { name: t(h.passiveName) }));
-    if (h.passive === 'hex' && d.dmgType === 'magic') bonuses.push(t('bonusHex', { name: t(h.passiveName) }));
-    if (h.passive === 'hex' && d.dmgType === 'phys') bonuses.push(t('bonusHexPhys', { name: t(h.passiveName), n: Math.round(HEX_PER_STACK * HEX_MAX_STACKS * 100) }));
-    if (h.passive === 'mark') bonuses.push(t('bonusMark', { name: t(h.passiveName) }));
-    if (h.passive === 'hide' && d.kind === 'other') bonuses.push(t('bonusHide', { name: t(h.passiveName), pct: Math.round(HIDE_DMG * 100) }));
-    if (h.passive === 'legion' && d.kind === 'summon') bonuses.push(t('bonusLegion', { name: t(h.passiveName), n: LEGION_MINIONS, pct: Math.round(LEGION_DMG * 100) }));
+    if (bonus) bonuses.push(t('bonusMultishot', { name: t(p.name) }));
+    if (p.id === 'hex' && d.dmgType === 'magic') bonuses.push(t('bonusHex', { name: t(p.name) }));
+    if (p.id === 'hex' && d.dmgType === 'phys') bonuses.push(t('bonusHexPhys', { name: t(p.name), n: Math.round(HEX_PER_STACK * HEX_MAX_STACKS * 100) }));
+    if (p.id === 'mark') bonuses.push(t('bonusMark', { name: t(p.name) }));
+    if (p.id === 'hide' && d.kind === 'other') bonuses.push(t('bonusHide', { name: t(p.name), pct: Math.round(HIDE_DMG * 100) }));
+    if (p.id === 'legion' && d.kind === 'summon') bonuses.push(t('bonusLegion', { name: t(p.name), n: LEGION_MINIONS, pct: Math.round(LEGION_DMG * 100) }));
+    if (loadoutOf(h.id).passive === 1) bonuses.push(`${t(p.name)} — ${t(p.desc)}`);
 
     const lvTabs = [1, 2, 3, 4, 5, 6]
       .map((l) => `<button class="lv-tab ${l === this.pvLevel ? 'on' : ''} ${l > 5 ? 'evo' : ''}" data-act="pv-level" data-arg="${l}" aria-pressed="${l === this.pvLevel}">${l > 5 ? this.icon('evo') : `Lv ${l}`}</button>`)
@@ -1240,28 +1345,37 @@ export class UI {
     const h = HERO_MAP[this.hero];
     const lv = masteryLevel(save.mastery[h.id] ?? 0);
     const lo = loadoutOf(h.id);
-    const row = (arg: string, on: boolean, need: number, icon: string, name: string, desc: string, extra: string, def = false) => {
-      const ok = lv >= need;
-      const side = ok ? extra : `${this.icon('lock', 's')} ${t('needMastery', { n: need })}`;
+    // need = ระดับความชำนาญที่ต้องมี หรือ id ความสำเร็จที่ต้องทำ, icon = ชื่อไอคอน หรือ texture ของฮีโร่
+    const row = (arg: string, on: boolean, need: number | string, icon: string, name: string, desc: string, extra: string, def = false) => {
+      const ok = typeof need === 'string' ? !need || save.feats.includes(need) : lv >= need;
+      const side = ok ? extra : `${this.icon('lock', 's')} ${typeof need === 'string' ? '' : t('needMastery', { n: need })}`;
       return `<button class="tier pick ${side ? '' : 'span'}" ${def ? 'data-default' : ''} data-act="set-loadout" data-arg="${arg}" role="radio" aria-checked="${on}" ${ok ? '' : 'disabled'}>
         <span class="tier-no cell">${on ? this.icon('check') : ''}</span>
-        <span class="tier-n">${this.icon(icon, 's')} ${esc(name)}</span>
-        <span class="tier-mult">${esc(desc)}</span>
+        <span class="tier-n">${icon.startsWith('hero_') ? this.texImg(icon, 'ic s') : this.icon(icon, 's')} ${esc(name)}</span>
+        <span class="tier-mult">${esc(ok || typeof need === 'number' ? desc : `${desc ? `${desc} — ` : ''}${t('unlockBy', { how: t(FEAT_MAP[need].desc) })}`)}</span>
         ${side ? `<span class="tier-reward">${side}</span>` : ''}
       </button>`;
     };
     const ults = [h.ability, h.ability2]
-      .map((a, i) => row(`ult:${i}`, lo.ult === i, i ? ULT2_UNLOCK : 1, `ult_${a.id}`, t(a.name), t(a.desc), t('abilityCd', { n: a.cooldown }), lo.ult === i))
+      .map((a, i) => row(`ult:${i}`, lo.ult === i, i ? ULT2_UNLOCK : 1, `ult_${a.id}`, t(a.name), t(a.desc), t('abilityCd', { n: a.cooldown })))
       .join('');
     const dashes = DASHES.map((d) =>
       row(`dash:${d.id}`, lo.dash === d.id, d.unlock, `dash_${d.id}`, t(d.name), t(d.desc), `${t('dashCd', { n: +(DASH.cooldown * d.cdMul).toFixed(1) })}${d.charges > 1 ? ` · ${t('dashCharges', { n: d.charges })}` : ''}`),
     ).join('');
     const charms = CHARMS.map((c) => row(`charm:${c.id}`, lo.charm === c.id, c.unlock, `charm_${c.id}`, t(c.name), t(c.desc), '')).join('');
+    const passives = [{ name: h.passiveName, desc: h.passiveDesc }, h.passive2]
+      .map((p, i) => row(`passive:${i}`, lo.passive === i, i ? `${h.id}_passive` : '', i ? 'mutate' : 'evo', t(p.name), t(p.desc), '', lo.passive === i))
+      .join('');
+    const fit = outfitOf(h.id);
+    const skins = [row('skin:', !fit.skin, '', `hero_${h.id}`, t('skinBase'), '', '')]
+      .concat(OUTFITS.filter((x) => x.hero === h.id).map((x) => row(`skin:${x.id}`, fit.skin === x.id, x.id, `hero_${x.id}`, t(x.name), '', '')))
+      .join('');
+    const weapons = WEAPONS.map((w) => row(`weapon:${w.id}`, fit.weapon === w.id, weaponUnlock(h.id, w.id), `wp_${w.id}`, t(w.name), '', '')).join('');
     const group = (key: string, label: string, rows: string) => `<h4 class="list-h" id="lo-${key}">${esc(label)}</h4><div class="list" role="radiogroup" aria-labelledby="lo-${key}">${rows}</div>`;
     return `<div class="full field col has-scene">
       ${this.sceneHtml('side', [this.hero])}
       <header class="bar"><button class="btn small back" data-act="back-tier">${t('back')}</button><h2>${t('loadout')}</h2><span class="chip win">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))} · ${t('masteryLv', { n: lv })}</span></header>
-      <div class="tiers win loadout">${group('ult', t('loAbility'), ults)}${group('dash', t('loDash'), dashes)}${group('charm', t('loCharm'), charms)}</div>
+      <div class="tiers win loadout">${group('passive', t('passive'), passives)}${group('ult', t('loAbility'), ults)}${group('dash', t('loDash'), dashes)}${group('charm', t('loCharm'), charms)}${group('skin', t('loSkin'), skins)}${group('weapon', t('loWeapon'), weapons)}</div>
       <p class="hint">${t('loadoutHint')}</p>
     </div>`;
   }
@@ -1440,7 +1554,19 @@ export class UI {
         <span class="q-side">${el(a)}<span class="rp">+ ${this.icon(b, 's')} ${esc(t(ELEMENTS[b].name))}</span></span>
       </li>`;
     }).join('');
+    const sk = (id: string) => `${this.icon(id, 's')} ${esc(t(SKILL_MAP[id].name))}`;
+    const pairs = PAIRS.map(
+      (p) => `<li class="quest recipe-row react-row"><span class="cell" style="--rc:#feae34">${this.icon(p.a, 's')}${this.icon(p.b, 's')}</span>
+        <span class="q-main"><b>${esc(t(p.name))}</b><small>${esc(t(p.desc))}</small></span>
+        <span class="q-side"><span class="rp">${sk(p.a)}</span><span class="rp">+ ${sk(p.b)}</span></span></li>`,
+    ).join('');
+    const chains = CHAIN_IDS.map(
+      (id) => `<li class="quest done"><span class="cell">${this.icon(CHAIN_ON[id].icon)}</span><span class="q-main"><b>${esc(t(CHAIN_ON[id].name))}</b><small>${esc(t(CHAIN_ON[id].desc, { skill: t('chainAny') }))}</small></span><span></span></li>`,
+    ).join('');
     return `<h3>${t('reactionsTitle')}</h3><p class="note">${t('reactionsHint')}</p><ul class="quests">${reacts}</ul>
+      <h3>${t('pairs')}</h3><p class="note">${t('pairsHint')}</p><ul class="quests">${pairs}</ul>
+      <h3>${t('chains')}</h3><p class="note">${t('chainsHint')}</p><ul class="quests">${chains}</ul>
+      <h3>${t('stamps')}</h3><p class="note">${t('stampsHint', { n: STAMP_SLOTS })}</p>${this.stampListHtml()}
       <h3>${t('itemRecipes')}</h3><p class="note">${t('recipesHint')}</p><ul class="quests">${rows}</ul>`;
   }
 
@@ -1524,6 +1650,10 @@ export class UI {
           isNew = true;
           lines = [this.ar(esc(t(d.desc)))];
           if (d.element) lines.push(this.elementLine(d.element, run));
+          for (const p of PAIRS) {
+            const other = p.a === d.id ? p.b : p.b === d.id ? p.a : '';
+            if (other && run?.getSkill(other)) lines.push(`<span class="recipe ready">${esc(t('pairWith', { skill: t(SKILL_MAP[other].name), name: t(p.name) }))}</span>`);
+          }
           lines.push(this.catalystLine(d.catalyst, !!run?.hasCatalyst(d)));
           if (dps) rows.push(dps);
           if (run && next) rows.push({ label: t('rowSkillSlots'), from: `${run.skills.length}/${run.skillSlots}`, to: `${next.skills.length}/${next.skillSlots}`, worse: false });
@@ -1561,7 +1691,7 @@ export class UI {
         if (run && next) {
           rows.push(...statDiffRows(run.stats, next.stats));
           if (dps) rows.push(dps);
-          if (next.items.length !== held.length) rows.push({ label: t('rowItemSlots'), from: `${held.length}/${MAX_ITEM_SLOTS}`, to: `${next.items.length}/${MAX_ITEM_SLOTS}`, worse: false });
+          if (next.items.length !== held.length) rows.push({ label: t('rowItemSlots'), from: `${held.length}/${next.itemSlots}`, to: `${next.items.length}/${next.itemSlots}`, worse: false });
         } else lines.push(...formatMods(it.mods).map((l) => this.hl(l)));
         const partnerId = run?.partnerHeld(it.id);
         if (result && partnerId) notes.unshift(t('combinesNow', { a: t(ITEM_MAP[partnerId].name), b: t(result.name) }));
@@ -1870,7 +2000,7 @@ export class UI {
       info = t(k === 'heal' ? 'shop_heal_d' : k === 'reroll' ? 'shop_reroll_d' : k === 'banish' ? 'shop_banish_d' : 'shop_core_d');
     }
     // ช่องเต็มยังซื้อได้ ถ้าชิ้นนี้ผสมกับของที่ถืออยู่ทันที
-    const full = e.kind === 'item' && run.items.length >= MAX_ITEM_SLOTS && !run.partnerHeld(e.id);
+    const full = e.kind === 'item' && run.items.length >= run.itemSlots && !run.partnerHeld(e.id);
     const poor = run.coins < e.price;
     const side = e.sold ? t('shopSoldOut') : full ? t('shopFull') : `${e.price} ${this.icon('coin', 's')}`;
     return `<button class="shop-row pick ${e.sold ? 'sold' : ''}" data-act="shop-buy" data-arg="${i}" ${e.sold || full || poor ? 'disabled' : ''}>
@@ -1901,7 +2031,7 @@ export class UI {
         <header class="bar"><span></span><h2>${this.icon('merchant')}${t('shopTitle')}</h2><span class="chip win pad purse" aria-label="${t('coins')} ${run.coins}">${this.icon('coin', 's')} ${run.coins}</span></header>
         <div class="shop-grid">
           <section><h3>${t('shopStock')}</h3><div class="list shop-list">${stock}</div></section>
-          <section><h3>${t('shopYours')} <small>${run.items.length}/${MAX_ITEM_SLOTS}</small></h3>${mine ? `<div class="list shop-list">${mine}</div>` : `<p class="muted">${t('shopNoItems')}</p>`}</section>
+          <section><h3>${t('shopYours')} <small>${run.items.length}/${run.itemSlots}</small></h3>${mine ? `<div class="list shop-list">${mine}</div>` : `<p class="muted">${t('shopNoItems')}</p>`}</section>
         </div>
         <div class="cmd">
           <button class="pick" data-act="shop-reroll" ${run.coins >= cost ? '' : 'disabled'}>${t('shopReroll')} · ${cost} ${this.icon('coin', 's')}</button>
@@ -1944,6 +2074,130 @@ export class UI {
     return this.cardsModal('trophy', t('bountyTitle'), t('bountySub'), cards);
   }
 
+  // ═══════════════════════════ ตราประทับ ═══════════════════════════
+  private skillName(s: OwnedSkill): string {
+    return t(s.evolved ? s.def.evoName : s.def.name);
+  }
+
+  /** ตราที่ติดสกิลนี้ (ใช้ในหน้าหยุดเกมและหน้าสรุปผล) */
+  private stampLine(s: OwnedSkill): string {
+    return s.stamps.length ? `<li class="sub-li">${s.stamps.map((x) => `${this.icon(`stamp_${x.id}`, 's')} ${esc(t(x.name))}`).join(' · ')}</li>` : '';
+  }
+
+  /** ได้ตรามา: เลือก 1 ใบ (บอกด้วยว่าติดสกิลไหนที่ถืออยู่ได้) */
+  private stampHtml(): string {
+    const run = this.run;
+    const cards = this.stampIds
+      .map((id, i) => {
+        const d = STAMP_MAP[id];
+        const fits = run?.skills.filter((s) => !run.stampBar(id, s)).map((s) => this.skillName(s)) ?? [];
+        const how = id === 'hand' ? `<li class="elem">${t(TOUCH ? 'handTouchHint' : 'handKeyHint')}</li>` : '';
+        return `<button class="card offer win pick above pop c-misc" data-act="stamp" data-arg="${id}">
+          <span class="key" aria-hidden="true">${i + 1}</span>
+          <span class="ico cell">${this.icon(`stamp_${id}`)}</span>
+          <h3>${esc(t(d.name))}</h3>
+          <ul><li>${esc(t(d.desc))}</li>${how}<li><span class="recipe">${esc(t('stampFits', { list: fits.join(' · ') }))}</span></li></ul>
+        </button>`;
+      })
+      .join('');
+    return this.cardsModal('stamp', t('stampTitle'), t('stampSub'), cards);
+  }
+
+  /** ติด/ย้ายตรา: ซ้าย = ตราทั้งหมด, ขวา = สกิล (บอกดาเมจ/วิก่อน → หลัง และดวงที่จะถูกดันออก) */
+  private stampsHtml(): string {
+    const run = this.run;
+    if (!run) return '';
+    const all = [
+      ...run.stampBag.map((id) => ({ id: id as string, on: undefined as OwnedSkill | undefined })),
+      ...run.skills.flatMap((s) => s.stamps.map((x) => ({ id: x.id as string, on: s as OwnedSkill | undefined }))),
+    ];
+    let sel = this.stampSel;
+    if (!sel || !all.some((x) => x.id === sel!.id && (x.on?.def.id ?? '') === sel!.from)) sel = all.length ? { id: all[0].id, from: all[0].on?.def.id ?? '' } : null;
+    this.stampSel = sel;
+    const left = all
+      .map(({ id, on }) => {
+        const d = STAMP_MAP[id];
+        const from = on?.def.id ?? '';
+        const cur = sel?.id === id && sel.from === from;
+        return `<button class="shop-row pick ${cur ? 'on' : ''}" data-act="stamp-sel" data-arg="${id}:${from}" aria-pressed="${cur}">
+          <span class="cell">${this.icon(`stamp_${id}`)}</span>
+          <span class="sr-main"><b>${esc(t(d.name))}</b><small class="${on ? '' : 'acc'}">${esc(on ? t('stampOn', { skill: this.skillName(on) }) : t('stampFree'))}</small></span>
+          <span></span>
+        </button>`;
+      })
+      .join('');
+    const f = (v: number) => (v < 10 ? `${+v.toFixed(1)}` : `${Math.round(v)}`);
+    // ดวงที่เพิ่งได้: ตัวชี้เริ่มที่สกิลแรกที่ติดได้เลย
+    const first = sel && !sel.from ? run.skills.find((s) => !run.stampBar(sel!.id, s)) : undefined;
+    const right = sel
+      ? run.skills
+          .map((s) => {
+            const bar = run.stampBar(sel!.id, s);
+            const { next, out } = run.stampsAfter(sel!.id, s);
+            const have = s.stamps.map((x) => this.icon(`stamp_${x.id}`, 's')).join('');
+            const why = bar === 'timed' ? 'stampNoTimed' : bar === 'near' ? 'stampNoNear' : bar === 'dash' ? 'stampNoDash' : '';
+            const info = why ? t(why) : bar ? t('stampHere') : out.length ? t('stampSwap', { name: out.map((x) => t(x.name)).join(' · ') }) : '';
+            const dps = (o: OwnedSkill) => f(skillDps(run, o));
+            const after = bar ? '' : this.ar(esc(`${dps(s)} → ${dps(run.withStamps(s, next))}`));
+            return `<button class="shop-row pick" ${s === first ? 'data-default' : ''} data-act="stamp-to" data-arg="${s.def.id}" ${bar ? 'disabled' : ''}>
+              <span class="cell">${this.icon(s.def.id)}</span>
+              <span class="sr-main"><b>${esc(this.skillName(s))} <span class="st-slots">${have}${'<i></i>'.repeat(STAMP_SLOTS - s.stamps.length)}</span></b>${info ? `<small>${esc(info)}</small>` : ''}</span>
+              <span class="sr-price">${after}</span>
+            </button>`;
+          })
+          .join('') + (sel.from ? `<button class="shop-row pick" data-act="stamp-to" data-arg=""><span class="cell">${this.icon('xmark')}</span><span class="sr-main"><b>${t('stampOff')}</b></span><span></span></button>` : '')
+      : '';
+    const hint = sel ? `<p class="note stamp-note">${this.icon(`stamp_${sel.id}`, 's')} ${esc(t(STAMP_MAP[sel.id].desc))}${sel.id === 'hand' ? ` — ${t(TOUCH ? 'handTouchHint' : 'handKeyHint')}` : ''}</p>` : '';
+    return `<div class="full dim center">
+      <div class="panel win modal wide pop shop">
+        <header class="bar"><span></span><h2>${this.icon('stamp')}${t('stamps')}</h2><span></span></header>
+        <p class="sub">${t('stampsSub', { n: STAMP_SLOTS })}</p>
+        ${hint}
+        <div class="shop-grid stamp-grid">
+          <section><h3>${t('stampsOwned')}</h3><div class="list shop-list">${left}</div></section>
+          <section><h3>${t('stampsTo')} <small>${t('dpsEst')}${sel && STAMP_MAP[sel.id].flags?.element ? ` · ${t('dpsNoStatus')}` : ''}</small></h3><div class="list shop-list">${right}</div></section>
+        </div>
+        <div class="cmd"><button class="pick primary" data-default data-esc data-act="stamps-close">${t('stampDone')}</button></div>
+      </div>
+    </div>`;
+  }
+
+  /** รายชื่อตราทั้งหมด (แท็บสูตรผสม) */
+  private stampListHtml(): string {
+    return `<ul class="quests">${STAMPS.map(
+      (d) => `<li class="quest done"><span class="cell">${this.icon(`stamp_${d.id}`)}</span><span class="q-main"><b>${esc(t(d.name))}</b><small>${esc(t(d.desc))}</small></span><span></span></li>`,
+    ).join('')}</ul>`;
+  }
+
+  // ═══════════════════════════ โซ่สกิล / สกิลคู่ ═══════════════════════════
+  private chainHtml(): string {
+    const run = this.run;
+    const cards = this.chainOpts
+      .map((c, i) => {
+        const on = CHAIN_ON[c.on];
+        const s = run?.getSkill(c.skill);
+        const name = s ? this.skillName(s) : '';
+        return `<button class="card offer win pick above pop c-skill" data-act="chain" data-arg="${i}">
+          <span class="key" aria-hidden="true">${i + 1}</span>
+          <span class="ico cell">${this.icon(c.skill)}</span>
+          <h3>${esc(t(on.name))} ${this.ar('→')} ${esc(name)}</h3>
+          <ul><li>${esc(t(on.desc, { skill: name }))}</li></ul>
+        </button>`;
+      })
+      .join('');
+    return this.cardsModal('chain', t('chainTitle'), t('chainSub', { n: CHAIN_MAX }), cards);
+  }
+
+  /** สกิลคู่และโซ่ที่ทำงานอยู่ (หน้าหยุดเกมและหน้าสรุปผล) */
+  private linksHtml(run: RunState): string {
+    const pairs = run.pairs.map((p) => `<li>${this.icon('evo', 's')} <span>${esc(t(p.name))}</span></li><li class="sub-li">${esc(t(SKILL_MAP[p.a].name))} + ${esc(t(SKILL_MAP[p.b].name))}</li>`);
+    const chains = run.chains.map((c) => {
+      const s = run.getSkill(c.skill);
+      return `<li>${this.icon('chain', 's')} ${esc(t(CHAIN_ON[c.on].name))} ${this.ar('→')} ${esc(s ? this.skillName(s) : '')}</li>`;
+    });
+    return [...pairs, ...chains].join('');
+  }
+
   /** ตำแหน่งในรอบ: ด่าน / รอบของโหมดไม่สิ้นสุด / บอสตัวที่เท่าไร */
   private whereLabel(run: RunState): string {
     const g = this.scene;
@@ -1959,7 +2213,7 @@ export class UI {
           .map((s) => {
             const el = run.elementOf(s);
             const muts = s.muts.length ? `<li class="sub-li">${this.icon('mutate', 's')} ${s.muts.map((m) => esc(t(m.name))).join(' · ')}</li>` : '';
-            return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}${s.hone ? ` ${t('honed', { n: s.hone })}` : ''}</small>${el ? this.elIcon(el) : ''}</li>${muts}`;
+            return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}${s.hone ? ` ${t('honed', { n: s.hone })}` : ''}</small>${el ? this.elIcon(el) : ''}</li>${muts}${this.stampLine(s)}`;
           })
           .join('')
       : '';
@@ -2001,13 +2255,14 @@ export class UI {
         <h2>${t('paused')}</h2>
         ${where ? `<p class="sub">${where}</p>` : ''}
         <div class="pause-grid">
-          <div><h3>${t('skill')} <small>${run ? `${run.skills.length}/${run.skillSlots}` : ''}${run && run.skillSlots < MAX_SKILL_SLOTS ? ` ${this.icon('lock', 's')}${MAX_SKILL_SLOTS - run.skillSlots}` : ''}</small></h3><ul class="plain">${skills}</ul>${elems ? `<p class="elems"><b>${t('resonance')}</b>${elems}</p>` : ''}</div>
-          <div><h3>${t('item')} <small>${run ? `${run.items.length}/${MAX_ITEM_SLOTS}` : ''}</small></h3><ul class="plain">${items || `<li class="muted">${t('none')}</li>`}</ul>${pacts}${charm}${curses}</div>
+          <div><h3>${t('skill')} <small>${run ? `${run.skills.length}/${run.skillSlots}` : ''}${run && run.skillSlots < run.maxSkillSlots ? ` ${this.icon('lock', 's')}${run.maxSkillSlots - run.skillSlots}` : ''}</small></h3><ul class="plain">${skills}${run ? this.linksHtml(run) : ''}</ul>${elems ? `<p class="elems"><b>${t('resonance')}</b>${elems}</p>` : ''}</div>
+          <div><h3>${t('item')} <small>${run ? `${run.items.length}/${run.itemSlots}` : ''}</small></h3><ul class="plain">${items || `<li class="muted">${t('none')}</li>`}</ul>${pacts}${charm}${curses}</div>
           <div><h3>${t('stats')}</h3><dl class="stats compact inset">${stats}</dl></div>
         </div>
         <div class="cmd">
           <button class="pick primary" data-default data-act="resume">${t('resume')}</button>
           ${run?.canForge ? `<button class="pick" data-act="forge">${t('forge', { n: run.cores })}</button>` : ''}
+          ${run?.hasStamps ? `<button class="pick" data-act="stamps">${t('stamps')}${run.stampBag.length ? ` (${run.stampBag.length})` : ''}</button>` : ''}
           <button class="pick" data-act="map">${t('map')}</button>
           <button class="pick" data-act="settings">${t('settings')}</button>
           <button class="pick danger" data-act="end-run">${t('endRun')}</button>
@@ -2021,8 +2276,10 @@ export class UI {
     const label = (id: string): [string, string] => {
       if (id === 'ult') return [`ult_${run.ability.id}`, t(run.ability.name)];
       if (id === 'dash') return [`dash_${run.dashDef.id}`, t('srcDash')];
+      if (id === 'grudge') return ['charm_iron', t(run.hero.passive2.name)];
       if (id === 'thorns') return ['poison', t('srcThorns')];
       if (id === 'corpse') return ['corpse_fuse', t('srcCorpse')];
+      if (id === 'cart') return ['grave_moss', t('srcCart')];
       if (id === 'barrel') return ['corpse_fuse', t('srcBarrel')];
       const own = run.getSkill(id);
       return [id, t(own?.evolved ? own.def.evoName : SKILL_MAP[id].name)];
@@ -2044,12 +2301,12 @@ export class UI {
     const skills = run.skills
       .map((s) => {
         const muts = s.muts.length ? `<li class="sub-li">${this.icon('mutate', 's')} ${s.muts.map((m) => esc(t(m.name))).join(' · ')}</li>` : '';
-        return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}${s.hone ? ` ${t('honed', { n: s.hone })}` : ''}</small></li>${muts}`;
+        return `<li>${this.icon(s.def.id)} ${esc(t(s.evolved ? s.def.evoName : s.def.name))} <small>${s.evolved ? this.icon('evo', 's') : t('lv', { n: s.level })}${s.hone ? ` ${t('honed', { n: s.hone })}` : ''}</small></li>${muts}${this.stampLine(s)}`;
       })
       .join('');
     const items = run.items.map((id) => `<li>${this.icon(id)} ${esc(t(ITEM_MAP[id].name))} <small>${t('itemTier', { n: ITEM_MAP[id].tier })}</small></li>`).join('');
     const pacts = run.pacts.map((p) => `<li>${this.icon('pact')} ${esc(t(p.name))}</li>`).join('');
-    return `<ul class="plain">${skills}${items}${pacts}</ul>`;
+    return `<ul class="plain">${skills}${this.linksHtml(run)}${items}${pacts}</ul>`;
   }
 
   private resultHtml(): string {
@@ -2063,6 +2320,10 @@ export class UI {
     for (const ti of rw.titles) rewards.push(t('unlockedTitle', { name: t(ti) }));
     if (rw.skin) rewards.push(t('unlockedSkin'));
     for (const q of rw.quests) rewards.push(`${t('questDone', { name: t(q.name) })} — ${this.questReward(q)}`);
+    for (const f of rw.feats) {
+      const name = OUTFIT_MAP[f.id]?.name ?? HERO_MAP[r.heroId].passive2.name;
+      rewards.push(`${t('unlockedLoadout', { name: t(name) })} — ${t(f.desc)}`);
+    }
     if (rw.masteryUp) {
       rewards.push(t('masteryUp', { name: t(HERO_MAP[r.heroId].name), n: rw.masteryUp }));
       // ระดับความชำนาญใหม่เปิดตัวเลือกในชุดเตรียม

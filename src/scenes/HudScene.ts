@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_H, GAME_W, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, STAGES } from '../config';
+import { GAME_H, GAME_W, STAGES } from '../config';
 import { bus } from '../core/events';
 import { iconKey } from '../core/icons';
 import { ELEMENTS } from '../data/elements';
@@ -33,7 +33,7 @@ const BOSS_W = 520;
 const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** ขนาดทุกชิ้นของ HUD ที่สเกล u (หน่วย = พิกเซลของ canvas 1280×720) */
-function metrics(u: number) {
+function metrics(u: number, cols = 6) {
   const r = (n: number) => Math.round(n * u);
   const xpH = r(14);
   const slot = r(38); // ขอบ 3 + ช่องใน 32 = ไอคอน 16px ขยาย 2 เท่า (ที่ u = 1)
@@ -55,7 +55,7 @@ function metrics(u: number) {
     // ไอคอน 16px ขยายเป็นจำนวนเต็มเท่าที่ใส่ในช่องได้พอดี (พิกเซลไม่เบี้ยว)
     icon: Math.max(2, Math.floor((slot - r(3) * 2) / 16)),
     // แถบบอสอยู่กลางจอ: ห้ามกว้างจนทับช่องสกิล/ไอเทมทางซ้ายเมื่อ HUD ขยายบนจอเล็ก
-    bossW: Math.min(BOSS_W, 2 * (GAME_W / 2 - (r(12) + Math.max(MAX_SKILL_SLOTS, MAX_ITEM_SLOTS) * (slot + r(4)) + r(8)))),
+    bossW: Math.min(BOSS_W, 2 * (GAME_W / 2 - (r(12) + cols * (slot + r(4)) + r(8)))),
   };
 }
 
@@ -90,6 +90,8 @@ export class HudScene extends Phaser.Scene {
   private debug?: Phaser.GameObjects.Text;
   private slotIcons: Phaser.GameObjects.Image[] = [];
   private sig = '';
+  /** ช่องสกิล / ไอเทมของรอบนี้ (เครื่องรางเปลี่ยนได้) */
+  private cols: [skill: number, item: number] = [6, 6];
   private m = metrics(1);
   private killInset = 0;
 
@@ -100,11 +102,13 @@ export class HudScene extends Phaser.Scene {
   create(): void {
     this.game_ = this.scene.get('Game') as GameScene;
     this.slotIcons = [];
+    const { run } = this.game_;
+    this.cols = [run.maxSkillSlots, run.itemSlots];
     const txt = (color = INK) => this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '600', color, stroke: OUT });
 
     this.bars = this.add.graphics();
     this.slots = this.add.graphics();
-    for (let i = 0; i < MAX_SKILL_SLOTS + MAX_ITEM_SLOTS; i++) this.slotIcons.push(this.add.image(0, 0, iconKey('')).setVisible(false));
+    for (let i = 0; i < this.cols[0] + this.cols[1]; i++) this.slotIcons.push(this.add.image(0, 0, iconKey('')).setVisible(false));
     this.gauges = this.add.graphics();
     this.timer = txt().setOrigin(0.5, 0);
     this.levelText = txt().setOrigin(1, 0);
@@ -139,7 +143,7 @@ export class HudScene extends Phaser.Scene {
     const rect = this.game.canvas.getBoundingClientRect();
     const shown = rect.width > 0 ? rect.width / GAME_W : 1; // พิกเซลจอต่อพิกเซล canvas
     const u = Phaser.Math.Clamp(Math.round((0.95 / shown) * 4) / 4, 1, 1.75);
-    const m = (this.m = metrics(u));
+    const m = (this.m = metrics(u, Math.max(...this.cols)));
     const { r } = m;
 
     const size = (o: Phaser.GameObjects.Text, px: number) => o.setFontSize(r(px)).setStroke(OUT, r(5));
@@ -152,7 +156,7 @@ export class HudScene extends Phaser.Scene {
     size(this.bossInfo, 15);
     // ด่านและเวลาก่อนบอสออก ขนาบสองข้างของนาฬิกา
     // (HUD ขยายบนจอเล็กจนแถวช่องสกิลยื่นมาถึง → ย้ายทั้งคู่ไปซ้อนสองบรรทัดทางขวาของนาฬิกา)
-    const slotsRight = m.x0 + MAX_SKILL_SLOTS * (m.slot + m.gap);
+    const slotsRight = m.x0 + this.cols[0] * (m.slot + m.gap);
     if (GAME_W / 2 - r(62) - r(96) < slotsRight + r(8)) {
       size(this.stageText, 17).setOrigin(0, 0).setPosition(GAME_W / 2 + r(62), m.xpH + r(1));
       size(this.nextText, 17).setPosition(GAME_W / 2 + r(62), m.xpH + r(23));
@@ -222,6 +226,7 @@ export class HudScene extends Phaser.Scene {
     this.coinIcon.setX(this.coinText.x - this.coinText.width - r(12));
     // พรจากศาลเจ้า: ชื่อ + เวลาที่เหลือ เหนือแถบ HP
     const boons = [
+      run.charm.cloak ? t('cloakNow', { n: Math.round(run.cloakBonus * 100) }) : '',
       run.omen ? `${t(run.omen.def.name)} (${t(run.omen.def.fx)}) ${Math.ceil(run.omen.t)}` : '',
       run.buff ? `${t(`shrine_${run.buff.id}` as 'shrine_fury')} ${Math.ceil(run.buff.t)}` : '',
     ];
@@ -266,7 +271,7 @@ export class HudScene extends Phaser.Scene {
     }
 
     // เหตุการณ์กลางรอบ (จันทร์เลือด / แท่นบูชา / พ่อค้า ฯลฯ) แล้วตามด้วยค่าหัว: ใต้นาฬิกา หรือใต้แถบบอสถ้ากำลังสู้บอส
-    const label = g.director?.label ?? '';
+    const label = g.vault?.label || (g.director?.label ?? '');
     // เป้าหมายด่านใช้บรรทัดเดียวกับค่าหัว (ด่านหนึ่งมีอย่างใดอย่างหนึ่ง)
     const bounty = g.objectives?.label || g.director?.bountyLabel || '';
     const rule = g.rules?.label ?? '';
@@ -341,7 +346,7 @@ export class HudScene extends Phaser.Scene {
     const pipGap = r(2);
     const pipW = Math.floor((slot - pipGap * 4) / 5);
     const pipEdge = Math.max(1, r(1));
-    for (let i = 0; i < MAX_SKILL_SLOTS; i++) {
+    for (let i = 0; i < this.cols[0]; i++) {
       const x = x0 + i * (slot + gap);
       const s = run.skills[i];
       const img = this.slotIcons[n++];
@@ -361,7 +366,7 @@ export class HudScene extends Phaser.Scene {
         g.fillStyle(s.evolved ? C.gold : p < s.level ? (mut ? C.teal : C.pale) : C.navy).fillRect(px + pipEdge, y0 + slot + pipEdge * 2, pipW - pipEdge * 2, pipH);
       }
     }
-    for (let i = 0; i < MAX_ITEM_SLOTS; i++) {
+    for (let i = 0; i < this.cols[1]; i++) {
       const x = x0 + i * (slot + gap);
       const id = run.items[i];
       const img = this.slotIcons[n++];

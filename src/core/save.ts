@@ -1,9 +1,11 @@
 import { PACE } from '../config';
 import { curseBonus } from '../data/curses';
 import { getTier, TIERS } from '../data/difficulty';
-import { HEROES, type HeroDef } from '../data/heroes';
+import { HEROES, type HeroDef, type HeroId } from '../data/heroes';
+import { FEATS, type FeatDef, type FeatRun } from '../data/feats';
 import type { ItemDef } from '../data/items';
 import { cleanLoadout, type Loadout } from '../data/loadout';
+import { cleanOutfit, OUTFIT_MAP, type Outfit } from '../data/outfits';
 import { QUEST_MAP, QUESTS, type QuestDef, type QuestView, type SaveStats } from '../data/quests';
 import type { L } from './types';
 
@@ -39,6 +41,10 @@ export interface SaveData {
   mods: { endless: boolean; curses: string[] };
   /** id ฮีโร่ → ชุดเตรียมที่เลือกไว้ล่าสุด */
   loadout: Record<string, Partial<Loadout>>;
+  /** id ความสำเร็จเฉพาะฮีโร่ที่ทำแล้ว (ปลดล็อกชุดสีและความสามารถติดตัวแบบที่สอง) */
+  feats: string[];
+  /** id ฮีโร่ → ชุดแต่งตัวที่ใส่อยู่ */
+  outfit: Record<string, Partial<Outfit>>;
 }
 
 const KEY = 'gravenight_save_v1';
@@ -62,6 +68,8 @@ const DEFAULTS: SaveData = {
   hunt: {},
   mods: { endless: false, curses: [] },
   loadout: {},
+  feats: [],
+  outfit: {},
 };
 
 function load(): SaveData {
@@ -84,6 +92,8 @@ function load(): SaveData {
     hunt: { ...(raw.hunt ?? {}) },
     mods: { endless: !!raw.mods?.endless, curses: [...(raw.mods?.curses ?? [])] },
     loadout: { ...(raw.loadout ?? {}) },
+    feats: [...(raw.feats ?? [])],
+    outfit: { ...(raw.outfit ?? {}) },
   };
 }
 
@@ -141,7 +151,22 @@ export function masteryProgress(xp: number): [number, number] {
 
 /** ชุดเตรียมของฮีโร่ที่ใช้ได้จริงตามระดับความชำนาญ */
 export function loadoutOf(heroId: string): Loadout {
-  return cleanLoadout(save.loadout[heroId], masteryLevel(save.mastery[heroId] ?? 0));
+  return cleanLoadout(save.loadout[heroId], masteryLevel(save.mastery[heroId] ?? 0), save.feats.includes(`${heroId}_passive`));
+}
+
+/** ชุดแต่งตัวที่ฮีโร่ใส่อยู่ */
+export function outfitOf(heroId: HeroId): Outfit {
+  return cleanOutfit(heroId, save.outfit[heroId], masteryLevel(save.mastery[heroId] ?? 0), save.feats);
+}
+
+/** texture ของฮีโร่ตามชุดสีที่ใส่ (สร้างไว้ใน BootScene) */
+export function heroTexture(heroId: HeroId): string {
+  return `hero_${outfitOf(heroId).skin || heroId}`;
+}
+
+/** สีรอยตอนพุ่ง */
+export function heroTrail(h: HeroDef): number {
+  return OUTFIT_MAP[outfitOf(h.id).skin]?.trail ?? h.accent;
 }
 
 // ───────────────────────── ภารกิจ ─────────────────────────
@@ -168,6 +193,8 @@ export interface TierRewards {
 
 export interface RunRewards extends TierRewards {
   quests: QuestDef[];
+  /** ความสำเร็จเฉพาะฮีโร่ที่เพิ่งทำได้ */
+  feats: FeatDef[];
   masteryGain: number;
   /** ระดับความชำนาญใหม่ (ถ้าเพิ่งขึ้น) */
   masteryUp?: number;
@@ -180,20 +207,15 @@ export interface RunRewards extends TierRewards {
   huntBest?: boolean;
 }
 
-export interface RunSummary {
+export interface RunSummary extends FeatRun {
   heroId: string;
-  tier: number;
   mode: RunMode;
   curses: string[];
-  /** ล้มบอสใหญ่ได้ */
-  victory: boolean;
   time: number;
-  kills: number;
   level: number;
   killsBy: Record<string, number>;
   dashes: number;
   ults: number;
-  reactions: number;
   altars: number;
   mimics: number;
   evos: number;
@@ -201,10 +223,6 @@ export interface RunSummary {
   bounties: number;
   pacts: number;
   mutations: number;
-  interrupts: number;
-  breaks: number;
-  flawless: number;
-  sGrades: number;
   /** ด่านประจำวัน: วันที่ของด่าน */
   dailyDate?: string;
   /** โหมดล่าบอส: ผลของรอบนี้ */
@@ -247,7 +265,7 @@ export function recordRun(s: RunSummary): RunRewards {
   save.totalKills += s.kills;
   // ด่านประจำวันใช้ฮีโร่/ระดับที่กำหนดให้ และโหมดล่าบอสไม่ใช่รอบเต็ม จึงไม่นับเป็นการผ่านระดับ
   const tierRw = s.cleared ?? (s.victory && s.mode !== 'daily' && s.mode !== 'hunt' ? clearTier(s.tier) : { heroes: [], titles: [], skin: false });
-  const rewards: RunRewards = { ...tierRw, quests: [], masteryGain: 0 };
+  const rewards: RunRewards = { ...tierRw, quests: [], feats: [], masteryGain: 0 };
 
   for (const [id, n] of Object.entries(s.killsBy)) save.bestiary[id] = (save.bestiary[id] ?? 0) + n;
   const st = save.stats;
@@ -305,6 +323,11 @@ export function recordRun(s: RunSummary): RunRewards {
     if (save.quests.includes(q.id) || q.value(view) < q.goal) continue;
     save.quests.push(q.id);
     rewards.quests.push(q);
+  }
+  for (const f of FEATS) {
+    if (f.hero !== s.heroId || save.feats.includes(f.id) || !f.test(s)) continue;
+    save.feats.push(f.id);
+    rewards.feats.push(f);
   }
   persist();
   return rewards;

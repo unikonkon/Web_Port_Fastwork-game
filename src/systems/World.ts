@@ -1,4 +1,5 @@
 import type { BossFight } from './BossFight';
+import type { Contraptions } from './Contraptions';
 import type { DamageType, Element, L } from '../core/types';
 import type { EnemyDef } from '../data/enemies';
 import type { ThemeDef } from '../data/themes';
@@ -7,6 +8,7 @@ import type { Projectile, ProjectileSpec } from '../entities/Projectile';
 import type { Effects } from './Effects';
 import type { Hazards } from './Hazards';
 import type { RunState } from './RunState';
+import type { SkillSystem } from './SkillSystem';
 import type { StageRules } from './StageRules';
 import type { Summons } from './Summons';
 import type { Terrain } from './Terrain';
@@ -30,10 +32,16 @@ export interface World {
   readonly marked: Enemy | null;
   /** จุดที่ผู้เล่นเลือกเอง: ตัวชี้ (คลิกขวาค้าง) หรือเป้าที่ล็อกไว้ — null = ไม่ได้เล็ง */
   readonly aimPoint: { x: number; y: number } | null;
+  /** หน้าตาจากชุดแต่งตัว: texture ของฮีโร่ และสีรอยตอนพุ่ง */
+  readonly heroTex: string;
+  readonly trail: number;
   readonly fx: Effects;
   readonly hazards: Hazards;
   readonly terrain: Terrain;
+  /** โลงและเกวียนที่พุ่งชนได้ */
+  readonly gear: Contraptions;
   readonly summons: Summons;
+  readonly skills: SkillSystem;
   /** ฉากของด่านปัจจุบัน */
   readonly theme: ThemeDef;
   /** เวลาในรอบ (วินาที) */
@@ -84,12 +92,16 @@ export interface World {
   delay(sec: number, fn: () => void): void;
   /** กระสุนของศัตรู */
   shoot(x: number, y: number, angle: number, speed: number, damage: number, by: L): void;
+  /** ทำลายกระสุนศัตรูในวง — คืนจำนวนที่ทำลาย */
+  cutBullets(x: number, y: number, r: number): number;
   /** เกิดศัตรูที่ตำแหน่งที่กำหนด (คืน null ถ้าศัตรูเต็มจอ) */
   spawnAt(def: EnemyDef, x: number, y: number, opts?: SpawnOpts): Enemy | null;
   /** เอาศัตรูออกจากสนามเงียบ ๆ (ไม่นับเป็นการกำจัด ไม่ดรอปของ) */
   despawn(e: Enemy): void;
   /** by = ชื่อสิ่งที่ทำดาเมจ (หน้าสรุปผล), heavy = ท่าที่มีสัญญาณเตือนหรือกระสุน (หลบเฉียดได้) */
   hurtPlayer(amount: number, by: L, heavy?: boolean): void;
+  /** เหวี่ยงอาวุธในมือ (หน้าตาเท่านั้น) */
+  swing(): void;
   /** ท่าหนักกำลังจะโดนตรงที่ผู้เล่นยืนอยู่ภายใน sec วินาที */
   looms(sec: number): boolean;
   /** ท่าหนักผ่านตัวผู้เล่นไปโดยไม่โดน — Actions ตัดสินว่าเป็นหลบเฉียดหรือไม่ */
@@ -103,6 +115,8 @@ export interface World {
   /** จุดถังน้ำมัน: ระเบิดแบบมีเวลาเตือนนานกว่าปกติ */
   ignite(e: Enemy): void;
   dropChest(x: number, y: number): void;
+  /** ได้ตราประทับ 1 ดวง (เปิดหน้าเลือก) */
+  giveStamp(): void;
   dropCoins(x: number, y: number, n: number): void;
   toast(msg: string, kind?: string): void;
   /** ข้อความลอยสั้น ๆ ในสนาม (แต้มลูกเต๋า) */

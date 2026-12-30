@@ -11,6 +11,7 @@ import {
   MARK_CHANCE,
   MARK_CRIT_BONUS,
   type HeroDef,
+  type PassiveDef,
 } from '../data/heroes';
 import { AIM_RANGE, limitCast, type Cast } from '../data/limits';
 import type { SkillDef, SkillStats } from '../data/skills';
@@ -24,6 +25,9 @@ import { t } from '../i18n';
 
 export interface PreviewConfig {
   hero: HeroDef;
+  /** ความสามารถติดตัวและ texture ที่ผู้เล่นเลือกไว้ */
+  passive: PassiveDef;
+  heroTex: string;
   skill: SkillDef;
   /** 1..5 = เลเวล, 6 = ร่างปลุกพลัง */
   level: number;
@@ -253,10 +257,11 @@ export class SkillPreview {
 
   // ═══════════════════════════ setup ═══════════════════════════
   private reset(): void {
-    const { hero, skill, level, build } = this.cfg;
+    const { hero, passive, skill, level, build } = this.cfg;
     this.stats = build ? build.stats : { ...BASE_STATS, ...hero.stats };
+    if (!build) this.stats.projectiles += passive.mods?.projectiles ?? 0;
     this.evolved = build ? build.evolved : level > 5;
-    const bonus = skill.kind === 'summon' ? (hero.passive === 'legion' ? LEGION_MINIONS : 0) : skill.kind === 'projectile' ? this.stats.projectiles : 0;
+    const bonus = skill.kind === 'summon' ? (passive.id === 'legion' ? LEGION_MINIONS : 0) : skill.kind === 'projectile' ? this.stats.projectiles : 0;
     const cast = build?.cast ?? limitCast(skill.behaviour, this.evolved ? skill.evolved : skill.levels[Math.max(0, Math.min(4, level - 1))], bonus, this.stats.area);
     this.st = cast.st;
     this.area = cast.area;
@@ -435,7 +440,7 @@ export class SkillPreview {
   /** ตัวคูณดาเมจของสิ่งที่อัญเชิญ (พรสวรรค์ของฮีโร่สายอัญเชิญ) */
   private get summonMul(): number {
     if (this.cfg.build) return this.cfg.build.summonMul;
-    return this.cfg.hero.passive === 'legion' ? 1 + LEGION_DMG : 1;
+    return this.cfg.passive.id === 'legion' ? 1 + LEGION_DMG : 1;
   }
 
   private nearest(x: number, y: number, r: number, n: number): PEnemy[] {
@@ -929,7 +934,7 @@ export class SkillPreview {
     if (!e.alive) return;
     const st = this.stats;
     const dtype = this.cfg.skill.dmgType;
-    const passive = this.cfg.hero.passive;
+    const passive = this.cfg.passive.id;
     let dmg = base * (dtype === 'phys' ? st.physDmg : st.magicDmg);
     // กลางรอบ ค่าสกิลที่ส่งมารวมโบนัสนี้แล้ว (RunState.statsWith)
     if (passive === 'hide' && !this.cfg.build && this.cfg.skill.kind === 'other') dmg *= 1 + HIDE_DMG;
@@ -1152,7 +1157,7 @@ export class SkillPreview {
     }
 
     // ฮีโร่ (ยืดเล็กน้อยตอนยิง)
-    const him = this.img(`hero_${hero.id}`);
+    const him = this.img(this.cfg.heroTex);
     if (him) {
       const sc = 1 + this.punch * 0.18;
       const bob = Math.sin(this.now * 6) * 1;
@@ -1161,7 +1166,7 @@ export class SkillPreview {
     if (this.punch > 0) this.glow(ctx, this.hx + Math.cos(this.facing) * 14, this.hy + Math.sin(this.facing) * 14, 16, color, this.punch * 0.8);
 
     // ร่างเงา ระฆัง และลูกเต๋าที่กำลังลอย
-    const shadeTex = this.shades.length ? this.tint(`hero_${hero.id}`, skill.color) : null;
+    const shadeTex = this.shades.length ? this.tint(this.cfg.heroTex, skill.color) : null;
     for (const sh of this.shades) {
       if (!shadeTex) break;
       ctx.globalAlpha = sh.left > 0 ? 0.5 + Math.sin(this.now * 14) * 0.12 : Math.max(0, sh.fade * 2);

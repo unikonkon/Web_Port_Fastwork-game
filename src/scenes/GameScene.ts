@@ -1,3 +1,4 @@
+import { CHAIN_ON, CHAIN_PICKS, type Chain } from '../data/chains';
 import Phaser from 'phaser';
 import {
   armorCut,
@@ -18,9 +19,9 @@ import {
   STAGES,
 } from '../config';
 import { bus } from '../core/events';
-import { aimInput, touchInput } from '../core/input';
+import { aimInput, handInput, touchInput } from '../core/input';
 import { seededRng, type Rng } from '../core/rng';
-import { clearTier, isItemUnlocked, recordRun, save, type HuntRecord, type RunMode, type RunRewards, type TierRewards } from '../core/save';
+import { clearTier, heroTexture, heroTrail, isItemUnlocked, outfitOf, recordRun, save, type HuntRecord, type RunMode, type RunRewards, type TierRewards } from '../core/save';
 import { settings } from '../core/settings';
 import { sfx } from '../core/sfx';
 import { SpatialGrid } from '../core/SpatialGrid';
@@ -68,7 +69,7 @@ import {
   type EnemyDef,
 } from '../data/enemies';
 import { HUNT, HUNT_TOTAL, huntOrder, huntStage } from '../data/hunt';
-import { HERO_MAP, HEX_DURATION, HEX_MAX_STACKS, HEX_PER_STACK, HIDE, MARK_CHANCE, MARK_CRIT_BONUS, type HeroId } from '../data/heroes';
+import { BACKSTAB, CONTAGION, GRUDGE, HERO_MAP, HEX_DURATION, HEX_MAX_STACKS, HEX_PER_STACK, HIDE, MARK_CHANCE, MARK_CRIT_BONUS, type HeroId } from '../data/heroes';
 import { ITEM_MAP, type ItemDef } from '../data/items';
 import type { Loadout } from '../data/loadout';
 import { MUT_MAP, type MutTier } from '../data/mutations';
@@ -76,6 +77,7 @@ import type { PactDef } from '../data/pacts';
 import { CAST, KICK, type BossReport } from '../data/prowess';
 import { AIM_RANGE } from '../data/limits';
 import { SKILL_MAP } from '../data/skills';
+import { BLAST_STAMP, HAND, NEAR_STAMP, SOUL_STAMP, type StampId } from '../data/stamps';
 import { GOAL_BOSS_HP, ROUTE_COINS, rollRoutes, TWISTS, type RouteOption, type TwistId } from '../data/stages';
 import { THEME_IDS, THEMES, type ThemeDef, type ThemeId } from '../data/themes';
 import { ENDLESS_LOOP, HP_GROWTH_PER_MIN, OPENING, STAGE_BOSS_SPAWN, WAVES, type WaveDef } from '../data/waves';
@@ -91,6 +93,7 @@ import { DarkEyes } from '../systems/DarkEyes';
 import { Decor } from '../systems/Decor';
 import { Director } from '../systems/Director';
 import { Effects } from '../systems/Effects';
+import { Contraptions } from '../systems/Contraptions';
 import { FieldMap } from '../systems/FieldMap';
 import { Hazards } from '../systems/Hazards';
 import { Objectives } from '../systems/Objectives';
@@ -100,6 +103,7 @@ import { LIGHT_AMP, StageRules } from '../systems/StageRules';
 import { Summons } from '../systems/Summons';
 import { SHRINE_BUFFS, SHRINE_TIME, Terrain } from '../systems/Terrain';
 import { ThemeAI } from '../systems/ThemeAI';
+import { Vault } from '../systems/Vault';
 import type { SpawnOpts, World } from '../systems/World';
 
 /** ผู้เล่นที่ตั้งค่าลดการเคลื่อนไหว: ไม่กะพริบแถบ HP */
@@ -154,8 +158,8 @@ export interface RunEndPayload {
   run: RunState;
 }
 
-type ModalKind = 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty';
-type Keys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'SHIFT' | 'E' | 'Q', Phaser.Input.Keyboard.Key>;
+type ModalKind = 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'stamp' | 'chain';
+type Keys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'SHIFT' | 'E' | 'Q' | 'R', Phaser.Input.Keyboard.Key>;
 
 const SPAWN_RING = Math.hypot(GAME_W / 2, GAME_H / 2) + 50;
 const DESPAWN_DIST = SPAWN_RING + 500;
@@ -178,10 +182,16 @@ const COIN_CHANCE = 0.05 * PACE;
 const HEAL_CHANCE = 0.004 * PACE;
 /** โอกาสที่อีลิตทิ้งหีบ (ที่เหลือได้แต่เหรียญ) */
 const ELITE_CHEST_CHANCE = 0.15 * PACE;
+/** โอกาสที่อีลิตทิ้งตราประทับ: เพิ่มขึ้นทุกตัวที่ไม่ได้ และไม่เกินด่านละเท่านี้ (โหมดไม่สิ้นสุด: ต่อรอบ) */
+const STAMP_DROP = { step: 0.012 * PACE, perStage: 2 };
+/** ตัวเลือกตราต่อครั้ง */
+const STAMP_PICKS = 3;
 /** หลังล้มบอสปิดด่าน: เว้นให้เก็บของก่อนหน้าเลือกเส้นทางจะขึ้น (วินาที) */
 const ROUTE_DELAY = 2.6;
 /** เม็ด EXP ที่ตกห่างกันไม่เกินนี้ (px) รวมเป็นเม็ดเดียว */
 const GEM_MERGE = 70;
+/** เวลาเหวี่ยงอาวุธในมือหนึ่งครั้ง (วินาที) */
+const SWING = 0.22;
 const BUFF_TINT = 0xffb080;
 /** เล็งเอง: ตัวชี้ห่างถังไม่เกินกี่ px จึงนับว่าเล็งถัง */
 const TUB_SNAP = 34;
@@ -266,12 +276,26 @@ export class GameScene extends Phaser.Scene implements World {
   private routes: RouteOption[] = [];
   private pactOffer: PactDef[] = [];
   private bountyOffer: BountyRewardId[] = [];
+  /** ตราที่เก็บได้แต่ยังไม่ได้เลือก / ตัวเลือกที่กำลังแสดง / อีลิตที่ล้มตั้งแต่ตราดวงก่อน / ตราที่ดรอปในด่านนี้ */
+  private stampsOwed = 0;
+  private stampOffer: StampId[] = [];
+  private stampDry = 0;
+  private stampDrops = 0;
+  /** โควตาระเบิดของตราระเบิด แยกตามสกิล และโควตาลดคูลดาวน์ของตราเก็บวิญญาณ */
+  private readonly blastBank = new Map<string, { n: number; at: number }>();
+  private soulBank = 0;
   private heroImg!: Phaser.GameObjects.Image;
+  private weaponImg!: Phaser.GameObjects.Image;
+  /** อาวุธในมือกำลังเหวี่ยง (วินาทีที่เหลือ) */
+  private swingT = 0;
+  /** หน้าตาจากชุดแต่งตัว: texture ของฮีโร่ และสีรอยตอนพุ่ง */
+  heroTex = '';
+  trail = 0xffffff;
   private heroGlow!: Phaser.GameObjects.Image;
   private hpBar!: Phaser.GameObjects.Graphics;
   private ground!: Phaser.GameObjects.TileSprite;
   private keys!: Keys;
-  private skills!: SkillSystem;
+  skills!: SkillSystem;
   private dmgNums!: DamageNumbers;
   private decor!: Decor;
   private readonly grid = new SpatialGrid<Enemy>(GRID_CELL);
@@ -297,6 +321,10 @@ export class GameScene extends Phaser.Scene implements World {
   private modalOpen = false;
   private pausedByUser = false;
   private offer: Offer[] = [];
+  private chainOffer: Chain[] = [];
+  private readonly pairsSeen = new Set<string>();
+  gear!: Contraptions;
+  vault!: Vault;
 
   constructor() {
     super('Game');
@@ -341,7 +369,7 @@ export class GameScene extends Phaser.Scene implements World {
   }
 
   get duel(): boolean {
-    return this.director.dueling;
+    return this.director.dueling || this.vault.active;
   }
 
   get focus(): { x: number; y: number } | null {
@@ -397,6 +425,12 @@ export class GameScene extends Phaser.Scene implements World {
     this.routes = [];
     this.pactOffer = [];
     this.bountyOffer = [];
+    this.stampOffer = [];
+    this.chainOffer = [];
+    this.pairsSeen.clear();
+    this.stampsOwed = this.stampDry = this.stampDrops = 0;
+    this.blastBank.clear();
+    this.soulBank = SOUL_STAMP.perSec;
     this.nextBossAt = Infinity;
     this.huntN = this.huntTime = this.huntNextAt = 0;
     this.huntIds = [];
@@ -430,7 +464,12 @@ export class GameScene extends Phaser.Scene implements World {
       .setScale(1.1, 0.55)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(DEPTH.player - 1);
-    this.heroImg = this.add.image(0, 0, `hero_${hero.id}`).setDepth(DEPTH.player);
+    this.heroTex = heroTexture(hero.id);
+    this.trail = heroTrail(hero);
+    this.heroImg = this.add.image(0, 0, this.heroTex).setDepth(DEPTH.player);
+    const { weapon } = outfitOf(hero.id);
+    this.weaponImg = this.add.image(0, 0, weapon === 'none' ? 'dot' : `wp_${weapon}`).setDepth(DEPTH.player).setOrigin(0.5, 0.8).setVisible(weapon !== 'none');
+    this.swingT = 0;
     if (save.skinUnlocked && save.useSkin) this.heroImg.setTint(0xa8f0ff);
     this.hpBar = this.add.graphics().setDepth(DEPTH.player + 1);
     cam.startFollow(this.heroImg, false, 0.15, 0.15);
@@ -447,6 +486,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.rules = new StageRules(this, this);
     this.fight = new BossFight(this, this);
     this.objectives = new Objectives(this, this, () => this.queueModal('bounty'));
+    this.gear = new Contraptions(this, this);
+    this.vault = new Vault(this, this);
     this.map = new FieldMap(this, {
       enemies: () => this.enemies,
       pickups: () => this.pickups,
@@ -454,6 +495,7 @@ export class GameScene extends Phaser.Scene implements World {
         ...this.bossAI.wards.map((e) => ({ kind: 'elite' as const, x: e.x, y: e.y })),
         ...this.director.marks(),
         ...this.objectives.marks(),
+        ...this.vault.marks(),
       ],
       duel: () => this.director.duelRing,
     });
@@ -481,11 +523,13 @@ export class GameScene extends Phaser.Scene implements World {
       trait: tier.tier >= TRAIT_ALWAYS ? this.rollTrait() : undefined,
     };
     // ไม่จับ (capture) ปุ่มเพิ่ม: Space/Shift/E/Q ยังใช้กับหน้าเมนู HTML ได้ตามปกติ
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,SHIFT,E,Q', false) as Keys;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,SHIFT,E,Q,R', false) as Keys;
     this.input.keyboard!.addCapture('W,A,S,D,UP,DOWN,LEFT,RIGHT');
     // ใช้ event 'down' แทนการถาม JustDown ทุกเฟรม: แตะปุ่มเร็วแค่ไหน (กด-ปล่อยในเฟรมเดียว) ก็ไม่หลุด
     for (const key of [this.keys.SPACE, this.keys.SHIFT]) key.on('down', () => this.actions.queueDash());
     for (const key of [this.keys.E, this.keys.Q]) key.on('down', () => (this.wantUlt = true));
+    this.keys.R.on('down', () => (handInput.tap = true));
+    handInput.held = handInput.tap = false;
 
     this.bindBus();
     this.scene.launch('Hud');
@@ -544,6 +588,10 @@ export class GameScene extends Phaser.Scene implements World {
       this.queueModal('forge');
     });
     on('pact:choose', (id: string) => this.choosePact(id));
+    on('chain:choose', (i: number) => this.chooseChain(i));
+    on('stamp:choose', (id: StampId) => this.chooseStamp(id));
+    on('stamp:move', (id: string, from: string, to: string) => this.moveStamp(id, from, to));
+    on('stamp:close', () => this.modalOpen && this.closeModal());
     on('bounty:choose', (id: string) => this.chooseBounty(id as BountyRewardId));
     on('act:dash', () => this.actions.queueDash());
     on('act:mark', (x: number, y: number) => this.markAt(x, y));
@@ -580,7 +628,9 @@ export class GameScene extends Phaser.Scene implements World {
     this.terrain.update(dt);
     this.rules.update(dt, this.cameras.main);
     this.director.update(dt, this.cameras.main);
-    this.objectives.update(dt, this.cameras.main, this.director.dueling);
+    this.objectives.update(dt, this.cameras.main, this.duel);
+    if (this.mode !== 'hunt') this.vault.update(dt);
+    this.gear.update(dt);
     this.updateFog();
     this.map.update(dt);
     this.updateSpawns(dt);
@@ -595,7 +645,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.fight.update(dt);
     this.hazards.update(dt);
     this.rebuildGrid();
-    this.skills.update(dt);
+    this.soulBank = Math.min(SOUL_STAMP.perSec, this.soulBank + SOUL_STAMP.perSec * dt);
+    this.skills.update(dt, this.keys.R.isDown);
     this.summons.update(dt);
     this.updateProjectiles(dt);
     this.updateBullets(dt);
@@ -648,7 +699,7 @@ export class GameScene extends Phaser.Scene implements World {
     const p = this.player;
     const moving = len > 0.1;
     if (act.dashing <= 0) {
-      const speed = BASE_MOVE_SPEED * st.speed * act.speedMul * (1 - Math.max(this.terrain.playerSlow, this.rules.playerSlow, this.fight.playerSlow)) * (1 - this.frostSlow);
+      const speed = BASE_MOVE_SPEED * st.speed * act.speedMul * (this.skills.hand.charging ? HAND.walk : 1) * (1 - Math.max(this.terrain.playerSlow, this.rules.playerSlow, this.fight.playerSlow)) * (1 - this.frostSlow);
       p.x += mx * speed * dt;
       p.y += my * speed * dt;
       const k = Math.min(1, dt * 7);
@@ -672,6 +723,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (act.ghostT > 0 || act.dashing > 0) this.heroImg.setAlpha(0.5);
     else if (this.iframes > 0) this.heroImg.setAlpha(Math.floor(this.iframes * 20) % 2 ? 0.45 : 1);
     else this.heroImg.setAlpha(1);
+    this.drawWeapon(dt, moving);
 
     if (st.regen > 0) run.heal(st.regen * dt);
     run.refillDrain(dt);
@@ -706,6 +758,22 @@ export class GameScene extends Phaser.Scene implements World {
       g.fillStyle(0x69ffd4).fillRect(p.x - w / 2, p.y + 24, Math.round((w * run.tempoBonus) / run.tempoMax), 3);
     }
     if (this.wardUp) g.lineStyle(2, 0xc0cbdc, 0.9).strokeCircle(p.x, p.y, 20);
+    if (run.grudge >= GRUDGE.min) this.hazards.gauge(p.x, p.y, 23, run.grudge / GRUDGE.cap, 0xff706d, 2);
+  }
+
+  /** อาวุธในมือ: ถือข้างตัวตามทางที่หัน เหวี่ยงตอนพุ่งหรือร่ายเอง (หน้าตาเท่านั้น) */
+  private drawWeapon(dt: number, moving: boolean): void {
+    const im = this.weaponImg;
+    if (!im.visible) return;
+    if (this.swingT > 0) this.swingT = Math.max(0, this.swingT - dt);
+    const { x, y, alpha, flipX } = this.heroImg;
+    const side = flipX ? -1 : 1;
+    const swing = this.swingT > 0 ? Math.sin((1 - this.swingT / SWING) * Math.PI) * 100 : 0;
+    im.setPosition(x + side * 13, y + 11 + (moving ? Math.round(Math.sin(this.now * 14)) : 0)).setFlipX(flipX).setAngle(side * (12 + swing)).setAlpha(alpha);
+  }
+
+  swing(): void {
+    this.swingT = SWING;
   }
 
   // ── เล็งเอง (คลิกขวาค้าง) และล็อกเป้า (แตะศัตรู)
@@ -811,7 +879,9 @@ export class GameScene extends Phaser.Scene implements World {
       if (heavy) this.actions.evaded();
       return;
     }
-    let dmg = Math.max(1, amount * this.actions.takenMul * this.run.world.taken * (1 - armorCut(this.run.stats.armor)));
+    /** ก่อนหักเกราะ (ความแค้นของบรัมสะสมค่านี้) */
+    const raw = amount * this.run.world.taken;
+    let dmg = Math.max(1, raw * this.actions.takenMul * (1 - this.summons.shelter) * (1 - armorCut(this.run.stats.armor)));
     if (this.iframes > 0) {
       // เพิ่งโดนตี: กันเฉพาะดาเมจที่เบากว่าหรือเท่ากัน (ยืนในแอ่งพิษเพื่อกันท่าหนักไม่ได้)
       if (dmg <= this.lastDmg) return;
@@ -831,10 +901,13 @@ export class GameScene extends Phaser.Scene implements World {
     this.run.hp -= dmg;
     this.run.tempo.calm = 0;
     this.run.hitsTaken++;
+    this.run.streak = 0;
     sfx('hurt');
     if (settings.shake) this.cameras.main.shake(120, 0.006);
     this.cameras.main.flash(80, 120, 0, 0, false);
-    if (this.run.hero.passive === 'hide') this.splashHide();
+    this.skills.onHurt();
+    if (this.run.passive.id === 'hide') this.splashHide();
+    if (this.run.passive.id === 'grudge') this.run.grudge = Math.min(GRUDGE.cap, this.run.grudge + raw);
     if (this.run.hp <= 0) {
       this.run.hp = 0;
       this.run.killer = by;
@@ -878,7 +951,7 @@ export class GameScene extends Phaser.Scene implements World {
     }
     const bossFight = !final && !!this.stageBoss?.alive && this.stageBoss.id === this.stageBossId;
     this.spawnAcc +=
-      wave.rate * tierMul(tier.spawn, run.stage) * this.director.spawnMul * this.objectives.spawnMul * this.rules.spawnMul * run.world.spawn * (run.cursed('swarm') ? 1.35 : 1) * (bossFight ? STAGE_BOSS_SPAWN : 1) * dt;
+      wave.rate * tierMul(tier.spawn, run.stage) * this.director.spawnMul * this.objectives.spawnMul * (this.vault.active ? 0.4 : 1) * this.rules.spawnMul * run.world.spawn * (run.cursed('swarm') ? 1.35 : 1) * (bossFight ? STAGE_BOSS_SPAWN : 1) * dt;
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
       if (this.enemyCount >= MAX_ENEMIES) {
@@ -1491,6 +1564,17 @@ export class GameScene extends Phaser.Scene implements World {
     this.bullets.push(bl);
   }
 
+  cutBullets(x: number, y: number, r: number): number {
+    let n = 0;
+    for (const b of this.bullets) {
+      if (b.life <= 0 || (b.x - x) ** 2 + (b.y - y) ** 2 > r * r) continue;
+      b.life = 0; // updateBullets เก็บในเฟรมนี้
+      this.fx.burst(b.x, b.y, 0xffd0d4, 3);
+      n++;
+    }
+    return n;
+  }
+
   private rebuildGrid(): void {
     this.grid.clear();
     for (const e of this.enemies) if (e.hideT <= 0) this.grid.insert(e);
@@ -1610,7 +1694,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (!e.alive || e.hideT > 0 || e.def.kind === 'warden') return;
     const run = this.run;
     const st = run.stats;
-    let dmg = base * (dtype === 'phys' ? st.physDmg : st.magicDmg) * run.hoardMul * (1 + run.tempoBonus);
+    let dmg = base * (dtype === 'phys' ? st.physDmg : st.magicDmg) * run.hoardMul * (1 + run.tempoBonus + run.cloakBonus);
     // ของในฉาก: ไม่มีคริ ธาตุ หรือสถานะ
     if (e.def.kind === 'prop') {
       e.hp -= dmg;
@@ -1618,11 +1702,11 @@ export class GameScene extends Phaser.Scene implements World {
       if (e.hp <= 0) this.killEnemy(e);
       return;
     }
-    const passive = run.hero.passive;
+    const passive = run.passive.id;
     const own = run.getSkill(skillId);
     const f = own?.flags;
     const boss = e.def.kind !== 'normal';
-    if (dtype === 'phys' && e.hex > 0) dmg *= 1 + HEX_PER_STACK * e.hex;
+    if (dtype === 'phys' && e.hex > 0) dmg *= 1 + (passive === 'contagion' ? CONTAGION.perStack : HEX_PER_STACK) * e.hex;
     if (e.shockT > 0) dmg *= 1 + (run.reso.shock ? RESO.shockAmp : SHOCK_AMP);
     if (e.vulnT > 0) dmg *= 1 + e.vuln;
     if (this.rules.inLight(e.x, e.y)) dmg *= LIGHT_AMP;
@@ -1630,6 +1714,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (f?.execute && e.hp < e.maxHp * 0.3) dmg *= 1 + f.execute;
     if (f?.bossDmg && (boss || e.elite)) dmg *= 1 + f.bossDmg;
     if (f?.shatter && (e.chillT > 0 || e.slowT > 0 || e.stunT > 0)) dmg *= 1 + f.shatter;
+    if (f?.near) dmg *= Math.hypot(e.x - this.player.x, e.y - this.player.y) - e.radius <= NEAR_STAMP.r ? 1 + f.near : 1 - NEAR_STAMP.far;
     const blocked = this.guarded(e, skillId, fromX, fromY);
     if (blocked) dmg *= 0.25;
 
@@ -1641,9 +1726,15 @@ export class GameScene extends Phaser.Scene implements World {
       e.marked = false;
     } else if (passive === 'mark' && Math.random() < MARK_CHANCE) {
       e.marked = true;
+    } else if (passive === 'backstab' && (this.now < e.openAt || this.behind(e, fromX, fromY))) {
+      crit = true;
+      critMult += BACKSTAB.bonus;
     }
-    if (crit) dmg *= critMult;
-    if (passive === 'hex' && dtype === 'magic') {
+    if (crit) {
+      dmg *= critMult;
+      this.skills.chain('crit');
+    }
+    if ((passive === 'hex' || passive === 'contagion') && dtype === 'magic') {
       e.hex = Math.min(HEX_MAX_STACKS, e.hex + 1);
       e.hexT = HEX_DURATION;
     }
@@ -1685,16 +1776,44 @@ export class GameScene extends Phaser.Scene implements World {
         this.fx.burst(x, y, own!.def.color, 4);
         for (const o of this.inRadius(x, y, f.explode)) if (o !== e) this.rawDamage(o, dmg * 0.6, skillId);
       }
+      if (f.blast && this.takeBlast(skillId)) {
+        const { x, y } = e;
+        this.fx.ring(x, y, f.blast, own!.def.color, 0.2);
+        for (const o of this.inRadius(x, y, f.blast)) if (o !== e) this.rawDamage(o, dmg * BLAST_STAMP.dmg, skillId);
+      }
     }
     if (e.alive && e.hp <= 0) {
       const worth = CURVE.worth[run.stage];
       if (f?.reap) run.healOnKill(f.reap * worth);
+      if (f?.soul && this.soulBank > 0) {
+        const cut = Math.min(f.soul, this.soulBank);
+        this.soulBank -= cut;
+        this.actions.hasten(cut);
+      }
       // เหรียญจากการกำจัด: กิ่ง "ละโมบ" และสกิลเหรียญส่งวิญญาณ (เฉพาะศัตรูธรรมดา ไม่ซ้อนกับรางวัลของบอส)
       const coinP = (f?.coin ?? 0) + (own?.def.behaviour === 'toss' ? TOLL_DROP[own.evolved ? 1 : 0] : 0);
       const { x, y } = e;
       this.killEnemy(e);
       if (!e.alive && coinP > 0 && !boss && Math.random() < coinP * worth) this.dropCoins(x, y, 1);
     }
+  }
+
+  /** การโจมตีมาจากด้านหลังของศัตรู (ศัตรูหันเข้าหาผู้เล่นเสมอ) */
+  private behind(e: Enemy, fromX?: number, fromY?: number): boolean {
+    if (fromX === undefined || fromY === undefined) return false;
+    const { x, y } = this.player;
+    return (x - e.x) * (fromX - e.x) + (y - e.y) * (fromY - e.y) < 0;
+  }
+
+  /** ตราระเบิด: ใช้โควตา 1 ครั้ง (สกิลที่โดนถี่มากจะระเบิดได้เท่าโควตา) */
+  private takeBlast(skillId: string): boolean {
+    let b = this.blastBank.get(skillId);
+    if (!b) this.blastBank.set(skillId, (b = { n: BLAST_STAMP.bank, at: this.now }));
+    b.n = Math.min(BLAST_STAMP.bank, b.n + (this.now - b.at) * BLAST_STAMP.perSec);
+    b.at = this.now;
+    if (b.n < 1) return false;
+    b.n--;
+    return true;
   }
 
   popText(x: number, y: number, text: string, color: number): void {
@@ -1887,12 +2006,15 @@ export class GameScene extends Phaser.Scene implements World {
     ) {
       return this.themeAI.fall(e);
     }
-    const { x, y, def, elite, affix, maxHp, poison, poisonDps, poisonSrc, bounty } = e;
+    const { x, y, def, elite, affix, maxHp, poison, poisonDps, poisonSrc, bounty, hex } = e;
+    if (e.burnT > 0 && e.burnSrc === 'ember_trail') this.skills.kindle(x, y);
     const hit = e.damage;
     const run = this.run;
     const stageBoss = e === this.stageBoss && e.id === this.stageBossId;
     const worth = CURVE.worth[run.stage];
     run.kills++;
+    run.streak++;
+    this.skills.chain('kills');
     run.killsBy[def.id] = (run.killsBy[def.id] ?? 0) + 1;
     if (elite) run.eliteKills++;
     if (def.light) this.rules.addLight(x, y);
@@ -1929,7 +2051,10 @@ export class GameScene extends Phaser.Scene implements World {
         // บอสปิดด่าน: ภาชนะวิญญาณ (+1 ช่องสกิล) แล้วเลือกเส้นทางไปด่านถัดไป
         this.stageBoss = null;
         this.dropPickup('vessel', x, y - 24, 1);
-        this.delay(ROUTE_DELAY, () => this.queueModal('route'));
+        this.delay(ROUTE_DELAY, () => {
+          this.queueModal('chain');
+          this.queueModal('route');
+        });
       }
       return;
     }
@@ -1945,6 +2070,11 @@ export class GameScene extends Phaser.Scene implements World {
     if (elite) {
       // ไอเทมผสมต่อกันได้ หีบจึงไม่ใช่ของแน่นอนจากอีลิตอีกต่อไป (ไม่งั้นได้วัตถุโบราณครบตั้งแต่กลางรอบ) — อีลิตให้เหรียญเป็นหลัก
       if (Math.random() < ELITE_CHEST_CHANCE) this.dropPickup('chest', x, y + 10, 1);
+      if (this.stampDrops < STAMP_DROP.perStage && Math.random() < ++this.stampDry * STAMP_DROP.step) {
+        this.stampDry = 0;
+        this.stampDrops++;
+        this.dropPickup('stamp', x, y - 12, 1);
+      }
       this.dropCoins(x, y, Math.round((4 + Math.floor(Math.random() * 4)) * PACE) + (bounty ? 8 : 0));
     } else {
       if (Math.random() < COIN_CHANCE * worth) this.dropCoins(x, y, 1);
@@ -1969,6 +2099,17 @@ export class GameScene extends Phaser.Scene implements World {
       this.delay(0.08, () => {
         this.fx.burst(x, y, 0xffb061, 6);
         for (const o of this.inRadius(x, y, 70)) this.rawDamage(o, Math.max(20, maxHp * 0.4), 'corpse');
+      });
+    }
+    // คำสาปลาม (มอร์โรว์): ตัวที่ติดเต็มตายแล้วส่งต่อให้ทุกตัวรอบข้าง (ไม่ทำดาเมจ จึงไม่ลูกโซ่เอง)
+    if (hex >= HEX_MAX_STACKS && run.passive.id === 'contagion') {
+      this.delay(0.05, () => {
+        this.fx.ring(x, y, CONTAGION.r, 0xd176d0, 0.25);
+        for (const o of this.inRadius(x, y, CONTAGION.r)) {
+          if (o.def.kind === 'prop' || o.def.kind === 'warden') continue;
+          o.hex = HEX_MAX_STACKS;
+          o.hexT = HEX_DURATION;
+        }
       });
     }
     if (run.fx.plague > 0 && poison > 0) {
@@ -2047,6 +2188,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.dropPickup('chest', x, y, 1);
     this.dropCoins(x, y - 10, HUNT.coins);
     if (has(HUNT.core)) this.dropPickup('core', x - 26, y, 1);
+    if (has(HUNT.stamp)) this.dropPickup('stamp', x, y - 30, 1);
     if (has(HUNT.vessel)) this.dropPickup('vessel', x + 26, y, 1);
     this.run.heal(this.run.stats.maxHp * HUNT.heal);
     this.toast(t('huntRest', { n, max: HUNT_TOTAL }), 'item');
@@ -2064,6 +2206,7 @@ export class GameScene extends Phaser.Scene implements World {
     if (shop) this.director.start('merchant');
     this.huntNextAt = this.now + (shop ? HUNT.shopRest : HUNT.rest);
     this.dealCards(HUNT.cards[n - 1]);
+    if ((HUNT.chain as readonly number[]).includes(n)) this.queueModal('chain');
   }
 
   /** ทำพิธีที่แท่นบูชาสำเร็จ: ได้การ์ดเลเวลอัป 1 ใบ + สุ่มใหม่ 1 ครั้ง + ฟื้น HP */
@@ -2089,6 +2232,12 @@ export class GameScene extends Phaser.Scene implements World {
     for (const el of ELEMENT_IDS) {
       if (run.reso[el] && !this.resoSeen[el]) this.toast(t('resoOn', { el: t(ELEMENTS[el].name), fx: t(ELEMENTS[el].resonance) }), 'item');
       this.resoSeen[el] = run.reso[el];
+    }
+    for (const p of run.pairs) {
+      if (this.pairsSeen.has(p.id)) continue;
+      this.pairsSeen.add(p.id);
+      sfx('evolve');
+      this.toast(t('pairOn', { name: t(p.name), desc: t(p.desc) }), 'item');
     }
     // ตื่นรู้นอกหน้าต่างเลือก (เช่น เก็บไอเทมคู่จากหีบ) ก็ต้องได้เลือกกิ่งตื่นรู้ทันที
     if (run.pendingMutation()) this.queueModal('mutate');
@@ -2171,6 +2320,7 @@ export class GameScene extends Phaser.Scene implements World {
       }
 
       if (dead) {
+        if (!p.child && this.run.getSkill(p.skillId)?.flags.plant) this.summons.plant(p);
         p.kill();
         this.projectiles[i] = this.projectiles[this.projectiles.length - 1];
         this.projectiles.pop();
@@ -2226,7 +2376,7 @@ export class GameScene extends Phaser.Scene implements World {
         dead = true;
       }
       // สิ่งกีดขวางกันกระสุนศัตรู: ใช้เป็นที่กำบังได้
-      if (!dead && (this.frame + i) % 2 === 0 && this.terrain.blocked(b.x, b.y)) {
+      if (!dead && (((this.frame + i) % 2 === 0 && this.terrain.blocked(b.x, b.y)) || this.gear.stops(b.x, b.y))) {
         this.fx.burst(b.x, b.y, 0xc0cbdc, 3);
         dead = true;
       }
@@ -2343,6 +2493,11 @@ export class GameScene extends Phaser.Scene implements World {
           this.toast(t('slotFull'), 'info');
         }
         break;
+      case 'stamp':
+        sfx('chest');
+        this.fx.ring(p.x, p.y, 80, 0xfeae34, 0.5);
+        this.giveStamp();
+        break;
     }
   }
 
@@ -2423,6 +2578,24 @@ export class GameScene extends Phaser.Scene implements World {
         bus.emit('ui:bounty', this.bountyOffer);
         return;
       }
+      case 'stamp': {
+        if (this.stampsOwed <= 0) return this.processModals();
+        this.stampsOwed--;
+        this.stampOffer = run.rollStamps(STAMP_PICKS, this.rng);
+        if (!this.stampOffer.length) return this.processModals();
+        sfx('evolve');
+        this.openModal();
+        bus.emit('ui:stamp', this.stampOffer);
+        return;
+      }
+      case 'chain': {
+        this.chainOffer = run.rollChains(CHAIN_PICKS, this.rng);
+        if (!this.chainOffer.length) return this.processModals();
+        sfx('evolve');
+        this.openModal();
+        bus.emit('ui:chain', this.chainOffer);
+        return;
+      }
       default:
         sfx('levelup');
         this.offer = run.generateOffer();
@@ -2443,7 +2616,43 @@ export class GameScene extends Phaser.Scene implements World {
     if (this.run.pendingMutation()) {
       if (!this.modalQueue.includes('mutate')) this.modalQueue.unshift('mutate');
     } else if (this.run.cores > 0 && this.run.evolvable().length && !this.modalQueue.includes('core')) this.modalQueue.unshift('core');
+    if (this.stampsOwed > 0 && !this.modalQueue.includes('stamp')) this.modalQueue.push('stamp');
     this.processModals();
+  }
+
+  // ── ตราประทับ
+  /** ได้ตรา 1 ดวง: เลือก 1 จาก 3 แล้วติดสกิลทันที */
+  giveStamp(): void {
+    this.stampsOwed++;
+    this.queueModal('stamp');
+  }
+
+  private chooseStamp(id: StampId): void {
+    if (!this.modalOpen || !this.stampOffer.includes(id)) return;
+    this.stampOffer = [];
+    this.run.stampBag.push(id);
+    sfx('evolve');
+    // ไปหน้าติดตราต่อเลย: ดวงที่เพิ่งได้ถูกเลือกไว้ให้แล้ว
+    bus.emit('ui:stamps', id);
+  }
+
+  private chooseChain(i: number): void {
+    const c = this.chainOffer[i];
+    if (!this.modalOpen || !c) return;
+    this.chainOffer = [];
+    this.run.chains.push(c);
+    const s = this.run.getSkill(c.skill)!;
+    sfx('evolve');
+    this.toast(t('chainGot', { on: t(CHAIN_ON[c.on].name), skill: t(s.evolved ? s.def.evoName : s.def.name) }), 'item');
+    this.closeModal();
+  }
+
+  private moveStamp(id: string, from: string, to: string): void {
+    if (!this.modalOpen && !this.pausedByUser) return;
+    if (!this.run.moveStamp(id, from, to)) return void sfx('block');
+    sfx('evolve');
+    this.afterBuildChange();
+    bus.emit('ui:stamps', id, to);
   }
 
   private emitOffer(): void {
@@ -2484,6 +2693,7 @@ export class GameScene extends Phaser.Scene implements World {
     sfx('evolve');
     this.fx.ring(this.player.x, this.player.y, 160, s.def.color, 0.6, this.player);
     bus.emit('ui:toast', t('awakened', { name: t(s.def.evoName) }), 'item');
+    this.afterBuildChange();
     this.closeModal();
   }
 
@@ -2614,6 +2824,9 @@ export class GameScene extends Phaser.Scene implements World {
       case 'card':
         this.modalQueue.unshift('levelup');
         break;
+      case 'stamp':
+        this.giveStamp();
+        break;
     }
     sfx('chest');
     this.closeModal();
@@ -2697,6 +2910,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.fight.end();
     this.squadAt = [];
     this.waveKey = -1;
+    this.stampDrops = 0;
 
     const seed = Math.floor(this.rng() * 1e9);
     this.rules.beginStage(this.theme, seed);
@@ -2706,6 +2920,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.decor.setTheme(this.theme);
     this.terrain.setTheme(this.theme, seed, p.x, p.y);
     this.map.beginStage();
+    this.gear.clear();
+    this.vault.beginStage();
     this.summons.clearField();
     this.hazards.clear();
     this.fogDark = -1; // สีหมอกเปลี่ยนตามฉาก: บังคับวาดใหม่
@@ -2757,6 +2973,10 @@ export class GameScene extends Phaser.Scene implements World {
       breaks: run.breaks,
       flawless: run.bossLog.filter((b) => b.hits === 0).length,
       sGrades: run.bossLog.filter((b) => b.grade === 'S').length,
+      perfects: run.perfects,
+      hits: run.hitsTaken,
+      bosses: run.bossLog.length,
+      dealt: run.dealt,
       dailyDate: this.init_.dailyDate,
       hunt,
       cleared: this.clearRewards,

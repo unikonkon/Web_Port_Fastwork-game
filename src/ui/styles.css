@@ -2074,7 +2074,7 @@ body[data-screen='map'] #toasts {
   display: none;
 }
 /* หน้าต่างการ์ดกลางรอบ: ข้อความแจ้งเหตุการณ์ (เช่น "ค่าหัวสำเร็จ") ต้องไม่ทับหัวข้อ — เลื่อนไปชิดขอบล่างจอ */
-body:is([data-screen='mutate'], [data-screen='forge'], [data-screen='shrine'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty'], [data-screen='pause']) #toasts {
+body:is([data-screen='mutate'], [data-screen='forge'], [data-screen='shrine'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty'], [data-screen='stamp'], [data-screen='stamps'], [data-screen='chain'], [data-screen='pause']) #toasts {
   top: auto;
   bottom: 14px;
 }
@@ -2356,11 +2356,11 @@ ul.plain li.sub-li .path {
     gap: 6px;
   }
   /* จอเตี้ย: การ์ดสูงจนถึงขอบล่าง ข้อความแจ้งจึงย้ายไปชิดขอบบน (เหนือหัวข้อ) และตัวเล็กลง */
-  body:is([data-screen='mutate'], [data-screen='forge'], [data-screen='shrine'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty']) #toasts {
+  body:is([data-screen='mutate'], [data-screen='forge'], [data-screen='shrine'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty'], [data-screen='stamp'], [data-screen='stamps'], [data-screen='chain']) #toasts {
     top: 2px;
     bottom: auto;
   }
-  body:is([data-screen='mutate'], [data-screen='forge'], [data-screen='shrine'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty']) .toast {
+  body:is([data-screen='mutate'], [data-screen='forge'], [data-screen='shrine'], [data-screen='route'], [data-screen='pact'], [data-screen='bounty'], [data-screen='stamp'], [data-screen='stamps'], [data-screen='chain']) .toast {
     padding: 1px 12px;
     font-size: 13px;
   }
@@ -2821,4 +2821,42 @@ ul.plain li.sub-li .path {
     grid-template-columns: 1fr 1fr;
     font-size: 13px;
   }
+}
+
+/* ───────── ตราประทับ และปุ่มร่ายเอง ───────── */
+.act[hidden] {
+  display: none;
+}
+.act.gold {
+  background: var(--gold);
+  border-color: var(--ink);
+}
+.st-slots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+  vertical-align: -3px;
+}
+.st-slots i {
+  width: 16px;
+  height: 16px;
+  border: 2px dashed var(--pale);
+  opacity: 0.5;
+}
+.stamp-note {
+  min-height: 2.7em;
+}
+.stamp-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+@media (max-height: 520px) {
+  body[data-screen='stamps'] .shop > .sub {
+    display: none;
+  }
+  .stamp-note {
+    min-height: 0;
+  }
+}
+.stamp-grid .shop-row.on {
+  color: var(--teal);
 }

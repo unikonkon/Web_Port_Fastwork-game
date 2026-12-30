@@ -1,18 +1,21 @@
 import { BANISHES_PER_RUN, MAX_ITEM_SLOTS, MAX_SKILL_SLOTS, OFFER_COUNT, REROLLS_PER_RUN, SKILL_MAX_LEVEL, START_SKILL_SLOTS } from '../config';
 import type { Rng } from '../core/rng';
 import type { Element, L, Stats } from '../core/types';
+import { CHAIN_IDS, CHAIN_MAX, type Chain } from '../data/chains';
 import type { CurseId, OmenDef } from '../data/curses';
 import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
-import { BASE_STATS, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef } from '../data/heroes';
+import { BASE_STATS, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef, type PassiveDef } from '../data/heroes';
 import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, TEMPO, type ItemDef, type ItemFx } from '../data/items';
 import { limitCast, type Cast } from '../data/limits';
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
 import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
+import { PAIRS, type PairDef, type PairId } from '../data/pairs';
 import type { BossReport } from '../data/prowess';
 import { SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { TWISTS, type TwistId } from '../data/stages';
+import { isTimed, STAMP_MAP, STAMP_SLOTS, STAMPS, type StampDef, type StampId } from '../data/stamps';
 
 export interface OwnedSkill {
   def: SkillDef;
@@ -22,13 +25,20 @@ export interface OwnedSkill {
   /** การกลายพันธุ์ที่เลือกไว้ (สูงสุด 3: กิ่งละ 1 แบบ) */
   muts: MutationDef[];
   flags: MutFlags;
+  /** ตราประทับที่ติดอยู่ (ไม่เกิน STAMP_SLOTS) */
+  stamps: StampDef[];
   /** ขั้นลับคม (การ์ดหลังบิลด์เต็ม / ร้านค้า / แก่นวิญญาณ): ดาเมจ +HONE_STEP ต่อขั้น ไม่จำกัดขั้น */
   hone: number;
   /** ธาตุชั่วคราวของการโจมตีครั้งล่าสุด (ลูกเต๋ากระดูกสุ่มธาตุทุกครั้ง) — ไม่นับเป็นแหล่งธาตุ */
   el?: Element;
+  /** ตัวคูณดาเมจของการร่ายครั้งถัดไปครั้งเดียว (ตราพุ่ง) */
+  boost?: number;
   /** ค่าสกิลปัจจุบัน = ค่าของเลเวล/ร่างปลุกพลัง ปรับด้วยการกลายพันธุ์ */
   st: SkillStats;
 }
+
+/** เหตุผลที่ตราดวงหนึ่งติดสกิลนี้ไม่ได้ ('' = ติดได้) */
+export type StampBar = '' | 'timed' | 'near' | 'dup' | 'dash';
 
 export type OfferKind = 'skill_new' | 'skill_up' | 'item' | 'heal' | 'might' | 'hone' | 'vigor';
 
@@ -93,6 +103,8 @@ export class RunState {
   /** ท่าไม้ตายและการพุ่งหลบที่เลือกในชุดเตรียม */
   readonly ability: AbilityDef;
   readonly dashDef: DashDef;
+  /** ความสามารถติดตัวที่เลือก (แบบแรกหรือแบบที่สอง) */
+  readonly passive: PassiveDef;
   readonly charm: CharmDef;
   stats: Stats = { ...BASE_STATS };
   /** ผลพิเศษรวมจากไอเทม เครื่องราง และพันธสัญญา */
@@ -116,6 +128,8 @@ export class RunState {
   /** ไอเทมพื้นฐานที่เคยได้ในรอบนี้ (รวมที่ถูกผสมไปแล้ว) — จะไม่สุ่มซ้ำ */
   private readonly itemHistory = new Set<string>();
   cores = 0;
+  /** ตราประทับที่ถืออยู่แต่ยังไม่ได้ติดสกิล */
+  readonly stampBag: StampId[] = [];
   coins = 0;
   rerolls = REROLLS_PER_RUN;
   banishes = BANISHES_PER_RUN;
@@ -156,6 +170,12 @@ export class RunState {
   breaks = 0;
   /** ผลงานของบอสที่ล้มแล้ว ตามลำดับ */
   readonly bossLog: BossReport[] = [];
+  /** ความแค้น (บรัม): ดาเมจที่สะสมไว้ */
+  grudge = 0;
+  /** กำจัดติดต่อกันโดยไม่โดนตี (ผ้าคลุมทอง) */
+  streak = 0;
+  /** โซ่สกิลที่เลือกไว้ */
+  readonly chains: Chain[] = [];
   // ── สรุปผลรอบ
   /** ดาเมจที่ทำได้ แยกตามแหล่ง: id สกิล / 'ult' / 'dash' / 'corpse' (ดาเมจต่อเนื่องและปฏิกิริยานับให้สกิลที่ก่อ) */
   readonly dealt: Record<string, number> = {};
@@ -173,10 +193,12 @@ export class RunState {
     this.itemOk = opts.itemOk ?? (() => true);
     this.loadout = opts.loadout ?? DEFAULT_LOADOUT;
     this.ability = this.loadout.ult === 1 ? hero.ability2 : hero.ability;
+    this.passive = this.loadout.passive === 1 ? hero.passive2 : { id: hero.passive, name: hero.passiveName, desc: hero.passiveDesc };
     this.dashDef = DASH_MAP[this.loadout.dash];
     this.charm = CHARM_MAP[this.loadout.charm] ?? CHARM_MAP.none;
     this.rerolls = Math.max(0, this.rerolls + (this.charm.rerolls ?? 0));
     this.banishes = Math.max(0, this.banishes + (this.charm.banishes ?? 0));
+    this.skillSlots += this.charm.slots?.skill ?? 0;
     if (this.cursed('blind')) this.rerolls = this.banishes = 0;
     this.addSkill(hero.startSkill);
     this.hp = this.stats.maxHp;
@@ -184,6 +206,46 @@ export class RunState {
 
   cursed(id: CurseId): boolean {
     return this.curses.has(id);
+  }
+
+  /** ช่องไอเทม และช่องสกิลสูงสุด (เครื่องรางเปลี่ยนได้) */
+  get itemSlots(): number {
+    return this.charm.slots?.items ?? MAX_ITEM_SLOTS;
+  }
+
+  get maxSkillSlots(): number {
+    return MAX_SKILL_SLOTS + (this.charm.slots?.skill ?? 0);
+  }
+
+  /** ผ้าคลุมทอง: ดาเมจที่เพิ่มอยู่ตอนนี้ (0.3 = +30%) */
+  get cloakBonus(): number {
+    const c = this.charm.cloak;
+    return c ? Math.min(c.cap, this.streak * c.perKill) : 0;
+  }
+
+  /** สกิลคู่ที่ทำงานอยู่: ปลุกพลังครบทั้งสองสกิล */
+  hasPair(id: PairId): boolean {
+    const p = PAIRS.find((x) => x.id === id)!;
+    return !!this.getSkill(p.a)?.evolved && !!this.getSkill(p.b)?.evolved;
+  }
+
+  get pairs(): PairDef[] {
+    return PAIRS.filter((p) => this.hasPair(p.id));
+  }
+
+  /** โซ่ n เส้นให้เลือก: เงื่อนไขที่ยังไม่มี × สกิลที่ออกตามคูลดาวน์ (กระจายสกิลไม่ให้ซ้ำเท่าที่ทำได้) */
+  rollChains(n: number, rng: Rng = this.rng): Chain[] {
+    if (this.chains.length >= CHAIN_MAX) return [];
+    const pick = <T>(list: T[]): T => list.splice(Math.floor(rng() * list.length), 1)[0];
+    const on = CHAIN_IDS.filter((x) => !this.chains.some((c) => c.on === x));
+    const timed = this.skills.filter((s) => isTimed(s.def)).map((s) => s.def.id);
+    const out: Chain[] = [];
+    let left: string[] = [];
+    while (out.length < n && on.length && timed.length) {
+      if (!left.length) left = [...timed];
+      out.push({ on: pick(on), skill: pick(left) });
+    }
+    return out;
   }
 
   static xpFor(level: number): number {
@@ -312,7 +374,8 @@ export class RunState {
     }
     addMods(this.buff?.mods);
     addMods(this.omen?.def.mods);
-    if (this.hero.passive === 'legion') {
+    addMods(this.passive.mods);
+    if (this.passive.id === 'legion') {
       fx.minions += LEGION_MINIONS;
       fx.minionDmg += LEGION_DMG;
     }
@@ -334,6 +397,7 @@ export class RunState {
 
     const tw = TWISTS[this.twist];
     const w: WorldMods = { spawn: tw.spawn ?? 1, enemySpeed: tw.speed ?? 1, enemyHp: tw.hp ?? 1, taken: this.omen?.def.taken ?? 1, elite: tw.elite ?? 1, dark: tw.dark ?? 0 };
+    w.taken *= this.charm.cloak?.taken ?? 1;
     for (const p of this.pacts) {
       w.spawn *= p.spawn ?? 1;
       w.enemySpeed *= p.enemySpeed ?? 1;
@@ -371,14 +435,14 @@ export class RunState {
   /** คำนวณค่าสกิลใหม่หลังเลเวล/ร่าง/การกลายพันธุ์เปลี่ยน */
   private refresh(o: OwnedSkill): void {
     o.st = this.statsWith(o, o.muts);
-    o.flags = mergeFlags(o.muts);
+    o.flags = mergeFlags([...o.muts, ...o.stamps]);
   }
 
-  /** ค่าสกิลถ้ามีการกลายพันธุ์ชุดนี้ (รวมเลเวล ร่างปลุกพลัง และขั้นลับคม) */
+  /** ค่าสกิลถ้ามีการกลายพันธุ์ชุดนี้ (รวมเลเวล ร่างปลุกพลัง ตราประทับ และขั้นลับคม) */
   statsWith(o: OwnedSkill, muts: readonly MutationDef[]): SkillStats {
-    const st = applyMutations(o.evolved ? o.def.evolved : o.def.levels[o.level - 1], muts);
+    const st = applyMutations(o.evolved ? o.def.evolved : o.def.levels[o.level - 1], [...muts, ...o.stamps]);
     // หนังพิษ (บรัม): สกิลที่ไม่ใช่สายยิง/อัญเชิญแรงขึ้น — รวมไว้ที่นี่ ตัวเลขบนการ์ดจึงตรงกับในสนาม
-    const k = (1 + HONE_STEP * o.hone) * (this.hero.passive === 'hide' && o.def.kind === 'other' ? 1 + HIDE_DMG : 1);
+    const k = (1 + HONE_STEP * o.hone) * (this.passive.id === 'hide' && o.def.kind === 'other' ? 1 + HIDE_DMG : 1);
     if (k !== 1) st.damage = Math.round(st.damage * k * 10) / 10;
     return st;
   }
@@ -390,13 +454,20 @@ export class RunState {
     return limitCast(o.def.behaviour, o.st, bonus, this.stats.area, o.flags.volley);
   }
 
-  /** ตัวเลขที่แสดงบนการ์ด = ค่าที่ใช้จริง (change = ถ้าเปลี่ยนกิ่ง / ลับคม / ปลุกพลัง) */
-  shown(o: OwnedSkill, change: Partial<Pick<OwnedSkill, 'muts' | 'hone' | 'evolved'>> = {}): SkillStats {
+  /** ตัวเลขที่แสดงบนการ์ด = ค่าที่ใช้จริง (change = ถ้าเปลี่ยนกิ่ง / ลับคม / ปลุกพลัง / ย้ายตรา) */
+  shown(o: OwnedSkill, change: Partial<Pick<OwnedSkill, 'muts' | 'hone' | 'evolved' | 'stamps'>> = {}): SkillStats {
     const next = { ...o, ...change };
     next.st = this.statsWith(next, next.muts);
-    next.flags = mergeFlags(next.muts);
+    next.flags = mergeFlags([...next.muts, ...next.stamps]);
     const c = this.cast(next);
     return { ...c.st, area: c.area };
+  }
+
+  /** สกิลนี้ถ้าติดตราชุดนี้ (ใช้เทียบตัวเลขก่อนย้ายเท่านั้น) */
+  withStamps(o: OwnedSkill, stamps: StampDef[]): OwnedSkill {
+    const next = { ...o, stamps };
+    this.refresh(next);
+    return next;
   }
 
   getSkill(id: string): OwnedSkill | undefined {
@@ -405,7 +476,7 @@ export class RunState {
 
   addSkill(id: string): OwnedSkill {
     const def = SKILL_MAP[id];
-    const o: OwnedSkill = { def, level: 1, evolved: false, timer: 0.3, muts: [], flags: {}, hone: 0, st: def.levels[0] };
+    const o: OwnedSkill = { def, level: 1, evolved: false, timer: 0.3, muts: [], flags: {}, stamps: [], hone: 0, st: def.levels[0] };
     this.refresh(o);
     this.skills.push(o);
     this.recompute();
@@ -467,6 +538,66 @@ export class RunState {
     return true;
   }
 
+  // ── ตราประทับ
+  /** มีตราอย่างน้อยหนึ่งดวง (ในถุงหรือบนสกิล) */
+  get hasStamps(): boolean {
+    return this.stampBag.length > 0 || this.skills.some((s) => s.stamps.length > 0);
+  }
+
+  /** สกิลที่ผู้เล่นต้องกดร่ายเอง (มีได้สกิลเดียว) */
+  get handSkill(): OwnedSkill | undefined {
+    return this.skills.find((s) => s.flags.hand);
+  }
+
+  /** ตราดวงนี้ติดสกิลนี้ได้ไหม */
+  stampBar(id: string, s: OwnedSkill): StampBar {
+    const d = STAMP_MAP[id];
+    if (s.stamps.includes(d)) return 'dup';
+    if (d.timed && !isTimed(s.def)) return 'timed';
+    if (id === 'near' && (s.def.behaviour === 'orbit' || s.def.behaviour === 'aura')) return 'near';
+    // กิ่งที่เลือกไว้ทำให้พุ่งแล้วร่ายทันทีอยู่แล้ว: ตราพุ่งมีแต่ข้อเสีย, ตราลงมือทำให้กิ่งนั้นหมดความหมาย
+    if ((id === 'dash' || id === 'hand') && s.muts.some((m) => m.flags?.dashCast)) return 'dash';
+    return '';
+  }
+
+  /** ตราบนสกิลนี้หลังติดดวงใหม่ และดวงที่ถูกดันออก (ดวงที่อยู่ด้วยกันไม่ได้ หรือดวงเก่าสุดเมื่อช่องเต็ม) */
+  stampsAfter(id: string, s: OwnedSkill): { next: StampDef[]; out: StampDef[] } {
+    const d = STAMP_MAP[id];
+    const out = s.stamps.filter((x) => x.id === d.clash);
+    const keep = s.stamps.filter((x) => !out.includes(x));
+    while (keep.length >= STAMP_SLOTS) out.push(keep.shift()!);
+    return { next: [...keep, d], out };
+  }
+
+  /** ย้ายตราจากถุง (from = '') หรือจากสกิล ไปติดสกิล to (to = '' คือถอดเก็บเข้าถุง) */
+  moveStamp(id: string, from: string, to: string): boolean {
+    const d = STAMP_MAP[id];
+    const src = this.getSkill(from);
+    const dst = this.getSkill(to);
+    if (!d || from === to || (to && (!dst || this.stampBar(id, dst)))) return false;
+    if (from ? !src?.stamps.includes(d) : !this.stampBag.includes(d.id)) return false;
+    if (src) src.stamps.splice(src.stamps.indexOf(d), 1);
+    else this.stampBag.splice(this.stampBag.indexOf(d.id), 1);
+    if (dst) {
+      const { next, out } = this.stampsAfter(id, dst);
+      dst.stamps = next;
+      this.stampBag.push(...out.map((x) => x.id));
+      this.refresh(dst);
+    } else this.stampBag.push(d.id);
+    if (src) this.refresh(src);
+    this.recompute(); // ตราเพลิง/เหมันต์เปลี่ยนจำนวนแหล่งธาตุ
+    return true;
+  }
+
+  /** สุ่มตรา n ดวงไม่ซ้ำกัน เฉพาะดวงที่มีสกิลให้ติดได้ (ตราลงมือมีได้ดวงเดียวต่อรอบ) */
+  rollStamps(n: number, rng: Rng = this.rng): StampId[] {
+    const owned = [...this.stampBag, ...this.skills.flatMap((s) => s.stamps.map((x) => x.id))];
+    const pool = STAMPS.filter((d) => !(d.id === 'hand' && owned.includes('hand')) && this.skills.some((s) => !this.stampBar(d.id, s))).map((d) => d.id);
+    const out: StampId[] = [];
+    while (out.length < n && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+    return out;
+  }
+
   /** แก่นวิญญาณที่ถืออยู่ใช้หลอมได้ (มีกิ่งให้เปลี่ยน หรือมีสกิลให้ลับคม) */
   get canForge(): boolean {
     return this.cores > 0 && this.skills.some((s) => s.evolved || s.muts.length > 0);
@@ -503,7 +634,7 @@ export class RunState {
 
   /** เปิดช่องสกิลเพิ่ม 1 ช่อง — คืน false ถ้าเต็มแล้ว */
   addSlot(): boolean {
-    if (this.skillSlots >= MAX_SKILL_SLOTS) return false;
+    if (this.skillSlots >= this.maxSkillSlots) return false;
     this.skillSlots++;
     return true;
   }
@@ -538,7 +669,7 @@ export class RunState {
   }
 
   private eligibleItems(): ItemDef[] {
-    const full = this.items.length >= MAX_ITEM_SLOTS;
+    const full = this.items.length >= this.itemSlots;
     // ช่องเต็ม: ยังรับชิ้นที่ผสมกับของที่ถืออยู่ได้ทันที (ผสมแล้วจำนวนช่องเท่าเดิม)
     return BASE_ITEMS.filter((i) => !this.itemHistory.has(i.id) && !this.banned.has(i.id) && this.itemOk(i) && (!full || !!this.partnerHeld(i.id)));
   }
@@ -600,7 +731,7 @@ export class RunState {
   buy(i: number): { ok: boolean; combined?: ItemDef } {
     const e = this.shop[i];
     if (!e || e.sold || this.coins < e.price) return { ok: false };
-    if (e.kind === 'item' && this.items.length >= MAX_ITEM_SLOTS && !this.partnerHeld(e.id)) return { ok: false };
+    if (e.kind === 'item' && this.items.length >= this.itemSlots && !this.partnerHeld(e.id)) return { ok: false };
     this.coins -= e.price;
     e.sold = true;
     this.buys++;
@@ -730,7 +861,8 @@ export class RunState {
   whatIf(o: Offer): RunState {
     const c: RunState = Object.create(RunState.prototype);
     Object.assign(c, this, {
-      skills: this.skills.map((s) => ({ ...s, muts: [...s.muts] })),
+      skills: this.skills.map((s) => ({ ...s, muts: [...s.muts], stamps: [...s.stamps] })),
+      stampBag: [...this.stampBag],
       items: [...this.items],
       itemHistory: new Set(this.itemHistory),
       pacts: [...this.pacts],

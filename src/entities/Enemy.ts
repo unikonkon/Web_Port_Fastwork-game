@@ -28,6 +28,8 @@ export class Enemy {
   hex = 0;
   hexT = 0;
   marked = false;
+  /** แทงหลัง (เว็กซ์): เผยหลังจนถึงเวลานี้ */
+  openAt = 0;
   slow = 0;
   slowT = 0;
   attackT = 0;
@@ -131,6 +133,7 @@ export class Enemy {
     this.flash = 0;
     this.hex = this.hexT = 0;
     this.marked = false;
+    this.openAt = 0;
     this.slow = this.slowT = 0;
     this.attackT = def.phases ? def.phases[0].every : 0;
     this.affix = affix;

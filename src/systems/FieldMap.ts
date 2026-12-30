@@ -34,7 +34,7 @@ const TICK = 0.25;
 /** ที่มืด: เหลือเฉพาะสิ่งเหล่านี้ */
 export const IN_DARK: ReadonlySet<MarkKind> = new Set<MarkKind>(['goal', 'boss', 'warden', 'start']);
 /** ลำดับการวาด: ตัวท้ายอยู่บนสุด */
-const ORDER: MarkKind[] = ['start', 'shrine', 'chest', 'core', 'elite', 'merchant', 'event', 'goal', 'boss', 'warden', 'you'];
+const ORDER: MarkKind[] = ['start', 'shrine', 'chest', 'core', 'elite', 'merchant', 'event', 'key', 'goal', 'boss', 'warden', 'you'];
 
 /**
  * ข้อมูลของเรดาร์และแผนที่: อ่านจากระบบอื่นอย่างเดียว ไม่มีผลต่อการเล่น
@@ -97,7 +97,7 @@ export class FieldMap {
     for (const [key, s] of this.shrines) if (!terrain.shrineUsed(key)) out.push({ kind: 'shrine', x: s.x, y: s.y });
     for (const p of this.src.pickups()) {
       if (p.kind === 'chest') out.push({ kind: 'chest', x: p.x, y: p.y });
-      else if (p.kind === 'core' || p.kind === 'vessel') out.push({ kind: 'core', x: p.x, y: p.y });
+      else if (p.kind === 'core' || p.kind === 'vessel' || p.kind === 'stamp') out.push({ kind: 'core', x: p.x, y: p.y });
     }
     for (const e of this.src.enemies()) {
       if (!e.alive || e.hideT > 0) continue; // มุดดิน/หายตัวอยู่: ไม่เฉลยว่าจะโผล่ตรงไหน

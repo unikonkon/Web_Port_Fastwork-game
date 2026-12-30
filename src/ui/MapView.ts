@@ -10,7 +10,7 @@ export const MAP_PX = 2;
 const ZONE_COLOR: Record<ZoneKind, string> = { pool: C.green, spikes: C.slate, vent: C.maroon };
 const PATCH_COLOR = { web: C.pale, toxin: C.green, ember: C.gold } as const;
 /** อยู่นอกกรอบแล้วยังเกาะขอบบอกทิศ (ของอื่นหายไปเมื่อพ้นระยะ) */
-const STICKY: ReadonlySet<MarkKind> = new Set<MarkKind>(['goal', 'event', 'merchant', 'boss', 'warden', 'start']);
+const STICKY: ReadonlySet<MarkKind> = new Set<MarkKind>(['goal', 'event', 'merchant', 'key', 'boss', 'warden', 'start']);
 const CALM = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** มุมมอง: จุดกลางของสนาม + สเกล → ช่องพิกเซลบนผ้าใบ */

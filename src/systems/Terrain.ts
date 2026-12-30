@@ -145,6 +145,11 @@ export class Terrain {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
+  /** ตัวสุ่มประจำช่อง (ของในสนามอื่นใช้ร่วม: เริ่มที่ i ≥ 100) */
+  roll(cx: number, cy: number, i: number): number {
+    return this.hash(cx, cy, i);
+  }
+
   private image(tex: string, x: number, y: number, depth: number): Phaser.GameObjects.Image {
     const img = this.pool.pop() ?? this.scene.add.image(0, 0, tex);
     return img.setTexture(tex).setPosition(x, y).setDepth(depth).setScale(1).setAlpha(1).setTint(0xffffff).setFlipX(false).setVisible(true);

@@ -523,7 +523,7 @@ export class Director {
 
   /** ดวลเดี่ยวเริ่มไม่ได้ (บอส ผู้คุมวิญญาณ หรือสนามบังคับให้ย้ายที่) → เปลี่ยนเป็นแบบที่ไม่ได้อยู่ในรอบนี้ */
   private swap(kind: EventKind): EventKind {
-    if (kind !== 'duel' || (!this.w.threat && this.w.rules.canDuel)) return kind;
+    if (kind !== 'duel' || (!this.w.threat && !this.w.duel && this.w.rules.canDuel)) return kind;
     return (['ring', 'mimic', 'moon', 'gate'] as EventKind[]).find((k) => !this.order.includes(k)) ?? 'moon';
   }
 

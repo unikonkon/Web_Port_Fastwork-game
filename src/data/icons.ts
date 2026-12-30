@@ -70,6 +70,60 @@ const WISP = [
   '.....oooooo.....',
 ];
 
+const KEY = [
+  '................',
+  '....ooooo.......',
+  '...oYYYYyo......',
+  '..oYyoooyyo.....',
+  '..oYo...oyo.....',
+  '..oYo...oyo.....',
+  '..oYyoooyyo.....',
+  '...oyyyyyo......',
+  '....ooyYoo......',
+  '.....oyYoooo....',
+  '.....oyYyyyo....',
+  '.....oyYooo.....',
+  '.....oyYyyo.....',
+  '.....oyyooo.....',
+  '.....oooo.......',
+];
+
+const CHAIN = [
+  '................',
+  '..oooooo........',
+  '.olwwwllo.......',
+  '.olooooloo......',
+  '.olo..olwwwoo...',
+  '.olo.ooloolwlo..',
+  '.olooolo..oolo..',
+  '.ollllloo..olo..',
+  '..ooooolloolooo.',
+  '......olwwlllwlo',
+  '.......ooooloolo',
+  '..........olo.lo',
+  '..........oloolo',
+  '..........olllo.',
+  '...........ooo..',
+];
+
+const CAPE = [
+  '................',
+  '......oooo......',
+  '.....oYYYyo.....',
+  '....oYooooyo....',
+  '....oYo..oyo....',
+  '...oYYyooyyyo...',
+  '..oYYYykkyyyyo..',
+  '..oYYyyyyyyyyo..',
+  '..oYyyYyyyyyyo..',
+  '..oYyyYyyykyyo..',
+  '.oYYyyYyyykyyyo.',
+  '.oYyyyYyyykyyyo.',
+  '.oYyyYyyyykyyyo.',
+  '.oyyooyyyyooyyo.',
+  '..oo..oooo..oo..',
+];
+
 const BOLT = [
   '................',
   '.......ooooo....',
@@ -668,6 +722,36 @@ const SHADE = [
   '................',
 ];
 
+/** ตราประทับ: ครั่งกลมสีเดียวกันทุกดวง (c = สี, h = สีสว่าง) มีลาย 8×8 สี ink ประทับอยู่กลาง */
+const SEAL = [
+  '................',
+  '.....oooooo.....',
+  '...oohhhhccoo...',
+  '..ohhccccccccoo.',
+  '..ohcccccccccco.',
+  '.ohccccccccccco.',
+  '.ohccccccccccco.',
+  '.ohccccccccccco.',
+  '.occcccccccccco.',
+  '.occcccccccccco.',
+  '.occcccccccccco.',
+  '..occccccccccco.',
+  '..occccccccccoo.',
+  '...oocccccccoo..',
+  '.....ooooooo....',
+  '................',
+];
+const seal = (c: string, h: string, ink: string, glyph: string[]): IconDef => ({
+  px: SEAL.map((row, y) =>
+    [...row]
+      .map((ch, x) => {
+        if (glyph[y - 4]?.[x - 4] === '#') return ink;
+        return ch === 'c' ? c : ch === 'h' ? h : ch;
+      })
+      .join(''),
+  ),
+});
+
 export const ICONS: Record<string, IconDef> = {
   // ── สกิล
   arcane_bolt: { px: STAR },
@@ -769,12 +853,31 @@ export const ICONS: Record<string, IconDef> = {
   dash_dash: { px: DASH },
   dash_blink: { px: DASH, swap: { T: 'm', t: 'v' } },
   dash_twin: { px: DASH, swap: { T: 'Y', t: 'y' } },
+  wp_none: { px: XMARK },
+  wp_knife: { frame: 103 },
+  wp_axe: { frame: 119 },
+  wp_hammer: { frame: 117 },
+  wp_staff: { frame: 129 },
   charm_none: { px: XMARK },
   charm_glass: { px: GEM, swap: { c: 'w', u: 'c' } },
   charm_iron: { px: SHIELD },
   charm_greedy: { px: COIN },
   charm_scholar: { px: TOME },
   charm_gambler: { px: DICE },
+  charm_cloak: { px: CAPE },
+  charm_shroud: { px: CAPE, swap: { y: 'v', Y: 'm', k: 'o' } },
+  key: { px: KEY },
+  chain: { px: CHAIN },
+  // ── ตราประทับ
+  stamp: seal('y', 'Y', 'k', ['...##...', '..####..', '.##..##.', '##....##', '##....##', '.##..##.', '..####..', '...##...']),
+  stamp_hand: seal('y', 'Y', 'k', ['..#.#...', '..#.#.#.', '..#.#.#.', '#.#####.', '#######.', '.######.', '..####..', '..####..']),
+  stamp_dash: seal('G', 't', 'w', ['#...#...', '##..##..', '.##..##.', '..##..##', '..##..##', '.##..##.', '##..##..', '#...#...']),
+  stamp_echo: seal('u', 'c', 'w', ['.######.', '#......#', '#.####.#', '#.#..#.#', '#.#..#.#', '#.####.#', '#......#', '.######.']),
+  stamp_burst: seal('b', 's', 'w', ['#......#', '..#..#..', '.#.##.#.', '..####..', '..####..', '.#.##.#.', '..#..#..', '#......#']),
+  stamp_near: seal('d', 'l', 'w', ['......##', '.....###', '....###.', '#..###..', '.####...', '..##....', '.#.##...', '#....#..']),
+  stamp_soul: seal('v', 'm', 'w', ['.######.', '########', '#..##..#', '#..##..#', '########', '.##..##.', '..####..', '..#.##..']),
+  stamp_flame: seal('r', 'p', 'Y', ['...#....', '..##....', '..###.#.', '.######.', '########', '##.##.##', '.##..##.', '..####..']),
+  stamp_rime: seal('l', 'w', 'u', ['...##...', '.#.##.#.', '..####..', '########', '########', '..####..', '.#.##.#.', '...##...']),
   // ── ธาตุ
   fire: { px: FLAME },
   frost: { px: SNOW },

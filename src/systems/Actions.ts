@@ -1,8 +1,9 @@
 import { sfx } from '../core/sfx';
 import { PLAYER_RADIUS } from '../config';
 import { t } from '../i18n';
-import { DASH, DODGE, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
+import { BACKSTAB, DASH, DODGE, GRUDGE, HEX_MAX_STACKS, QUAKE_GUARD } from '../data/heroes';
 import { softArea } from '../data/limits';
+import { DASH_STAMP } from '../data/stamps';
 import type { World } from './World';
 
 /** สกิล id ของท่าไม้ตาย (GameScene ใช้หาธาตุ) */
@@ -73,6 +74,11 @@ export class Actions {
     return this.guardT > 0 ? 1 - QUAKE_GUARD.cut : 1;
   }
 
+  /** ลดคูลดาวน์ท่าไม้ตายที่เหลือ (หลบเฉียด / ตราเก็บวิญญาณ) */
+  hasten(sec: number): void {
+    this.ultT = Math.max(0, this.ultT - sec);
+  }
+
   get maxCharges(): number {
     return this.w.run.dashDef.charges;
   }
@@ -93,8 +99,9 @@ export class Actions {
     this.dodgeT = 0;
     this.dodgeCd = DODGE.every;
     this.focusT = DODGE.crit;
-    this.ultT = Math.max(0, this.ultT - DODGE.ult);
+    this.hasten(DODGE.ult);
     run.perfects++;
+    this.w.skills.chain('dodge');
     this.w.fight.rattle('dodge');
     sfx('react');
     fx.ring(p.x, p.y, 70, 0xfee761, 0.35, p);
@@ -105,6 +112,16 @@ export class Actions {
   private land(): void {
     const w = this.w;
     const { run, player: p } = w;
+    // ความแค้น (บรัม): ปล่อยดาเมจที่สะสมไว้ตรงปลายทาง
+    if (run.passive.id === 'grudge' && run.grudge >= GRUDGE.min) {
+      const dmg = run.grudge * (GRUDGE.base + GRUDGE.perLevel * run.level);
+      const r = GRUDGE.r * softArea(run.stats.area);
+      run.grudge = 0;
+      w.fx.ring(p.x, p.y, r, 0xff706d, 0.4);
+      w.fx.burst(p.x, p.y, 0xff706d, 18);
+      sfx('nova');
+      for (const e of w.inRadius(p.x, p.y, r)) w.damage(e, dmg, 'phys', 'grudge', 220, p.x, p.y);
+    }
     const stun = run.fx.dashStun;
     if (stun <= 0) return;
     w.fx.ring(p.x, p.y, LAND_R, run.hero.accent, 0.25);
@@ -132,11 +149,19 @@ export class Actions {
     // เช็กตรงจุดเริ่มก่อนขยับ: พุ่ง/วาร์ปพ้นวงไปแล้วท่าจะไม่มาถึงตัวให้นับ
     if (w.looms(DODGE.window)) this.evaded();
     if (run.fx.dashHaste > 0) this.hasteT = HASTE_TIME;
-    for (const s of run.skills) if (s.flags.dashCast) s.timer = 0;
+    for (const s of run.skills) {
+      const ready = s.flags.dashReady;
+      if (ready && s.timer <= s.st.cooldown * run.stats.cooldown * ready) {
+        s.timer = 0;
+        s.boost = DASH_STAMP.mul;
+      } else if (s.flags.dashCast) s.timer = 0;
+    }
+    w.skills.onDash();
     run.startEdge();
     run.dashes++;
     sfx('dash');
-    w.fx.glow(p.x, p.y, 26, run.hero.accent, 0.3);
+    w.fx.glow(p.x, p.y, 26, w.trail, 0.3);
+    w.swing();
 
     // กิ่ง "เชื้อปะทุ" ของทางเพลิง: ระเบิดตรงจุดเริ่ม
     const trail = run.getSkill('ember_trail');
@@ -167,8 +192,8 @@ export class Actions {
       this.hitPath(p.x, p.y, to.x, to.y);
       p.x = to.x;
       p.y = to.y;
-      w.fx.ring(p.x, p.y, 60, run.hero.accent, 0.3);
-      w.fx.burst(p.x, p.y, run.hero.accent, 10);
+      w.fx.ring(p.x, p.y, 60, w.trail, 0.3);
+      w.fx.burst(p.x, p.y, w.trail, 10);
       this.land();
     } else {
       this.dashing = kind === 'twin' ? DASH.time * 0.72 : DASH.time;
@@ -189,6 +214,10 @@ export class Actions {
   /** พุ่งผ่านจุดนี้: ขัดจังหวะตัวที่กำลังร่าย และเตะถัง */
   private ram(x: number, y: number): void {
     const w = this.w;
+    w.summons.dashAt(x, y, this.dashX, this.dashY);
+    w.gear.dashAt(x, y, this.dashX, this.dashY);
+    // แทงหลัง (เว็กซ์): ตัวที่พุ่งผ่านเผยหลังชั่วครู่
+    if (w.run.passive.id === 'backstab') for (const e of w.inRadius(x, y, BACKSTAB.r)) e.openAt = w.now + BACKSTAB.time;
     for (const e of w.inRadius(x, y, PLAYER_RADIUS + 8)) {
       if (e.def.prop?.explode) w.kick(e, this.dashX, this.dashY);
       else w.interrupt(e, true);
@@ -442,7 +471,7 @@ export class Actions {
       this.trailT -= dt;
       if (this.trailT <= 0) {
         this.trailT = 0.03;
-        w.fx.glow(p.x, p.y, 18, run.hero.accent, 0.25);
+        w.fx.glow(p.x, p.y, 18, w.trail, 0.25);
       }
       this.ram(p.x, p.y);
       // ขนนกเงา: พุ่งผ่านศัตรูแล้วทำดาเมจ (ตัวละครั้งต่อการพุ่ง)
