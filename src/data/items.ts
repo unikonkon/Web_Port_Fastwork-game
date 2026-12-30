@@ -30,6 +30,10 @@ export interface ItemFx {
   coinGain: number;
   /** ส่วนลดร้านพ่อค้า (0..1) */
   discount: number;
+  /** ขวดเลือดและยาฟื้นมากขึ้น (บวกเพิ่ม) */
+  potion: number;
+  /** ส่วนที่ฟื้นเกิน HP เต็มจากขวดและยา กลายเป็นโล่เลือด: เพดานเป็นสัดส่วนของ HP สูงสุด */
+  overheal: number;
   /** เพดานดาเมจที่ได้จากเหรียญที่ถือ (+1% ต่อ HOARD_PER เหรียญ) */
   hoard: number;
   // ── ขึ้นกับการเล่น (ค่า = ดาเมจที่เพิ่ม, จังหวะอยู่ใน TEMPO)
@@ -52,7 +56,7 @@ export const TEMPO = { flowStep: 0.08, flowEvery: 10, edgeTime: 1, edgeEvery: 2,
 export const HOARD_PER = 15;
 
 export const NO_FX: ItemFx = {
-  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, dashStun: 0, dashHaste: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0, hoard: 0,
+  venom: 0, siphon: 0, corpseBlast: 0, plague: 0, ward: 0, dashCd: 0, dashDmg: 0, dashStun: 0, dashHaste: 0, ultCd: 0, minions: 0, minionDmg: 0, coinGain: 0, discount: 0, potion: 0, overheal: 0, hoard: 0,
   flow: 0, edge: 0, root: 0,
 };
 
@@ -129,6 +133,11 @@ export const BASE_ITEMS: ItemDef[] = [
   {
     id: 'lucky_die', name: { th: 'ลูกเต๋านำโชค', en: 'Lucky Die' }, tier: 1, mods: { critChance: 0.04 }, fx: { discount: 0.15 }, quest: 'shopper',
     desc: { th: 'ของในร้านพ่อค้าถูกลง 15%', en: 'Merchant prices −15%' },
+  },
+  // ── สายขวดเลือด (ไม่มีสูตรผสม)
+  {
+    id: 'grave_flask', name: { th: 'ขวดพกพา', en: 'Hip Flask' }, tier: 1, mods: {}, fx: { potion: 0.35, overheal: 0.25 },
+    desc: { th: 'ขวดเลือดและยาฟื้นมากขึ้น 35% ส่วนที่เกิน HP เต็มกลายเป็นโล่เลือด (สูงสุด 25% ของ HP)', en: 'Vials and draughts heal 35% more; healing past full HP becomes a blood shield (up to 25% of max HP)' },
   },
   // ── ขึ้นกับการเล่น: แรงกว่าไอเทมค่าพลัง แต่ต้องเล่นให้เข้าเงื่อนไข (ไม่มีสูตรผสม)
   {

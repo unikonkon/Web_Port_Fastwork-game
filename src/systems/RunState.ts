@@ -6,6 +6,7 @@ import type { CurseId, OmenDef } from '../data/curses';
 import type { TierDef } from '../data/difficulty';
 import { ELEMENT_IDS, RESO_NEED } from '../data/elements';
 import { BASE_STATS, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type AbilityDef, type HeroDef, type PassiveDef } from '../data/heroes';
+import { DRAUGHT, VIAL } from '../data/healing';
 import { BASE_ITEMS, baseParts, HOARD_PER, holdsItem, ITEM_MAP, NO_FX, RECIPES, recipeFor, SELL_PRICE, TEMPO, type ItemDef, type ItemFx } from '../data/items';
 import { limitCast, type Cast } from '../data/limits';
 import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type Loadout } from '../data/loadout';
@@ -47,7 +48,7 @@ export interface Offer {
   id: string;
 }
 
-export type ShopKind = 'item' | 'hone' | 'heal' | 'reroll' | 'banish' | 'core';
+export type ShopKind = 'item' | 'hone' | 'heal' | 'elixir' | 'reroll' | 'banish' | 'core';
 
 export interface ShopEntry {
   kind: ShopKind;
@@ -89,7 +90,7 @@ const HURT = 0.5;
 const SHRINE_PRICE = 20;
 /** ฟื้น HP จากการกำจัด: สัดส่วนของ HP สูงสุดต่อวินาที และที่สะสมไว้ได้ */
 const DRAIN = { rate: 0.008, bank: 0.03 };
-const SHOP_BASE: Record<ShopKind, number> = { item: 55, hone: 60, heal: 30, reroll: 25, banish: 25, core: 140 };
+const SHOP_BASE: Record<ShopKind, number> = { item: 55, hone: 60, heal: 30, elixir: 55, reroll: 25, banish: 25, core: 140 };
 
 /**
  * สถานะของรอบที่กำลังเล่น — logic ล้วน ไม่พึ่ง Phaser
@@ -113,6 +114,8 @@ export class RunState {
   /** ธาตุที่สั่นพ้องอยู่ (มีแหล่งธาตุเดียวกัน 2 อย่างขึ้นไป) */
   reso: Record<Element, boolean> = { fire: false, frost: false, shock: false, poison: false };
   hp = 0;
+  /** โล่เลือด (ขวดพกพา): รับดาเมจแทน HP */
+  guard = 0;
   private drain = 0;
   /** จังหวะของไอเทมที่ขึ้นกับการเล่น (วินาที): ไม่เสีย HP มานาน / ยืนนิ่งมานาน / รากไม้และคมแรกที่เหลือ / คมแรกพร้อมอีกครั้ง */
   readonly tempo = { calm: 0, still: 0, root: 0, edge: 0, edgeCd: 0 };
@@ -366,6 +369,39 @@ export class RunState {
     return this.hp - before;
   }
 
+  /** ขวดหรือยาที่ระบุว่าฟื้น part ของ HP สูงสุด ฟื้นได้จริงเท่าไร (สัดส่วน) */
+  potion(part: number): number {
+    return part * (1 + this.fx.potion);
+  }
+
+  private get guardMax(): number {
+    return this.stats.maxHp * this.fx.overheal;
+  }
+
+  /** ดื่มขวดเลือดหรือยา: ฟื้น HP แล้วส่วนที่เกินเข้าโล่เลือด (ถ้ามีขวดพกพา) */
+  drink(part: number): void {
+    if (this.cursed('famine') || this.hp <= 0) return;
+    const amount = this.stats.maxHp * this.potion(part);
+    this.guard = Math.max(this.guard, Math.min(this.guardMax, this.guard + amount - this.heal(amount)));
+  }
+
+  /** ดื่มแล้วได้อะไรบ้างหรือไม่ (ร้านไม่ขายยาให้คนที่เต็มอยู่แล้ว) */
+  get canDrink(): boolean {
+    return !this.cursed('famine') && (this.hp < this.stats.maxHp || this.guard < this.guardMax);
+  }
+
+  /** คุ้มที่จะเก็บขวดบนพื้นตอนนี้: HP พร่อง หรือโล่เลือดเหลือไม่ถึงครึ่ง */
+  get thirsty(): boolean {
+    return !this.cursed('famine') && (this.hp <= this.stats.maxHp * VIAL.full || this.guard < this.guardMax / 2);
+  }
+
+  /** โล่เลือดรับดาเมจก่อน — คืนดาเมจที่เหลือไปเข้า HP */
+  soak(dmg: number): number {
+    const a = Math.min(this.guard, dmg);
+    this.guard -= a;
+    return dmg - a;
+  }
+
   /** ฟื้น HP จากการกำจัดศัตรู: มีเพดานต่อวินาที (ฝูงใหญ่ไม่ทำให้เป็นอมตะ) */
   healOnKill(amount: number): void {
     const a = Math.min(amount, this.drain);
@@ -424,6 +460,7 @@ export class RunState {
     this.fx = fx;
     if (this.hp > 0 && s.maxHp > prevMax) this.hp += s.maxHp - prevMax;
     this.hp = Math.min(this.hp, s.maxHp);
+    this.guard = Math.min(this.guard, this.guardMax);
 
     const tw = TWISTS[this.twist];
     const w: WorldMods = { spawn: tw.spawn ?? 1, enemySpeed: tw.speed ?? 1, enemyHp: tw.hp ?? 1, taken: this.omen?.def.taken ?? 1, elite: tw.elite ?? 1, dark: tw.dark ?? 0 };
@@ -701,7 +738,7 @@ export class RunState {
   private eligibleItems(): ItemDef[] {
     const full = this.items.length >= this.itemSlots;
     // ช่องเต็ม: ยังรับชิ้นที่ผสมกับของที่ถืออยู่ได้ทันที (ผสมแล้วจำนวนช่องเท่าเดิม)
-    return BASE_ITEMS.filter((i) => !this.itemHistory.has(i.id) && !this.banned.has(i.id) && this.itemOk(i) && (!full || !!this.partnerHeld(i.id)));
+    return BASE_ITEMS.filter((i) => !this.itemHistory.has(i.id) && !this.banned.has(i.id) && this.itemOk(i) && !(i.fx?.potion && this.cursed('famine')) && (!full || !!this.partnerHeld(i.id)));
   }
 
   /** ไอเทมนี้เข้าคู่กับของที่มี: ผสมได้ หรือเป็นไอเทมคู่ปลุกพลังของสกิลที่ถืออยู่ */
@@ -751,7 +788,7 @@ export class RunState {
     }
     const sharp = this.honable();
     while (out.length < 3 && sharp.length) out.push(entry('hone', sharp.splice(Math.floor(rng() * sharp.length), 1)[0].def.id));
-    if (!this.cursed('famine')) out.push(entry('heal', 'heal'));
+    if (!this.cursed('famine')) out.push(entry('heal', 'heal'), entry('elixir', 'elixir'));
     if (!this.cursed('blind')) out.push(entry('reroll', 'reroll'), entry('banish', 'banish'));
     out.push(entry('core', 'core'));
     this.shop = out;
@@ -762,6 +799,7 @@ export class RunState {
     const e = this.shop[i];
     if (!e || e.sold || this.coins < e.price) return { ok: false };
     if (e.kind === 'item' && this.items.length >= this.itemSlots && !this.partnerHeld(e.id)) return { ok: false };
+    if ((e.kind === 'heal' || e.kind === 'elixir') && !this.canDrink) return { ok: false };
     this.coins -= e.price;
     e.sold = true;
     this.buys++;
@@ -774,7 +812,10 @@ export class RunState {
         this.hone(e.id);
         break;
       case 'heal':
-        this.heal(this.stats.maxHp * 0.5);
+        this.drink(DRAUGHT.heal);
+        break;
+      case 'elixir':
+        this.drink(DRAUGHT.elixir);
         break;
       case 'reroll':
         this.rerolls++;
@@ -920,7 +961,7 @@ export class RunState {
       case 'item':
         return this.addItem(o.id);
       case 'heal':
-        this.heal(this.stats.maxHp * 0.3);
+        this.drink(DRAUGHT.card);
         return undefined;
       case 'might':
         this.might += MIGHT_STEP;

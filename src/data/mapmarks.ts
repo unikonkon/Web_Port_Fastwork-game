@@ -4,7 +4,7 @@ import type { L } from '../core/types';
  * สัญลักษณ์บนเรดาร์และแผนที่ (ใช้ชุดเดียวกันทั้งสองที่ และในคำอธิบายสัญลักษณ์)
  * ทุกชนิดต่างกันที่ "รูปทรง" ด้วย ไม่ใช่แค่สี — อ่านออกแม้แยกสีไม่ได้
  */
-export type MarkKind = 'you' | 'goal' | 'event' | 'merchant' | 'shrine' | 'chest' | 'core' | 'key' | 'elite' | 'boss' | 'warden' | 'start';
+export type MarkKind = 'you' | 'goal' | 'event' | 'merchant' | 'shrine' | 'chest' | 'vial' | 'core' | 'key' | 'elite' | 'boss' | 'warden' | 'start';
 
 /** สีจากพาเลตต์ใน styles.css */
 export const MAP_COLORS = {
@@ -65,6 +65,11 @@ export const MARKS: Record<MarkKind, MarkDef> = {
     color: MAP_COLORS.sand,
     px: ['oooooo', 'o####o', 'oooooo', 'o####o', 'oooooo'],
   },
+  vial: {
+    name: { th: 'ขวดเลือด', en: 'Blood vial' },
+    color: MAP_COLORS.redHi,
+    px: ['.ooo.', '.o#o.', '.o#o.', 'oo#oo', 'o###o', 'ooooo'],
+  },
   core: {
     name: { th: 'แก่น / ภาชนะ / ตราประทับ', en: 'Core / vessel / stamp' },
     color: MAP_COLORS.purpleHi,
@@ -101,7 +106,7 @@ export const MARKS: Record<MarkKind, MarkDef> = {
 export const YOU_DIAG = ['....oo...', '...o##o..', '..o###o..', '.o####o..', 'o#####oo.', 'o######o.', '.oo####o.', '...oo###o', '.....oooo'];
 
 /** ลำดับในคำอธิบายสัญลักษณ์ของแผนที่ใหญ่ */
-export const LEGEND: MarkKind[] = ['you', 'goal', 'event', 'merchant', 'boss', 'warden', 'elite', 'shrine', 'chest', 'core', 'key', 'start'];
+export const LEGEND: MarkKind[] = ['you', 'goal', 'event', 'merchant', 'boss', 'warden', 'elite', 'shrine', 'chest', 'vial', 'core', 'key', 'start'];
 
 /** เรดาร์เห็นไกลเท่านี้จากผู้เล่น (px ของสนาม) — เท่ากับระยะที่ภูมิประเทศถูกโหลดไว้ */
 export const RADAR_RANGE = 1150;

@@ -29,6 +29,7 @@ import { getTier, TIERS } from '../data/difficulty';
 import { ELEMENT_IDS, ELEMENTS, REACTION_IDS, REACTIONS, RESO_NEED } from '../data/elements';
 import { AFFIX_IDS, AFFIXES, BESTIARY_ORDER, BOSS_BY_THEME, BOSS_TRAITS, ENEMIES, type EnemyDef } from '../data/enemies';
 import { BASE_STATS, DASH, DODGE, HERO_MAP, HEROES, HEX_MAX_STACKS, HEX_PER_STACK, HIDE_DMG, LEGION_DMG, LEGION_MINIONS, type HeroDef, type HeroId, type PassiveDef } from '../data/heroes';
+import { DRAUGHT } from '../data/healing';
 import { HUNT_TOTAL } from '../data/hunt';
 import { baseParts, buildPath, holdsItem, ITEM_MAP, RECIPES, SELL_PRICE, type Recipe } from '../data/items';
 import { FEAT_MAP } from '../data/feats';
@@ -1936,9 +1937,10 @@ export class UI {
       case 'heal':
         icon = this.icon('heal');
         name = t('healOption');
-        lines = [esc(t('healDesc'))];
+        lines = [esc(t('healDesc', { n: Math.round((run?.potion(DRAUGHT.card) ?? DRAUGHT.card) * 100) }))];
         cls = 'c-misc';
         if (run && next) rows.push({ label: 'HP', from: `${Math.round(run.hp)}/${Math.round(run.stats.maxHp)}`, to: `${Math.round(next.hp)}/${Math.round(next.stats.maxHp)}`, worse: false });
+        if (run && next && next.guard > run.guard) rows.push({ label: t('guardLabel'), from: `${Math.round(run.guard)}`, to: `${Math.round(next.guard)}`, worse: false });
         break;
       case 'might':
         icon = this.icon('might');
@@ -2222,17 +2224,18 @@ export class UI {
     } else {
       const k = e.kind;
       icon = this.icon(k === 'reroll' ? 'dice' : k === 'banish' ? 'xmark' : k);
-      name = t(k === 'heal' ? 'shop_heal' : k === 'reroll' ? 'shop_reroll' : k === 'banish' ? 'shop_banish' : 'shop_core');
-      info = t(k === 'heal' ? 'shop_heal_d' : k === 'reroll' ? 'shop_reroll_d' : k === 'banish' ? 'shop_banish_d' : 'shop_core_d');
+      name = t(`shop_${k}`);
+      info = t(`shop_${k}_d`, { n: Math.round(run.potion(DRAUGHT.heal) * 100) });
     }
     // ช่องเต็มยังซื้อได้ ถ้าชิ้นนี้ผสมกับของที่ถืออยู่ทันที
     const full = e.kind === 'item' && run.items.length >= run.itemSlots && !run.partnerHeld(e.id);
     const poor = run.coins < e.price;
-    const side = e.sold ? t('shopSoldOut') : full ? t('shopFull') : `${e.price} ${this.icon('coin', 's')}`;
-    return `<button class="shop-row pick ${e.sold ? 'sold' : ''}" data-act="shop-buy" data-arg="${i}" ${e.sold || full || poor ? 'disabled' : ''}>
+    const sated = (e.kind === 'heal' || e.kind === 'elixir') && !run.canDrink;
+    const side = e.sold ? t('shopSoldOut') : full ? t('shopFull') : sated ? t('shopHpFull') : `${e.price} ${this.icon('coin', 's')}`;
+    return `<button class="shop-row pick ${e.sold ? 'sold' : ''}" data-act="shop-buy" data-arg="${i}" ${e.sold || full || sated || poor ? 'disabled' : ''}>
       <span class="cell">${icon}</span>
       <span class="sr-main"><b>${esc(name)}</b><small>${this.ar(esc(info))}</small>${path}</span>
-      <span class="sr-price ${!e.sold && (full || poor) ? 'poor' : ''}">${side}</span>
+      <span class="sr-price ${!e.sold && (full || sated || poor) ? 'poor' : ''}">${side}</span>
     </button>`;
   }
 

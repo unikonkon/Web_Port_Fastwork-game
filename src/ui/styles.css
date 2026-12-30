@@ -2820,9 +2820,14 @@ ul.plain li.sub-li .path {
     font-size: 18px;
     line-height: 1.2;
   }
+  .map-side > .sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .legend {
     font-size: 13px;
-    line-height: 17px;
+    line-height: 16px;
   }
   .legend li {
     padding: 0;

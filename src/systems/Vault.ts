@@ -143,6 +143,7 @@ export class Vault {
       sfx('evolve');
       w.fx.ring(r.x, r.y, ROOM.r, GOLD, 0.6);
       w.dropCoins(p.x, p.y - 30, ROOM.coins);
+      w.dropVial(r.x, r.y);
       w.toast(t('vaultDone'), 'item');
       return w.giveStamp();
     }

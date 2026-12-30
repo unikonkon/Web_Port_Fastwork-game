@@ -752,6 +752,43 @@ const seal = (c: string, h: string, ink: string, glyph: string[]): IconDef => ({
   ),
 });
 
+const FLASK = [
+  '................',
+  '......oooo......',
+  '......osso......',
+  '.....oobboo.....',
+  '....olggggdo....',
+  '...olggggggdo...',
+  '...olgrrrrgdo...',
+  '...olgrpprgdo...',
+  '...olgrpprgdo...',
+  '...olgrrrrgdo...',
+  '...olgrrrrgdo...',
+  '...olggggggdo...',
+  '...odggggggdo...',
+  '....oddddddo....',
+  '.....oooooo.....',
+  '................',
+];
+const ELIXIR = [
+  '................',
+  '......oooo......',
+  '......osso......',
+  '.....oyyyyo.....',
+  '......oppo......',
+  '.....opprro.....',
+  '....opprrrro....',
+  '...opprrrrrro...',
+  '..oppwrrrrrrro..',
+  '..opwrrYYrrrro..',
+  '..oprrYYYYrrro..',
+  '..orrrrYYrrrro..',
+  '...orrrrrrrro...',
+  '....okkkkkko....',
+  '.....oooooo.....',
+  '................',
+];
+
 export const ICONS: Record<string, IconDef> = {
   // ── สกิล
   arcane_bolt: { px: STAR },
@@ -795,6 +832,7 @@ export const ICONS: Record<string, IconDef> = {
   marrow_charm: { px: SKULL, swap: { w: 'T', l: 't' } },
   coin_purse: { px: COIN },
   lucky_die: { px: DICE, swap: { w: 'Y', l: 'y' } },
+  grave_flask: { px: FLASK },
   still_breath: { px: BREATH },
   first_edge: { px: EDGE },
   taproot: { px: ROOT },
@@ -817,6 +855,7 @@ export const ICONS: Record<string, IconDef> = {
   ferryman_bell: { px: BELL, swap: { y: 'l', Y: 'w', k: 'y' } },
   // ── ตัวเลือกพิเศษตอนเลเวลอัป
   heal: { frame: 115 },
+  elixir: { px: ELIXIR },
   might: { px: MOON },
   // ── สัญลักษณ์ UI
   lock: { px: LOCK },

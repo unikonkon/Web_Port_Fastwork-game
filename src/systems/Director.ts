@@ -394,6 +394,7 @@ export class Director {
       // ประตูยุบตัว: ดูดศัตรูรอบ ๆ ไปด้วย
       w.hazards.add({ x: g.x, y: g.y, r: 210, delay: 0.3, dmg: 0, by: STRINGS.evGate, enemyPct: 0.6, color: PURPLE });
       w.dropCoins(g.x, g.y, GATE.coins);
+      w.dropVial(g.x, g.y + 20);
       w.toast(t('evGateDone'), 'item');
     } else if (g.life <= 0) {
       this.endGate();

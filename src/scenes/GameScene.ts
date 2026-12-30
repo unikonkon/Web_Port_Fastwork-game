@@ -68,6 +68,7 @@ import {
   type BossTrait,
   type EnemyDef,
 } from '../data/enemies';
+import { VIAL } from '../data/healing';
 import { HUNT, HUNT_TOTAL, huntOrder, huntStage } from '../data/hunt';
 import { BACKSTAB, CONTAGION, GRUDGE, HERO_MAP, HEX_DURATION, HEX_MAX_STACKS, HEX_PER_STACK, HIDE, MARK_CHANCE, MARK_CRIT_BONUS, type HeroId } from '../data/heroes';
 import { ITEM_MAP, type ItemDef } from '../data/items';
@@ -177,9 +178,8 @@ const RISE_DIST: [number, number] = [190, 300];
 const FUSE = 0.45;
 /** ถังที่ผีเพลิงจุด: เตือนนานกว่าถังที่ผู้เล่นทำพังเอง */
 const FUSE_LIT = 1;
-/** โอกาสที่ศัตรูธรรมดาดรอปเหรียญ / ขวดเลือด (× PACE: รอบสั้นลง กำจัดได้น้อยตัวลง ของต่อรอบจึงเท่าเดิม) */
+/** โอกาสที่ศัตรูธรรมดาดรอปเหรียญ (× PACE: รอบสั้นลง กำจัดได้น้อยตัวลง ของต่อรอบจึงเท่าเดิม) */
 const COIN_CHANCE = 0.05 * PACE;
-const HEAL_CHANCE = 0.004 * PACE;
 /** โอกาสที่อีลิตทิ้งหีบ (ที่เหลือได้แต่เหรียญ) */
 const ELITE_CHEST_CHANCE = 0.15 * PACE;
 /** โอกาสที่อีลิตทิ้งตราประทับ: เพิ่มขึ้นทุกตัวที่ไม่ได้ และไม่เกินด่านละเท่านี้ (โหมดไม่สิ้นสุด: ต่อรอบ) */
@@ -254,6 +254,8 @@ export class GameScene extends Phaser.Scene implements World {
   private readonly walk = { x: 0, y: 0, d: 0, on: false };
   private wardUp = false;
   private wardT = 0;
+  /** บอกแล้วว่าขวดเลือดรออยู่บนพื้นได้ (ครั้งเดียวต่อรอบ) */
+  private vialHinted = false;
   private clearRewards: TierRewards | undefined;
   /** โหมดไม่สิ้นสุด: ล้มบอสใหญ่ไปแล้วกี่ตัว / เวลาที่บอสตัวถัดไปออก */
   endlessCycle = 0;
@@ -421,7 +423,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.bossUp = this.ended = this.modalOpen = this.pausedByUser = false;
     this.aiming = false;
     this.marked = null;
-    this.cleared = this.wantUlt = this.wardUp = false;
+    this.cleared = this.wantUlt = this.wardUp = this.vialHinted = false;
     this.wardT = this.endlessCycle = this.stageStart = this.stageBossId = this.propCount = this.frostSlow = this.pvx = this.pvy = this.lastDmg = 0;
     this.stageBoss = null;
     this.waveKey = -1;
@@ -746,6 +748,7 @@ export class GameScene extends Phaser.Scene implements World {
     g.fillStyle(0x3f2631).fillRect(p.x - w / 2 - 2, p.y + 17, w + 4, 7);
     g.fillStyle(0x181425).fillRect(p.x - w / 2, p.y + 19, w, 3);
     g.fillStyle(low ? 0xff706d : 0xe84537).fillRect(p.x - w / 2, p.y + 19, Math.ceil(w * ratio), 3);
+    if (run.guard > 0) g.fillStyle(0xfee761).fillRect(p.x - w / 2, p.y + 19, Math.ceil((w * run.guard) / st.maxHp), 1);
     // ไอเทมที่ขึ้นกับการเล่น: แถบเขียวใต้ HP = โบนัสดาเมจที่ทำงานอยู่ เทียบกับที่ของที่ถือทำได้สูงสุด
     if (run.tempoMax > 0) {
       g.fillStyle(0x3f2631).fillRect(p.x - w / 2 - 2, p.y + 24, w + 4, 5);
@@ -928,8 +931,9 @@ export class GameScene extends Phaser.Scene implements World {
       this.fx.ring(this.player.x, this.player.y, 46, 0xc0cbdc, 0.3, this.player);
       return;
     }
-    this.run.hp -= dmg;
-    this.run.tempo.calm = 0;
+    const lost = this.run.soak(dmg);
+    this.run.hp -= lost;
+    if (lost > 0) this.run.tempo.calm = 0; // โล่เลือดรับไว้หมด = ยังไม่เสีย HP
     this.run.hitsTaken++;
     this.run.streak = 0;
     if (this.run.flair.points >= FLAIR.ranks[0].at) this.popText(this.player.x, this.player.y - 44, t('flairLost'), 0xff706d);
@@ -1760,6 +1764,10 @@ export class GameScene extends Phaser.Scene implements World {
     // สรุปผล: นับเฉพาะเลือด (และม่าน) ที่หายไปจริง ไม่นับส่วนที่ตีเกิน
     if (src && e.def.kind !== 'prop') this.run.addDealt(src, done + Math.max(0, Math.min(dmg, e.hp)));
     e.hp -= dmg;
+    if (this.fight.bleeds(e)) {
+      const q = this.terrain.free(e.x, e.y + e.radius, 14);
+      this.dropVial(q.x, q.y);
+    }
     return dmg;
   }
 
@@ -2031,6 +2039,10 @@ export class GameScene extends Phaser.Scene implements World {
     }
   }
 
+  dropVial(x: number, y: number): void {
+    if (!this.run.cursed('famine')) this.dropPickup('heal', x, y, 1);
+  }
+
   dropChest(x: number, y: number): void {
     this.dropPickup('chest', x, y, 1);
   }
@@ -2061,7 +2073,10 @@ export class GameScene extends Phaser.Scene implements World {
         x, y, r: pr.explode, delay: mine ? KICK.fuse : fuse, dmg: mine ? 0 : blast, by: def.name, enemyPct: pr.blast ?? 0.6, color: KILL_COLORS[def.id],
         boom: pr.boom, tub: true, src: mine ? 'barrel' : undefined,
       });
-    } else this.run.graves++;
+    } else {
+      this.run.graves++;
+      if (Math.random() < VIAL.grave) this.dropVial(x, y + 8);
+    }
     // × PACE เช่นเดียวกับเหรียญจากศัตรู: รอบสั้นลง เดินผ่านของในฉากได้น้อยชิ้นลง
     this.dropCoins(x, y, Math.round((pr.coins[0] + Math.floor(Math.random() * (pr.coins[1] - pr.coins[0] + 1))) * PACE));
     if (pr.hatch && Math.random() < 0.35) {
@@ -2148,10 +2163,11 @@ export class GameScene extends Phaser.Scene implements World {
         this.stampDrops++;
         this.dropPickup('stamp', x, y - 12, 1);
       }
+      if (Math.random() < VIAL.elite) this.dropVial(x + 14, y + 8);
       this.dropCoins(x, y, Math.round((4 + Math.floor(Math.random() * 4)) * PACE) + (bounty ? 8 : 0));
     } else {
       if (Math.random() < COIN_CHANCE * worth) this.dropCoins(x, y, 1);
-      if (!run.cursed('famine') && Math.random() < HEAL_CHANCE * worth) this.dropPickup('heal', x, y + 8, 1);
+      if (Math.random() < VIAL.foe * worth) this.dropVial(x, y + 8);
     }
 
     // ── ผลตอนตาย: ระเบิด (มีสัญญาณเตือน โดนทั้งผู้เล่นและศัตรู) / แตกตัว
@@ -2497,7 +2513,17 @@ export class GameScene extends Phaser.Scene implements World {
       const dx = px - p.x;
       const dy = py - p.y;
       const d2 = dx * dx + dy * dy;
-      if (!p.magnet && d2 < (p.kind === 'xp' || p.kind === 'coin' ? r2 : 40 * 40)) p.magnet = true;
+      // ขวดเลือดรออยู่ที่เดิมจนกว่า HP จะพร่อง (จางลง = ยังไม่เก็บ)
+      const wait = p.kind === 'heal' && !this.run.thirsty;
+      if (p.kind === 'heal') p.sprite.setAlpha(wait ? 0.6 : 1);
+      if (wait) {
+        p.magnet = false;
+        p.vel = 0;
+        if (d2 < collect2 && !this.vialHinted) {
+          this.vialHinted = true;
+          this.toast(t('vialHint'), 'info');
+        }
+      } else if (!p.magnet && d2 < (p.kind === 'xp' || p.kind === 'coin' ? r2 : 40 * 40)) p.magnet = true;
       if (p.magnet) {
         p.vel = Math.min(800, p.vel + 1400 * dt);
         const d = Math.sqrt(d2) || 1;
@@ -2507,7 +2533,7 @@ export class GameScene extends Phaser.Scene implements World {
       } else if (p.kind !== 'xp' && p.kind !== 'coin') {
         p.sprite.setPosition(p.x, p.y + Math.sin(this.now * 4 + p.bob) * 3);
       }
-      if (d2 < collect2) {
+      if (d2 < collect2 && !wait) {
         this.collect(p);
         p.kill();
         this.pickups[i] = this.pickups[this.pickups.length - 1];
@@ -2528,7 +2554,7 @@ export class GameScene extends Phaser.Scene implements World {
         break;
       }
       case 'heal':
-        run.heal(run.stats.maxHp * 0.3);
+        run.drink(VIAL.heal);
         this.fx.glow(this.player.x, this.player.y, 30, 0xffc061);
         sfx('chest');
         break;
@@ -3001,6 +3027,16 @@ export class GameScene extends Phaser.Scene implements World {
     this.updateFog();
     this.clearFoes();
     this.bossTarget = null;
+    // ขวดเลือดไม่ตามมาทั้งกอง: ดื่มเท่าที่ HP พร่อง ที่เหลือกลายเป็นเหรียญ
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      if (pk.kind !== 'heal') continue;
+      if (run.thirsty) run.drink(VIAL.heal);
+      else run.addCoins(VIAL.coins);
+      pk.kill();
+      this.pickupPool.push(pk);
+      this.pickups.splice(i, 1);
+    }
     // ของที่ยังตกอยู่ลอยตามมาเอง (ไม่ต้องวิ่งเก็บก่อนเลือกเส้นทาง) — รวมภาชนะวิญญาณ/แก่น/หีบจากบอส ที่อาจไปติดอยู่ในสิ่งกีดขวางของฉากใหม่
     // EXP ที่ทิ้งไว้เหลือครึ่งเดียว: เดินเก็บระหว่างด่านคุ้มกว่ารอให้ลอยมาเอง
     for (const pk of this.pickups) {

@@ -122,6 +122,8 @@ export interface World {
   dropChest(x: number, y: number): void;
   /** ได้ตราประทับ 1 ดวง (เปิดหน้าเลือก) */
   giveStamp(): void;
+  /** ทิ้งขวดเลือดบนพื้น (คำสาป "แผ่นดินแล้ง" = ไม่มี) */
+  dropVial(x: number, y: number): void;
   dropCoins(x: number, y: number, n: number): void;
   toast(msg: string, kind?: string): void;
   /** ข้อความลอยสั้น ๆ ในสนาม (แต้มลูกเต๋า) */

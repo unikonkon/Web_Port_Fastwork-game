@@ -244,7 +244,9 @@ export class HudScene extends Phaser.Scene {
     const hp = Math.max(0, Math.ceil(run.hp));
     const lowBlink = !CALM && hp / maxHp <= 0.35 && Math.floor(this.time.now / 160) % 2 === 0;
     this.bar(m.x0 + m.edge, GAME_H - r(12) - m.hpH, m.hpW, m.hpH, run.hp / maxHp, lowBlink ? C.redHi : C.red, C.redHi, r(24));
-    this.hpText.setText(`HP ${hp} / ${Math.round(maxHp)}`);
+    // โล่เลือด (ขวดพกพา): แถบทองทับขอบบนของ HP
+    if (run.guard > 0) this.bars.fillStyle(C.gold).fillRect(m.x0 + m.edge, GAME_H - r(12) - m.hpH, Math.round((m.hpW * run.guard) / maxHp), Math.max(3, Math.floor(m.hpH / 3)));
+    this.hpText.setText(`HP ${hp} / ${Math.round(maxHp)}${run.guard >= 1 ? ` +${Math.round(run.guard)}` : ''}`);
 
     // ช่องสกิล/ไอเทม — วาดใหม่เฉพาะเมื่อมีการเปลี่ยนแปลง
     const sig = run.skills.map((s) => `${s.def.id}:${s.level}:${s.evolved}:${s.muts.length}`).join('|') + '#' + run.items.join('|') + '#' + run.skillSlots;

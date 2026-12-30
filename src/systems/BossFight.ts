@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, PLAYER_RADIUS } from '../config';
 import { sfx } from '../core/sfx';
+import { VIAL } from '../data/healing';
 import { ENEMIES } from '../data/enemies';
 import { gradeOf, parTime, POISE, type BossReport, type PoiseGain } from '../data/prowess';
 import type { Enemy } from '../entities/Enemy';
@@ -76,6 +77,8 @@ export class BossFight {
   private need = POISE.need;
   private downT = 0;
   private poiseAt = -99;
+  /** ทิ้งขวดเลือดไปแล้ว */
+  private bled = false;
   /** ตัวนับตอนเริ่มสู้ (คิดเกรดจากส่วนต่าง) */
   private from = { t: 0, hits: 0, dodges: 0, breaks: 0 };
 
@@ -97,6 +100,7 @@ export class BossFight {
     this.end();
     this.boss = boss;
     this.bossId = boss.id;
+    this.bled = false;
     const { run, now } = this.w;
     this.from = { t: now, hits: run.hitsTaken, dodges: run.perfects, breaks: run.breaks };
     this.raise();
@@ -104,6 +108,12 @@ export class BossFight {
 
   isBoss(e: Enemy): boolean {
     return e === this.boss && e.id === this.bossId;
+  }
+
+  /** บอสเพิ่งบาดเจ็บถึงครึ่งหลอด: ทิ้งขวดเลือด (ครั้งเดียวต่อการสู้) */
+  bleeds(e: Enemy): boolean {
+    if (this.bled || !this.isBoss(e) || e.hp <= 0 || e.hp > e.maxHp * VIAL.boss) return false;
+    return (this.bled = true);
   }
 
   /** บอสเสียหลักอยู่: หยุดทุกท่า และแตะตัวแล้วไม่เจ็บ */
