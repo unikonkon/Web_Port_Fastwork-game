@@ -1,6 +1,6 @@
 import { handInput } from '../core/input';
 import { sfx } from '../core/sfx';
-import { HAND, handCharge, handMul } from '../data/stamps';
+import { HAND, handCd, handCharge, handMul } from '../data/stamps';
 import type { OwnedSkill } from './RunState';
 import type { World } from './World';
 
@@ -32,8 +32,8 @@ export class HandCast {
   }
 
   /** เรียกทุกเฟรม — cast(mul) คืน false ถ้าไม่มีเป้าให้ร่าย (สกิลยังพร้อมอยู่ ไม่เสียการร่าย) */
-  update(dt: number, s: OwnedSkill | undefined, down: boolean, cast: (s: OwnedSkill, mul: number) => boolean): void {
-    const held = down || handInput.held;
+  update(dt: number, s: OwnedSkill | undefined, cast: (s: OwnedSkill, mul: number) => boolean): void {
+    const { held } = handInput;
     if (handInput.tap) this.queued = HAND.buffer;
     handInput.tap = false;
     if (!s) {
@@ -49,7 +49,7 @@ export class HandCast {
       this.t = 0;
       this.queued = 0;
       this.rang = false;
-      this.need = handCharge(s.st.cooldown * this.w.run.stats.cooldown);
+      this.need = handCharge(handCd(s.def, s.st.cooldown) * this.w.run.stats.cooldown);
     } else this.t += dt;
     if (held) return this.draw(s.def.color);
     const mul = handMul(this.t, this.need);
@@ -58,6 +58,7 @@ export class HandCast {
     if (!cast(s, mul)) return void sfx('block');
     this.w.swing();
     if (mul < HAND.gold) return;
+    this.w.flair('gold');
     fx.ring(p.x, p.y, 54, GOLD, 0.25, p);
     sfx('react');
   }

@@ -70,6 +70,8 @@ export class Enemy {
   gateT = 0;
   /** พุ่งชนต่อเนื่องอีกกี่ครั้ง */
   combo = 0;
+  /** พุ่งครั้งนี้ชนพวกเดียวกันไปแล้วกี่ตัว */
+  rammed = 0;
   trait: BossTrait | null = null;
   traitT = 0;
   // ── ทำงานเป็นทีม / คุณสมบัติอีลิตชุดใหม่
@@ -142,7 +144,7 @@ export class Enemy {
     this.reactAt = this.dotAcc = 0;
     this.state = this.stateT = this.dirX = this.dirY = 0;
     this.aiT = def.shot ? def.shot.every * (0.4 + Math.random() * 0.6) : def.summon ? def.summon.every * 0.6 : 0.5 + Math.random();
-    this.phaseIdx = this.atkIdx = this.gateT = this.combo = 0;
+    this.phaseIdx = this.atkIdx = this.gateT = this.combo = this.rammed = 0;
     this.gate = this.castKind = '';
     this.castT = this.slideT = 0;
     this.kicked = false;

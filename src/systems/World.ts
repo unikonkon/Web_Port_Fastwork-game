@@ -11,6 +11,7 @@ import type { RunState } from './RunState';
 import type { SkillSystem } from './SkillSystem';
 import type { StageRules } from './StageRules';
 import type { Summons } from './Summons';
+import type { Clash, FlairId } from '../data/prowess';
 import type { Terrain } from './Terrain';
 
 export interface SpawnOpts {
@@ -108,6 +109,10 @@ export interface World {
   evaded(): void;
   /** ขัดจังหวะท่าร่าย — played = มาจากการกดของผู้เล่น (พุ่งชน ท่าไม้ตาย เตะถัง) จึงนับผลงานและเกจบอส; คืน false ถ้าไม่ได้ร่ายอยู่ */
   interrupt(e: Enemy, played: boolean): boolean;
+  /** ศัตรูโดนพวกเดียวกันตี (ล่อให้พลาด) จากจุด (x, y) — คืน false ถ้าไม่โดน (บอส ของในฉาก หรือเพิ่งโดนไป) */
+  clash(e: Enemy, x: number, y: number, c: Clash): boolean;
+  /** ทำท่าฝีมือสำเร็จ: นับเข้าสายฝีมือ */
+  flair(id: FlairId): void;
   /** พุ่งชนถัง: ไถลไปทาง (dx, dy) แล้วระเบิด */
   kick(e: Enemy, dx: number, dy: number): void;
   /** หลุมศพยุบเอง (ไม่ได้เหรียญ ไม่ปล่อยผีดิบเพิ่ม) */

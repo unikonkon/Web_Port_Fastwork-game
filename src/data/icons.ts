@@ -853,6 +853,7 @@ export const ICONS: Record<string, IconDef> = {
   dash_dash: { px: DASH },
   dash_blink: { px: DASH, swap: { T: 'm', t: 'v' } },
   dash_twin: { px: DASH, swap: { T: 'Y', t: 'y' } },
+  dash_rhythm: { px: DASH, swap: { T: 'p', t: 'r' } },
   wp_none: { px: XMARK },
   wp_knife: { frame: 103 },
   wp_axe: { frame: 119 },

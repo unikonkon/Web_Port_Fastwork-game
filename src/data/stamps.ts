@@ -25,6 +25,34 @@ export const STAMP_SLOTS = 2;
 export const CONTINUOUS: ReadonlySet<SkillBehaviour> = new Set<SkillBehaviour>(['orbit', 'aura', 'trail', 'minion', 'familiar']);
 export const isTimed = (d: SkillDef): boolean => !CONTINUOUS.has(d.behaviour);
 
+/**
+ * ตราลงมือบนสกิลที่ทำงานตลอดเวลา: สกิลยังทำงานเองด้วยแรง auto ส่วนที่หายไปย้ายไปอยู่ที่ "คำสั่ง" ซึ่งกดได้ทุก cd วินาที
+ * ศพรับใช้ = ทุกตัววิ่งไปรุมจุดที่เล็ง, ไอพิษ = หมอกปะทุเป็นวง — ดาเมจรวมเมื่อแตะทุกครั้งจึงใกล้เคียงแบบออกเอง
+ */
+export interface OrderDef {
+  cd: number;
+  auto: number;
+  /** รัศมีของคำสั่ง และสัดส่วนดาเมจต่อตัวรอบข้าง (ไอพิษ = ทุกตัวในวง) */
+  r: number;
+  splash: number;
+  desc: L;
+}
+export const ORDERS: Partial<Record<SkillBehaviour, OrderDef>> = {
+  minion: {
+    cd: 1.8, auto: 0.5, r: 44, splash: 0.35,
+    desc: { th: 'ศพรับใช้ฟันเองเบาลงครึ่งหนึ่ง แต่กดสั่งให้ทุกตัววิ่งไปรุมจุดที่เล็งได้', en: 'Servants hit half as hard on their own, but you can order them all to rush the spot you aim at' },
+  },
+  aura: {
+    cd: 2.2, auto: 0.5, r: 115, splash: 0.75,
+    desc: { th: 'ไอพิษเบาลงครึ่งหนึ่ง แต่กดให้หมอกปะทุเป็นวงกว้างรอบตัวได้', en: 'The aura is half as strong, but you can make it burst in a wide ring around you' },
+  },
+};
+
+/** คูลดาวน์ของการกดร่ายเอง (ก่อนคูณค่าพลัง) */
+export const handCd = (d: SkillDef, cooldown: number): number => ORDERS[d.behaviour]?.cd ?? cooldown;
+/** ตราลงมือติดสกิลนี้ได้ไหม */
+export const canHand = (d: SkillDef): boolean => isTimed(d) || !!ORDERS[d.behaviour];
+
 /** ตราระเบิด: รัศมี สัดส่วนดาเมจ และโควตาระเบิดต่อวินาทีต่อสกิล (สกิลที่โดนถี่ ๆ จึงไม่ระเบิดทุกครั้ง) */
 export const BLAST_STAMP = { r: 55, dmg: 0.4, bank: 4, perSec: 8 };
 /** ตราประชิด: ใกล้กว่านี้แรงขึ้น ไกลกว่านี้เบาลง */

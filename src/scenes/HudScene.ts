@@ -6,6 +6,7 @@ import { ELEMENTS } from '../data/elements';
 import { BOSS_TRAITS } from '../data/enemies';
 import { HUNT_TOTAL } from '../data/hunt';
 import { ITEM_MAP, TEMPO } from '../data/items';
+import { FLAIR } from '../data/prowess';
 import { fmtTime } from '../ui/format';
 import { t } from '../i18n';
 import type { GameScene } from './GameScene';
@@ -76,6 +77,7 @@ export class HudScene extends Phaser.Scene {
   private killIcon!: Phaser.GameObjects.Image;
   private coreText!: Phaser.GameObjects.Text;
   private coreIcon!: Phaser.GameObjects.Image;
+  private flairText!: Phaser.GameObjects.Text;
   private hpText!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
   private eventText!: Phaser.GameObjects.Text;
@@ -116,6 +118,7 @@ export class HudScene extends Phaser.Scene {
     this.killIcon = this.add.image(0, 0, iconKey('skull'));
     this.coreText = txt('#feae34').setOrigin(0, 0.5);
     this.coreIcon = this.add.image(0, 0, iconKey('core')).setVisible(false);
+    this.flairText = txt('#feae34').setOrigin(0, 0.5);
     this.hpText = txt().setOrigin(0, 0.5);
     this.bossText = txt('#ff706d').setOrigin(0.5, 0);
     this.eventText = txt('#feae34').setOrigin(0.5, 0);
@@ -180,6 +183,7 @@ export class HudScene extends Phaser.Scene {
     size(this.coreText, 17).setPosition(m.x0 + r(24), coreY);
     this.coreIcon.setScale(Math.round(u)).setPosition(m.x0 + r(8), coreY);
 
+    size(this.flairText, 17).setX(m.x0);
     size(this.hpText, 18).setPosition(m.x0 + m.edge + m.hpW + r(12), GAME_H - r(12) - m.hpH / 2);
     for (const img of this.slotIcons) img.setScale(m.icon);
     this.sig = ''; // บังคับวาดช่องใหม่ด้วยขนาดใหม่
@@ -233,6 +237,7 @@ export class HudScene extends Phaser.Scene {
     this.buffText.setText(boons.filter(Boolean).join('\n'));
     this.coreText.setText(run.cores > 0 ? `${t('coreTitle')} ×${run.cores}` : '');
     this.coreIcon.setVisible(run.cores > 0);
+    this.drawFlair();
 
     // HP ของผู้เล่น (มุมล่างซ้าย) — แถบใต้ตัวละครใน GameScene ยังอยู่ เผื่อนิ้วโป้งบังบนมือถือ
     const maxHp = run.stats.maxHp;
@@ -281,6 +286,22 @@ export class HudScene extends Phaser.Scene {
     this.ruleText.setText(rule).setY(top + (label ? r(26) : 0) + (bounty ? r(26) : 0));
 
     if (this.debug) this.debug.setText(`FPS ${Math.round(this.game.loop.actualFps)} · enemies ${g.enemyCount}`);
+  }
+
+  /** สายฝีมือ: ขั้นที่ได้ + ท่าล่าสุด, แถบทอง = แต้มถึงขั้นถัดไป, แถบซีด = เวลาก่อนสายหมด */
+  private drawFlair(): void {
+    const { flair: f, cores } = this.game_.run;
+    const { r, x0, edge } = this.m;
+    this.flairText.setVisible(f.t > 0);
+    if (f.t <= 0) return;
+    const y = this.coreIcon.y + (cores > 0 ? r(28) : 0);
+    const rank = FLAIR.ranks[f.rank - 1]?.id;
+    const last = f.recent[f.recent.length - 1];
+    this.flairText.setText(`${rank ?? t('flair')} · ${t(`flair_${last}` as 'flair_dodge')}`).setY(y);
+    const [from, to] = [FLAIR.ranks[f.rank - 1]?.at ?? 0, FLAIR.ranks[f.rank]?.at];
+    const w = r(150);
+    this.bar(x0 + edge, y + r(15), w, r(6), to ? (f.points - from) / (to - from) : 1, C.gold, 0xfee761, w);
+    this.bar(x0 + edge, y + r(15) + r(6) + edge, w, r(3), f.t / FLAIR.hold, C.pale, C.pale, w);
   }
 
   /** ช่องหินบุ๋ม: ขอบนอก → พื้นใน → เงามุมบนซ้าย (ช่องว่างจางกว่าเพื่อไม่บังสนาม) */

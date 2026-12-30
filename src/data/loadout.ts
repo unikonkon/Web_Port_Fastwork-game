@@ -1,11 +1,12 @@
 import type { L, Stats } from '../core/types';
+import { RHYTHM } from './heroes';
 import type { ItemFx } from './items';
 
 /**
  * ชุดเตรียมก่อนรอบ: ความชำนาญของฮีโร่ปลดล็อก "ทางเลือก" ไม่ใช่ค่าพลังถาวร
  * ทุกตัวเลือกมีข้อแลกเปลี่ยน — ผู้เล่นใหม่กับผู้เล่นเก่ายังแข็งแรงเท่ากัน แต่ผู้เล่นเก่าเลือกวิธีเล่นได้มากกว่า
  */
-export type DashId = 'dash' | 'blink' | 'twin';
+export type DashId = 'dash' | 'blink' | 'twin' | 'rhythm';
 
 export interface DashDef {
   id: DashId;
@@ -30,6 +31,13 @@ export const DASHES: DashDef[] = [
   {
     id: 'twin', name: { th: 'พุ่งสองจังหวะ', en: 'Twin Step' }, unlock: 5, cdMul: 1.35, charges: 2,
     desc: { th: 'เก็บการพุ่งได้ 2 ครั้ง แต่ละครั้งสั้นลง และชาร์จช้าลง 35%', en: 'Holds two shorter dashes; each recharges 35% slower' },
+  },
+  {
+    id: 'rhythm', name: { th: 'พุ่งต่อจังหวะ', en: 'Rhythm Dash' }, unlock: 2, cdMul: 1.25, charges: 1,
+    desc: {
+      th: `กดซ้ำตรงจังหวะที่พุ่งจบ (วงทอง) เพื่อพุ่งต่อทันที สูงสุด ${RHYTHM.max} ครั้ง จังหวะแคบลงทุกครั้ง กดเร็วไปคือขาด — คูลดาวน์นานขึ้น 25%`,
+      en: `Press again as the dash ends (gold ring) to dash again at once, up to ${RHYTHM.max} more times. The window narrows each time and an early press breaks it — 25% longer cooldown`,
+    },
   },
 ];
 
@@ -97,9 +105,11 @@ export interface Loadout {
   ult: 0 | 1;
   dash: DashId;
   charm: string;
+  /** เริ่มรอบด้วยตราลงมือบนสกิลเริ่ม (กดร่ายเอง) */
+  hand: boolean;
 }
 
-export const DEFAULT_LOADOUT: Loadout = { passive: 0, ult: 0, dash: 'dash', charm: 'none' };
+export const DEFAULT_LOADOUT: Loadout = { passive: 0, ult: 0, dash: 'dash', charm: 'none', hand: false };
 
 /** ตัดตัวเลือกที่ยังไม่ปลดล็อกออก (เซฟเก่า / ด่านประจำวัน) */
 export function cleanLoadout(l: Partial<Loadout> | undefined, mastery: number, passive2 = false): Loadout {
@@ -110,6 +120,7 @@ export function cleanLoadout(l: Partial<Loadout> | undefined, mastery: number, p
     ult: l?.ult === 1 && mastery >= ULT2_UNLOCK ? 1 : 0,
     dash: dash && mastery >= dash.unlock ? dash.id : 'dash',
     charm: charm && mastery >= charm.unlock ? charm.id : 'none',
+    hand: l?.hand === true,
   };
 }
 

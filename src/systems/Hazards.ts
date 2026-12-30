@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { DEPTH, PLAYER_RADIUS } from '../config';
 import type { L } from '../core/types';
-import { BLAST } from '../data/prowess';
+import { BLAST, CLASH, type Clash } from '../data/prowess';
+import { t } from '../i18n';
 import type { Enemy } from '../entities/Enemy';
 import type { World } from './World';
 
@@ -19,6 +20,8 @@ export interface HazardSpec {
   enemyDmg?: number;
   /** ดาเมจต่อศัตรูเป็นสัดส่วนของ HP สูงสุด (กับดักในฉาก — บอสโดนเพียง 5% ของค่านี้) */
   enemyPct?: number;
+  /** ท่าของศัตรูที่โดนพวกเดียวกันด้วย (ล่อศัตรูตีกันเอง) */
+  clash?: Clash;
   color?: number;
   /** ถัง: ผลเพิ่มต่อศัตรูในวง, นับเกจเสียหลักถ้าโดนบอส */
   boom?: 'ash' | 'toxin';
@@ -139,6 +142,23 @@ export class Hazards {
     for (const [w, col] of [[6, INK], [2, TEAL]] as const) this.top.lineStyle(w, col, 0.9).lineBetween(x + c * 28, y + s * 28, x + c * 72, y + s * 72);
   }
 
+  /** ลูกศรบอกทางเดิน (เดินด้วยเมาส์): หัวลูกศรซ้อนกันไล่ออกจากตัว ไม่เลยจุดที่ชี้ */
+  walkArrow(x: number, y: number, dx: number, dy: number, reach: number, stuck: boolean, now: number): void {
+    const col = stuck ? 0x8b9bb4 : TEAL;
+    const head = (d: number, k: number, w: number, c: number, a: number) => {
+      const [tx, ty] = [x + dx * d, y + dy * d];
+      this.top.lineStyle(w, c, a);
+      this.top.beginPath().moveTo(tx - dx * k - dy * k, ty - dy * k + dx * k).lineTo(tx, ty).lineTo(tx - dx * k + dy * k, ty - dy * k - dx * k).strokePath();
+    };
+    for (let i = 0; i < 3; i++) {
+      const d = 40 + i * 13;
+      if (i && d > reach) break;
+      const lit = now ? (Math.floor(now * 8) % 4 === i ? 1 : 0.6) : 0.9;
+      head(d, 8, 7, INK, 0.75);
+      head(d, 8, 3, col, stuck ? 0.6 : lit);
+    }
+  }
+
   /** จุดนี้กำลังจะโดนวงระเบิดภายใน sec วินาที */
   looms(x: number, y: number, sec: number): boolean {
     return this.list.some((h) => h.dmg > 0 && h.delay - h.t <= sec && Math.hypot(x - h.x, y - h.y) <= h.r + PLAYER_RADIUS * 0.5);
@@ -199,6 +219,11 @@ export class Hazards {
       if (h.dmg > 0) {
         const rr = h.r + PLAYER_RADIUS * 0.5;
         if ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 <= rr * rr) this.w.hurtPlayer(h.dmg, h.by, true);
+      }
+      if (h.clash) {
+        let n = 0;
+        for (const e of this.w.inRadius(h.x, h.y, h.r)) if (this.w.clash(e, h.x, h.y, h.clash)) n++;
+        if (n >= CLASH.shout) this.w.popText(h.x, h.y - 20, t('clash'), 0xfeae34);
       }
       if (h.enemyDmg) for (const e of this.w.inRadius(h.x, h.y, h.r)) this.w.rawDamage(e, h.enemyDmg);
       if (h.enemyPct) {

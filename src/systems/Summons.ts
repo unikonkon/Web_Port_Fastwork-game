@@ -6,6 +6,7 @@ import type { DamageType } from '../core/types';
 import { COLOSSUS } from '../data/heroes';
 import { AIM_RANGE } from '../data/limits';
 import { BOMBERS, FIRESTORM, KNIVES } from '../data/pairs';
+import { ORDERS } from '../data/stamps';
 import type { Enemy } from '../entities/Enemy';
 import type { Projectile } from '../entities/Projectile';
 import type { OwnedSkill } from './RunState';
@@ -39,7 +40,19 @@ interface Minion {
   big: number;
   /** หน่วยพลีชีพ: วางกับดักได้อีกครั้งในกี่วินาที */
   bomb: number;
+  /** คำสั่งรุมที่กำลังทำอยู่ (ตราลงมือ / ท่าผสมปลุกกองทัพ) */
+  rush: (Order & { x: number; y: number; t: number }) | null;
 }
+
+/** คำสั่งรุม: วิ่งไปถึงแล้วฟันเป็นวงหนึ่งครั้ง (เป้าใกล้สุดโดนเต็ม ตัวรอบข้างโดน splash) */
+export interface Order {
+  damage: number;
+  dtype: DamageType;
+  skillId: string;
+  r: number;
+  splash: number;
+}
+const RUSH = { speed: 640, time: 0.9, reach: 460, spread: 26 };
 
 interface Familiar {
   img: Phaser.GameObjects.Image;
@@ -246,7 +259,7 @@ export class Summons {
     const p = this.w.player;
     const a = Math.random() * Math.PI * 2;
     const img = this.img('mn_servant', DEPTH.ally);
-    const m: Minion = { img, x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, atk: Math.random() * 0.5, life, target: null, targetId: 0, slide: Math.random() < 0.5 ? 1 : -1, big: 0, bomb: Math.random() * BOMBERS.every };
+    const m: Minion = { img, x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 40, atk: Math.random() * 0.5, life, target: null, targetId: 0, slide: Math.random() < 0.5 ? 1 : -1, big: 0, bomb: Math.random() * BOMBERS.every, rush: null };
     this.minions.push(m);
     this.w.fx.glow(m.x, m.y, 20, 0x9ff5dd, 0.3);
   }
@@ -274,6 +287,39 @@ export class Summons {
     for (let i = 0; i < n; i++) this.addMinion(life);
   }
 
+  /** สั่งลูกสมุนทุกตัววิ่งไปรุมจุดนี้ (ไกลสุด RUSH.reach จากผู้เล่น) */
+  order(x: number, y: number, o: Order): void {
+    const p = this.w.player;
+    const d = Math.hypot(x - p.x, y - p.y);
+    const k = d > RUSH.reach ? RUSH.reach / d : 1;
+    [x, y] = [p.x + (x - p.x) * k, p.y + (y - p.y) * k];
+    this.w.fx.ring(x, y, o.r + RUSH.spread, 0x9ff5dd, 0.35);
+    this.minions.forEach((m, i) => {
+      const a = (i / this.minions.length) * Math.PI * 2;
+      const off = this.minions.length > 1 ? RUSH.spread : 0;
+      m.rush = { ...o, damage: o.damage * (m.big ? m.big * COLOSSUS.dmg : 1), x: x + Math.cos(a) * off, y: y + Math.sin(a) * off, t: RUSH.time };
+    });
+  }
+
+  /** เรียกลูกสมุนทุกตัวมาล้อมจุดนี้ทันที (ท่าผสมจุดระเบิดซากศพ) */
+  gather(x: number, y: number): void {
+    this.minions.forEach((m, i) => {
+      const a = (i / this.minions.length) * Math.PI * 2;
+      this.w.fx.glow(m.x, m.y, 16, 0x9ff5dd, 0.25);
+      m.x = x + Math.cos(a) * 34;
+      m.y = y + Math.sin(a) * 34;
+    });
+  }
+
+  /** ถึงจุดที่สั่ง: ฟันเป็นวง */
+  private strike(m: Minion, o: Order): void {
+    const w = this.w;
+    const r = o.r * (m.big ? 1.5 : 1);
+    w.fx.slash(m.x, m.y, r, 0, Math.PI * 2, 0x9ff5dd);
+    const near = w.inRadius(m.x, m.y, r).sort((a, b) => (a.x - m.x) ** 2 + (a.y - m.y) ** 2 - (b.x - m.x) ** 2 - (b.y - m.y) ** 2);
+    near.forEach((e, i) => w.damage(e, o.damage * (i ? o.splash : 1), o.dtype, o.skillId, 70, m.x, m.y));
+  }
+
   /** ลูกสมุนทุกตัวระเบิดพร้อมกัน (ท่าไม้ตาย จุดระเบิดซากศพ) — คืนจำนวนที่ระเบิด */
   detonate(damage: number, r: number): number {
     const w = this.w;
@@ -293,7 +339,7 @@ export class Summons {
     const s = this.minionSkill;
     const st = s ? run.cast(s).st : null;
     // ลูกสมุนชั่วคราวที่ไม่มีสกิลศพรับใช้: ใช้ค่าตามเลเวลของฮีโร่
-    const damage = (st ? st.damage : 10 + run.level * 1.5) * (1 + run.fx.minionDmg);
+    const damage = (st ? st.damage : 10 + run.level * 1.5) * (1 + run.fx.minionDmg) * (s?.flags.hand ? ORDERS.minion!.auto : 1);
     const every = st ? st.cooldown * run.stats.cooldown : 0.8;
     const speed = st?.speed || 185;
     const size = st ? st.area : 1;
@@ -329,15 +375,16 @@ export class Summons {
       const a = (i / Math.max(1, this.minions.length)) * Math.PI * 2 + now * 0.4;
       // ศพยักษ์ไม่มีเป้า: ไปยืนรอที่จุดเล็ง
       const at = m.big && !tg ? w.aimPoint : null;
-      const gx = tg ? tg.x : at ? at.x : p.x + Math.cos(a) * 46;
-      const gy = tg ? tg.y : at ? at.y : p.y + Math.sin(a) * 46;
+      const go = m.rush;
+      const gx = go ? go.x : tg ? tg.x : at ? at.x : p.x + Math.cos(a) * 46;
+      const gy = go ? go.y : tg ? tg.y : at ? at.y : p.y + Math.sin(a) * 46;
       const dx = gx - m.x;
       const dy = gy - m.y;
       const d = Math.hypot(dx, dy) || 1;
       const scale = size * (m.big ? COLOSSUS.size : 1);
-      const reach = tg ? tg.radius + 14 * scale : 4;
+      const reach = go ? 6 : tg ? tg.radius + 14 * scale : 4;
       if (d > reach) {
-        const step = Math.min(d - reach + 1, speed * (tg ? 1 : 1.25) * dt);
+        const step = Math.min(d - reach + 1, (go ? RUSH.speed : speed * (tg ? 1 : 1.25)) * dt);
         m.x += (dx / d) * step;
         m.y += (dy / d) * step;
       }
@@ -355,7 +402,15 @@ export class Summons {
 
       m.atk -= dt;
       m.bomb -= dt;
-      if (tg && d <= reach + 6 && m.atk <= 0) {
+      if (go) {
+        if (d > 10 && (go.t -= dt) > 0) w.fx.glow(m.x, m.y, 10, 0x9ff5dd, 0.12);
+        else {
+          m.rush = null;
+          m.atk = every;
+          m.img.setScale(scale * 1.35);
+          this.strike(m, go);
+        }
+      } else if (tg && d <= reach + 6 && m.atk <= 0) {
         m.atk = every;
         if (m.big) this.cleave(m, tg, damage * m.big * COLOSSUS.dmg, dtype, skillId, size);
         else w.damage(tg, damage, dtype, skillId, knock, m.x, m.y);

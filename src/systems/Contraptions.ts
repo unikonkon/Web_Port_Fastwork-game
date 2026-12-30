@@ -41,6 +41,8 @@ interface Cart {
   run: number;
   readyAt: number;
   hit: Set<number>;
+  /** รอบนี้นับเข้าสายฝีมือแล้ว */
+  scored: boolean;
   img: Phaser.GameObjects.Image;
   rails: Phaser.GameObjects.Image[];
 }
@@ -118,7 +120,7 @@ export class Contraptions {
         if (!ok) continue;
         const rails = Array.from({ length: CART.rails }, (_, i) => this.img('rail', x + dx * i * CART.step, y + dy * i * CART.step, DEPTH.decor).setRotation(flat ? 0 : Math.PI / 2).setAlpha(0.8));
         const at = roll(108) < 0.5 ? 0 : RAIL_LEN;
-        s.cart = { x, y, dx, dy, at, run: 0, readyAt: this.rest.get(`c${key}`) ?? 0, hit: new Set(), img: this.img('cart', x + dx * at, y + dy * at - 6, DEPTH.solid), rails };
+        s.cart = { x, y, dx, dy, at, run: 0, readyAt: this.rest.get(`c${key}`) ?? 0, hit: new Set(), scored: false, img: this.img('cart', x + dx * at, y + dy * at - 6, DEPTH.solid), rails };
       }
     } else if (roll(110) < CHANCE.lid) {
       for (let k = 0; k < 3 && !s.lid; k++) {
@@ -157,6 +159,7 @@ export class Contraptions {
         if ((cx - x) ** 2 + (cy - y) ** 2 >= CART.reach ** 2) continue;
         c.run = c.at > 0 ? -1 : 1;
         c.hit.clear();
+        c.scored = false;
         w.fx.burst(cx, cy, 0xeaa56c, 12);
         sfx('dash');
       }
@@ -249,6 +252,10 @@ export class Contraptions {
       c.hit.add(e.id);
       const k = e.def.kind;
       w.interrupt(e, true);
+      if (k !== 'prop' && !c.scored) {
+        c.scored = true;
+        w.flair('cart');
+      }
       if (k === 'normal') {
         // กระเด็นออกข้างราง
         const side = (e.x - x) * c.dy + (e.y - y) * c.dx >= 0 ? 1 : -1;

@@ -5,7 +5,7 @@ import { sfx } from '../core/sfx';
 import { ELEMENT_IDS, ELEMENTS } from '../data/elements';
 import { BIGSTAR } from '../data/heroes';
 import { AIM_RANGE, softArea, type Cast } from '../data/limits';
-import { ECHO_STAMP } from '../data/stamps';
+import { ECHO_STAMP, handCd, ORDERS } from '../data/stamps';
 import { HandCast } from './HandCast';
 import { CHAIN_KILLS, CHAIN_ON, type ChainOn } from '../data/chains';
 import type { Enemy } from '../entities/Enemy';
@@ -70,8 +70,7 @@ export class SkillSystem {
     this.auraImg = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.aura).setVisible(false);
   }
 
-  /** handDown = แป้นร่ายเองกดค้างอยู่ */
-  update(dt: number, handDown = false): void {
+  update(dt: number): void {
     const { run, summons } = this.w;
     let hasOrbit = false;
     let hasAura = false;
@@ -87,6 +86,7 @@ export class SkillSystem {
           continue;
         case 'aura':
           hasAura = true;
+          s.timer -= dt; // คูลดาวน์ของการกดปะทุ (ตราลงมือ)
           this.updateAura(s, c, dt);
           continue;
         case 'trail':
@@ -95,6 +95,7 @@ export class SkillSystem {
           continue;
         case 'minion':
           minion = s;
+          s.timer -= dt; // คูลดาวน์ของการสั่งรุม (ตราลงมือ)
           continue;
         case 'familiar':
           familiar = s;
@@ -105,7 +106,7 @@ export class SkillSystem {
       if (s.timer > 0 || s.flags.hand) continue;
       if (!this.cast(s)) s.timer = 0.25; // ไม่มีเป้า → ลองใหม่เร็ว ๆ
     }
-    this.hand.update(dt, run.handSkill, handDown, (s, mul) => this.cast(s, mul));
+    this.hand.update(dt, run.handSkill, (s, mul) => this.cast(s, mul));
     if (!hasOrbit) for (const o of this.orbs) o.setVisible(false);
     if (!hasAura) this.auraImg.setVisible(false);
     if (!hasTrail) this.trailOn = false;
@@ -122,7 +123,7 @@ export class SkillSystem {
     const big = run.passive.id === 'bigstar' && s.def.kind === 'projectile' && n % BIGSTAR.every === 0;
     if (!this.trigger(s, mul, big)) return false;
     s.boost = undefined;
-    s.timer = s.st.cooldown * run.stats.cooldown;
+    s.timer = handCd(s.def, s.st.cooldown) * run.stats.cooldown;
     this.casts.set(s.def.id, n);
     if (!s.flags.recast) return true;
     if (n % s.flags.recast === 0) this.w.delay(ECHO_STAMP.delay, () => run.skills.includes(s) && this.trigger(s, mul));
@@ -156,6 +157,26 @@ export class SkillSystem {
     };
 
     switch (d.behaviour) {
+      // ── คำสั่งของตราลงมือบนสกิลที่ทำงานตลอดเวลา (ดาเมจ = ส่วนที่หักจากการทำงานเอง รวมตลอดคูลดาวน์)
+      case 'minion': {
+        const o = ORDERS.minion!;
+        const at = w.aimPoint ?? w.targets(AIM_RANGE, 1)[0];
+        if (!at) return false;
+        w.summons.order(at.x, at.y, { damage: st.damage * (1 + run.fx.minionDmg) * (o.cd / st.cooldown) * (1 - o.auto), dtype: d.dmgType, skillId: d.id, r: o.r * area, splash: o.splash });
+        sfx('dash');
+        return true;
+      }
+      case 'aura': {
+        const o = ORDERS.aura!;
+        const r = o.r * area;
+        const dmg = st.damage * (o.cd / st.cooldown) * (1 - o.auto) * o.splash;
+        w.fx.ring(p.x, p.y, r, d.color, 0.4, p);
+        w.fx.glow(p.x, p.y, r * 0.8, d.color, 0.35);
+        w.fx.burst(p.x, p.y, d.color, 18);
+        sfx('nova');
+        for (const e of w.inRadius(p.x, p.y, r)) w.damage(e, dmg, d.dmgType, d.id, 90, p.x, p.y);
+        return true;
+      }
       case 'bolt': {
         const targets = w.targets(AIM_RANGE, n);
         // เล็งเอง: ยิงไปทางเมาส์ แม้ไม่มีศัตรูในระยะ (หลุมศพและถังก็ยิงได้)
@@ -652,7 +673,7 @@ export class SkillSystem {
     const slow = s.evolved ? (s.def.evoFlags?.slow ?? 0) : 0;
     let hits = 0;
     for (const e of this.w.inRadius(p.x, p.y, R)) {
-      this.w.damage(e, st.damage, s.def.dmgType, s.def.id);
+      this.w.damage(e, st.damage * (s.flags.hand ? ORDERS.aura!.auto : 1), s.def.dmgType, s.def.id);
       if (e.def.kind !== 'prop') hits++;
       if (slow > e.slow && e.alive) {
         e.slow = slow;

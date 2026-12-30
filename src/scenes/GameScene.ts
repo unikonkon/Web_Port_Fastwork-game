@@ -74,7 +74,7 @@ import { ITEM_MAP, type ItemDef } from '../data/items';
 import type { Loadout } from '../data/loadout';
 import { MUT_MAP, type MutTier } from '../data/mutations';
 import type { PactDef } from '../data/pacts';
-import { CAST, KICK, type BossReport } from '../data/prowess';
+import { CAST, CLASH, FLAIR, KICK, type BossReport, type Clash, type FlairId } from '../data/prowess';
 import { AIM_RANGE } from '../data/limits';
 import { SKILL_MAP } from '../data/skills';
 import { BLAST_STAMP, HAND, NEAR_STAMP, SOUL_STAMP, type StampId } from '../data/stamps';
@@ -159,7 +159,7 @@ export interface RunEndPayload {
 }
 
 type ModalKind = 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'stamp' | 'chain';
-type Keys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'SHIFT' | 'E' | 'Q' | 'R', Phaser.Input.Keyboard.Key>;
+type Keys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT', Phaser.Input.Keyboard.Key>;
 
 const SPAWN_RING = Math.hypot(GAME_W / 2, GAME_H / 2) + 50;
 const DESPAWN_DIST = SPAWN_RING + 500;
@@ -192,6 +192,8 @@ const ROUTE_DELAY = 2.6;
 const GEM_MERGE = 70;
 /** เวลาเหวี่ยงอาวุธในมือหนึ่งครั้ง (วินาที) */
 const SWING = 0.22;
+/** เดินด้วยเมาส์: หยุดเมื่อตัวชี้ใกล้กว่า stop เริ่มเดินใหม่เมื่อไกลกว่า go (กันสั่นตรงขอบ) และระยะที่ลูกศรมองหาสิ่งกีดขวาง */
+const WALK = { stop: 26, go: 40, look: 44 };
 const BUFF_TINT = 0xffb080;
 /** เล็งเอง: ตัวชี้ห่างถังไม่เกินกี่ px จึงนับว่าเล็งถัง */
 const TUB_SNAP = 34;
@@ -248,6 +250,8 @@ export class GameScene extends Phaser.Scene implements World {
   private readonly bufQ: Enemy[] = [];
   private readonly countBy: Record<string, number> = {};
   private wantUlt = false;
+  /** ทิศที่เมาส์พาเดินอยู่ และระยะถึงตัวชี้ */
+  private readonly walk = { x: 0, y: 0, d: 0, on: false };
   private wardUp = false;
   private wardT = 0;
   private clearRewards: TierRewards | undefined;
@@ -522,13 +526,9 @@ export class GameScene extends Phaser.Scene implements World {
       id: STAGE_BOSSES[0][Math.floor(this.rng() * STAGE_BOSSES[0].length)],
       trait: tier.tier >= TRAIT_ALWAYS ? this.rollTrait() : undefined,
     };
-    // ไม่จับ (capture) ปุ่มเพิ่ม: Space/Shift/E/Q ยังใช้กับหน้าเมนู HTML ได้ตามปกติ
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,SHIFT,E,Q,R', false) as Keys;
+    // ที่นี่อ่านแค่ปุ่มเดิน ปุ่มอื่นผู้เล่นตั้งเองได้ (core/controls.ts) และส่งมาทาง act:*
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT', false) as Keys;
     this.input.keyboard!.addCapture('W,A,S,D,UP,DOWN,LEFT,RIGHT');
-    // ใช้ event 'down' แทนการถาม JustDown ทุกเฟรม: แตะปุ่มเร็วแค่ไหน (กด-ปล่อยในเฟรมเดียว) ก็ไม่หลุด
-    for (const key of [this.keys.SPACE, this.keys.SHIFT]) key.on('down', () => this.actions.queueDash());
-    for (const key of [this.keys.E, this.keys.Q]) key.on('down', () => (this.wantUlt = true));
-    this.keys.R.on('down', () => (handInput.tap = true));
     handInput.held = handInput.tap = false;
 
     this.bindBus();
@@ -646,7 +646,7 @@ export class GameScene extends Phaser.Scene implements World {
     this.hazards.update(dt);
     this.rebuildGrid();
     this.soulBank = Math.min(SOUL_STAMP.perSec, this.soulBank + SOUL_STAMP.perSec * dt);
-    this.skills.update(dt, this.keys.R.isDown);
+    this.skills.update(dt);
     this.summons.update(dt);
     this.updateProjectiles(dt);
     this.updateBullets(dt);
@@ -676,13 +676,7 @@ export class GameScene extends Phaser.Scene implements World {
 
   // ═══════════════════════════ player ═══════════════════════════
   private updatePlayer(dt: number): void {
-    const k = this.keys;
-    let mx = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
-    let my = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
-    if (touchInput.active) {
-      mx = touchInput.x;
-      my = touchInput.y;
-    }
+    let [mx, my] = this.steer();
     const len = Math.hypot(mx, my);
     if (len > 1) {
       mx /= len;
@@ -727,6 +721,7 @@ export class GameScene extends Phaser.Scene implements World {
 
     if (st.regen > 0) run.heal(st.regen * dt);
     run.refillDrain(dt);
+    if (run.flair.t > 0 && (run.flair.t -= dt) <= 0) run.endFlair();
     run.tickTempo(dt, !moving && act.dashing <= 0);
     // พรจากศาลเจ้า: หมดเวลาแล้วค่าพลังกลับเป็นปกติ
     if (run.buff && (run.buff.t -= dt) <= 0) {
@@ -761,6 +756,41 @@ export class GameScene extends Phaser.Scene implements World {
     if (run.grudge >= GRUDGE.min) this.hazards.gauge(p.x, p.y, 23, run.grudge / GRUDGE.cap, 0xff706d, 2);
   }
 
+  /** ทิศที่ผู้เล่นสั่งเดิน: จอยบนจอ > แป้น > เมาส์ (ตามโหมดในการตั้งค่า) */
+  private steer(): [number, number] {
+    const k = this.keys;
+    const w = this.walk;
+    if (touchInput.active) return [touchInput.x, touchInput.y];
+    const mx = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
+    const my = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
+    if (mx || my || settings.move === 'keys') {
+      w.on = false;
+      return [mx, my];
+    }
+    // คลิกขวาค้างเพื่อเล็ง: ตัวชี้ไปเล็งแล้ว จึงเดินทางเดิมต่อ
+    if (!aimInput.held) {
+      const p = this.player;
+      const at = this.toWorld(aimInput.x, aimInput.y);
+      const d = Math.hypot(at.x - p.x, at.y - p.y);
+      const want = settings.move === 'follow' ? aimInput.live : aimInput.walk;
+      w.on = want && d > (w.on ? WALK.stop : WALK.go);
+      if (want && !w.on && settings.moveArrow) this.hazards.aura(p.x, p.y + 4, WALK.stop, 0x43e1b3, 0.35);
+      if (w.on) [w.x, w.y, w.d] = [(at.x - p.x) / d, (at.y - p.y) / d, d];
+    }
+    if (!w.on) return [0, 0];
+    if (settings.moveArrow) this.drawWalk();
+    return [w.x, w.y];
+  }
+
+  /** ลูกศรบนพื้นไปทางที่จะเดิน — ซีดเมื่อทางนั้นติดสิ่งกีดขวางหรือขอบลานบอส */
+  private drawWalk(): void {
+    const { x, y } = this.player;
+    const w = this.walk;
+    const ahead = { x: x + w.x * WALK.look, y: y + w.y * WALK.look };
+    const stuck = this.terrain.blocked(ahead.x, ahead.y, PLAYER_RADIUS - 2) || this.fight.confine(ahead, PLAYER_RADIUS + 2);
+    this.hazards.walkArrow(x, y + 4, w.x, w.y, Math.min(w.d, 70), stuck, CALM ? 0 : this.now);
+  }
+
   /** อาวุธในมือ: ถือข้างตัวตามทางที่หัน เหวี่ยงตอนพุ่งหรือร่ายเอง (หน้าตาเท่านั้น) */
   private drawWeapon(dt: number, moving: boolean): void {
     const im = this.weaponImg;
@@ -786,7 +816,7 @@ export class GameScene extends Phaser.Scene implements World {
 
   private updateAim(): void {
     const p = this.player;
-    this.aiming = aimInput.held;
+    this.aiming = aimInput.held || aimInput.on;
     if (this.aiming) {
       const at = this.toWorld(aimInput.x, aimInput.y);
       this.aimAt.x = at.x;
@@ -902,6 +932,8 @@ export class GameScene extends Phaser.Scene implements World {
     this.run.tempo.calm = 0;
     this.run.hitsTaken++;
     this.run.streak = 0;
+    if (this.run.flair.points >= FLAIR.ranks[0].at) this.popText(this.player.x, this.player.y - 44, t('flairLost'), 0xff706d);
+    this.run.endFlair();
     sfx('hurt');
     if (settings.shake) this.cameras.main.shake(120, 0.006);
     this.cameras.main.flash(80, 120, 0, 0, false);
@@ -1302,11 +1334,13 @@ export class GameScene extends Phaser.Scene implements World {
             if (e.stateT <= 0) {
               e.state = 2;
               e.stateT = c.time;
+              e.rammed = 0;
             }
           } else if (e.state === 2) {
             vx = e.dirX * c.speed;
             vy = e.dirY * c.speed;
             contact *= 1.5;
+            if (c.ram) this.trample(e);
             if (e.stateT <= 0) {
               e.state = 3;
               e.stateT = c.rest;
@@ -1360,7 +1394,7 @@ export class GameScene extends Phaser.Scene implements World {
             if (d < range + 160) {
               const { every, r, delay } = def.lob;
               const to = this.lead(delay * 0.9);
-              hz.add({ x: to.x, y: to.y, r, delay, dmg: e.damage, by: def.name });
+              hz.add({ x: to.x, y: to.y, r, delay, dmg: e.damage, by: def.name, clash: CLASH.bone });
               this.fx.burst(e.x, e.y - 10, 0xc0cbdc, 4);
               e.aiT = every;
             }
@@ -1529,9 +1563,45 @@ export class GameScene extends Phaser.Scene implements World {
     sfx('block');
     if (played) {
       this.run.interrupts++;
+      this.flair('interrupt');
       this.fight.rattle('interrupt');
     }
     return true;
+  }
+
+  clash(e: Enemy, x: number, y: number, c: Clash): boolean {
+    if (!e.alive || e.def.kind !== 'normal' || e.hideT > 0 || this.now < (e.hitCd.get('clash') ?? 0)) return false;
+    e.hitCd.set('clash', this.now + CLASH.every);
+    if (e.affix !== 'armored') {
+      const d = Math.hypot(e.x - x, e.y - y) || 1;
+      e.kx += ((e.x - x) / d) * c.knock;
+      e.ky += ((e.y - y) / d) * c.knock;
+    }
+    this.rawDamage(e, e.maxHp * (e.elite ? c.elite : c.pct), 'clash');
+    return true;
+  }
+
+  /** อัศวินคลั่งพุ่งทะลุพวกเดียวกัน — เรียกจากกลางลูปศัตรู จึงลงดาเมจเฟรมถัดไป */
+  private trample(e: Enemy): void {
+    const { x, y } = e;
+    for (const o of this.inRadius(x, y, e.radius + 6)) {
+      if (o === e || o.def.kind !== 'normal' || this.now < (o.hitCd.get('clash') ?? 0)) continue;
+      const { id } = o;
+      this.delay(0, () => {
+        if (o.id !== id || !this.clash(o, x, y, CLASH.lunge)) return;
+        if (++e.rammed === CLASH.shout) this.popText(o.x, o.y - 18, t('clash'), 0xfeae34);
+      });
+    }
+  }
+
+  flair(id: FlairId): void {
+    const run = this.run;
+    const rank = run.addFlair(id);
+    if (!rank) return;
+    const r = FLAIR.ranks[rank - 1];
+    const n = run.addCoins(r.coins);
+    this.popText(this.player.x, this.player.y - 44, t('flairUp', { r: r.id, n }), 0xfeae34);
+    sfx('levelup');
   }
 
   kick(e: Enemy, dx: number, dy: number): void {
@@ -1553,7 +1623,10 @@ export class GameScene extends Phaser.Scene implements World {
     e.sprite.setPosition(e.x, e.y).setAngle(e.sprite.angle + (e.kx < 0 ? -900 : 900) * dt);
     const hit =
       e.slideT <= 0 || this.fight.confine(e, e.radius) || this.terrain.blocked(e.x, e.y, e.radius - 4) || this.inRadius(e.x, e.y, e.radius).some((o) => o !== e && o.def.kind !== 'prop');
-    if (hit) this.breakProp(e, KICK.fuse);
+    if (hit) {
+      if (this.inRadius(e.x, e.y, e.def.prop?.explode ?? 0).some((o) => o.def.kind !== 'prop')) this.flair('kick');
+      this.breakProp(e, KICK.fuse);
+    }
     return hit;
   }
 

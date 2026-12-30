@@ -2,7 +2,8 @@ import type Phaser from 'phaser';
 import { BASE_MOVE_SPEED, BASE_PICKUP_RANGE, SKILL_MAX_LEVEL, STAGES } from '../config';
 import { bus } from '../core/events';
 import { iconUrl } from '../core/icons';
-import { aimInput, handInput, touchInput } from '../core/input';
+import { ACTION_IDS, actionOf, bind, bindable, keyCode, keyName, onlyKeyOf, resetBinds, setMove, type ActionId, type AimMode, type MoveMode } from '../core/controls';
+import { aimInput, handInput, releaseInput, touchInput } from '../core/input';
 import {
   isHeroUnlocked,
   isTierUnlocked,
@@ -36,15 +37,16 @@ import { CHARMS, DASHES, DEFAULT_LOADOUT, ULT2_UNLOCK, unlocksAt, type Loadout }
 import { applyMutations, MUT_LEVELS, MUT_MAP, MUT_TIERS, mutationsFor, type MutationDef } from '../data/mutations';
 import { LEGEND, MARKS } from '../data/mapmarks';
 import { PACT_MAP } from '../data/pacts';
-import type { BossReport } from '../data/prowess';
+import { FLAIR, type BossReport } from '../data/prowess';
 import { QUESTS, type QuestDef } from '../data/quests';
 import { CHAIN_IDS, CHAIN_MAX, CHAIN_ON, type Chain } from '../data/chains';
 import { PAIRS } from '../data/pairs';
 import { BEHAVIOUR_INFO, KIND_KEY, SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
-import { STAMP_MAP, STAMP_SLOTS, STAMPS, type StampId } from '../data/stamps';
+import { HAND, handCd, ORDERS, STAMP_MAP, STAMP_SLOTS, STAMPS, type StampId } from '../data/stamps';
 import { GOAL_BOSS_HP, GOALS, ROUTE_REWARDS, TWISTS, type RouteOption } from '../data/stages';
 import { THEMES, type ThemeId } from '../data/themes';
 import { getLang, setLang, t } from '../i18n';
+import type { StringKey } from '../i18n/strings';
 import { STRINGS } from '../i18n/strings';
 import type { GameInit, GameScene, MutatePayload, RoutePayload, RunEndPayload } from '../scenes/GameScene';
 import { IN_DARK } from '../systems/FieldMap';
@@ -57,7 +59,7 @@ import { drawMap, drawRadar, MAP_PX, markUrl } from './MapView';
 import { SkillPreview } from './SkillPreview';
 
 type Screen =
-  | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings'
+  | 'loading' | 'menu' | 'hero' | 'tier' | 'loadout' | 'mods' | 'daily' | 'records' | 'settings' | 'controls'
   | 'run' | 'levelup' | 'core' | 'forge' | 'shrine' | 'mutate' | 'route' | 'shop' | 'pact' | 'bounty' | 'stamp' | 'stamps' | 'chain' | 'pause' | 'map' | 'result';
 type RecTab = 'stats' | 'quests' | 'bestiary' | 'recipes';
 /** หน้าต่างที่เด้งขึ้นกลางรอบ (เกมหยุดรอคำตอบ) — ใช้กันกดพลาดช่วงแรกและปุ่มลัดตัวเลข */
@@ -87,6 +89,9 @@ interface LevelUpPayload {
   banishes: number;
   level: number;
 }
+
+/** ชื่อคำสั่งในหน้าการควบคุม */
+const ACT_NAMES: Record<ActionId, StringKey> = { dash: 'loDash', ult: 'loAbility', hand: 'actHand', aim: 'actAim', map: 'actMap' };
 
 /**
  * UI ฝั่ง HTML/CSS ที่ซ้อนบน canvas (ตัวเลือก 3B)
@@ -143,12 +148,17 @@ export class UI {
   /** ชนิดตัวชี้ล่าสุด ('mouse' | 'touch' | 'pen' | 'key') — แยกการแตะจริงออกจากปุ่มลัดตัวเลข */
   private lastPointer = '';
   private rendering = false;
+  /** ช่องปุ่มที่กำลังรอให้กดปุ่มใหม่ (หน้าการควบคุม) และข้อความใต้รายการ */
+  private binding: { a: ActionId; slot: 0 | 1 } | null = null;
+  private bindMsg = '';
+  /** ปุ่มที่กดค้างเพื่อร่ายเองอยู่ (แป้น เมาส์ ปุ่มบนจอ) */
+  private readonly handBy = new Set<string>();
 
   constructor(private readonly game: Phaser.Game) {
     this.root = document.getElementById('ui')!;
-    const actBtn = (id: string, key: string) =>
-      `<button id="${id}" class="act" tabindex="-1"><img class="ic" alt=""><i class="cd"></i><b class="n" hidden></b>${TOUCH ? '' : `<kbd>${key}</kbd>`}</button>`;
-    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><button id="radar" tabindex="-1" hidden><canvas></canvas>${TOUCH ? '' : '<kbd>M</kbd>'}</button><div id="acts" hidden>${actBtn('act-hand', 'R')}${actBtn('act-ult', 'E')}${actBtn('act-dash', 'Space')}</div>`;
+    const actBtn = (id: ActionId) =>
+      `<button id="act-${id}" class="act" tabindex="-1"><img class="ic" alt=""><i class="cd"></i><b class="n" hidden></b>${TOUCH ? '' : `<kbd data-key="${id}"></kbd>`}</button>`;
+    this.root.innerHTML = `<div id="screen"></div><div id="toasts"></div><button id="pause-btn" class="icon-btn" data-act="pause" aria-label="pause" hidden></button><button id="radar" tabindex="-1" hidden><canvas></canvas>${TOUCH ? '' : '<kbd data-key="map"></kbd>'}</button><div id="acts" hidden>${actBtn('hand')}${actBtn('ult')}${actBtn('dash')}</div>`;
     this.screenEl = this.root.querySelector('#screen')!;
     this.toasts = this.root.querySelector('#toasts')!;
     this.pauseBtn = this.root.querySelector('#pause-btn')!;
@@ -169,14 +179,14 @@ export class UI {
     this.actHand.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (this.screen !== 'run') return;
-      handInput.held = handInput.tap = true;
+      this.holdHand('screen');
       try {
         this.actHand.setPointerCapture(e.pointerId);
       } catch {
         /* นิ้วยกไปแล้ว */
       }
     });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.actHand.addEventListener(ev, () => (handInput.held = false));
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.actHand.addEventListener(ev, () => this.freeHand('screen'));
     // เรดาร์: เปิดแผนที่ตั้งแต่นิ้วแตะเช่นกัน (นิ้วที่สองระหว่างลากเดินไม่เกิด click)
     this.radar.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -218,6 +228,8 @@ export class UI {
     window.addEventListener('pointerdown', unlockAudio, { capture: true });
     this.initJoystick();
     this.initAim();
+    this.initBinds();
+    this.refreshKeys();
 
     bus.on('boot:ready', () => this.show('menu'));
     bus.on('ui:toast', (msg: string, kind = 'info') => this.toast(msg, kind));
@@ -293,6 +305,7 @@ export class UI {
     cfg = { ...cfg, loadout: lo };
     this.lastRun = cfg;
     this.result = null;
+    aimInput.live = false; // เดินตามตัวชี้: รอให้ขยับเมาส์ก่อน (ตัวชี้ยังค้างอยู่ที่ปุ่มเมนู)
     this.game.scene.start('Game', cfg);
     const h = HERO_MAP[cfg.heroId];
     const ab = lo.ult === 1 ? h.ability2 : h.ability;
@@ -302,6 +315,8 @@ export class UI {
     this.actUlt.querySelector('img')!.src = iconUrl(`ult_${ab.id}`);
     this.actUlt.setAttribute('aria-label', t(ab.name));
     this.show('run');
+    // รอให้ข้อความชื่อด่านหายก่อน (จอเตี้ยซ้อนสองแถวแล้วบังตัวละคร)
+    if (lo.hand) window.setTimeout(() => this.screen === 'run' && this.toast(TOUCH ? t('handTouchHint') : t('handStart', { key: this.keyOf('hand'), aim: this.keyOf('aim') }), 'info'), 2600);
   }
 
   /** รอบปกติจากหน้าเลือกระดับ: ใช้ตัวปรับรอบที่ตั้งไว้ (ถ้าปลดล็อกแล้ว) */
@@ -330,6 +345,8 @@ export class UI {
     // พุ่งหลบแบบเก็บได้หลายครั้ง: ยังเหลือครั้งให้ใช้ = พร้อม (ม่านคูลดาวน์แสดงการชาร์จครั้งถัดไป) และมีตัวเลขบอกจำนวนที่เหลือ
     set(this.actDash, a.dashT, a.dashMax);
     this.actDash.classList.toggle('ready', a.charges > 0);
+    this.actDash.classList.toggle('gold', a.linkOpen);
+    this.actUlt.classList.toggle('gold', a.comboReady);
     const n = this.actDash.querySelector<HTMLElement>('.n')!;
     n.hidden = a.maxCharges < 2;
     if (!n.hidden && n.textContent !== String(a.charges)) n.textContent = String(a.charges);
@@ -338,7 +355,7 @@ export class UI {
     const s = run?.handSkill;
     this.actHand.hidden = !s;
     if (!run || !s) return;
-    set(this.actHand, Math.max(0, s.timer), s.st.cooldown * run.stats.cooldown);
+    set(this.actHand, Math.max(0, s.timer), handCd(s.def, s.st.cooldown) * run.stats.cooldown);
     this.actHand.classList.toggle('gold', this.scene?.skills?.hand.phase === 'gold');
     if (this.actHand.dataset.skill === s.def.id) return;
     this.actHand.dataset.skill = s.def.id;
@@ -480,6 +497,7 @@ export class UI {
         else if (k === 'dash') lo.dash = v as Loadout['dash'];
         else if (k === 'passive') lo.passive = v === '1' ? 1 : 0;
         else if (k === 'charm') lo.charm = v;
+        else if (k === 'hand') lo.hand = v === '1';
         else save.outfit[this.hero] = { ...outfitOf(this.hero), ...(k === 'skin' ? { skin: v } : { weapon: v as WeaponId }) };
         save.loadout[this.hero] = lo;
         persist();
@@ -582,6 +600,29 @@ export class UI {
       case 'back-menu': return this.show('menu');
       case 'back-hero': return this.show('hero');
       case 'back-settings': return this.show(this.settingsReturn);
+      case 'controls':
+        this.bindMsg = '';
+        return this.show('controls');
+      case 'back-controls': return this.show('settings');
+      case 'move':
+        this.bindMsg = setMove(arg as MoveMode) ? t('bindMoved') : '';
+        saveSettings();
+        return this.render();
+      case 'aim-mode':
+        settings.aim = arg as AimMode;
+        saveSettings();
+        return this.render();
+      case 'bind': {
+        const [a, slot] = arg.split(':');
+        this.binding = { a: a as ActionId, slot: slot === '1' ? 1 : 0 };
+        this.bindMsg = t('bindAsk');
+        return this.render();
+      }
+      case 'bind-reset':
+        resetBinds();
+        this.bindMsg = '';
+        saveSettings();
+        return this.render();
       case 'view-hero':
         this.viewHero(arg as HeroId);
         return this.render();
@@ -635,7 +676,7 @@ export class UI {
         return;
       case 'result-menu': return this.quitToMenu();
       case 'toggle': {
-        const k = arg as 'shake' | 'dmgNumbers' | 'autoPause';
+        const k = arg as 'shake' | 'dmgNumbers' | 'autoPause' | 'moveArrow';
         settings[k] = !settings[k];
         saveSettings();
         return this.render();
@@ -686,6 +727,7 @@ export class UI {
       else if (this.screen === 'pause') this.resume();
       else if (this.screen === 'map') this.closeMap();
       else if (this.screen === 'settings') this.show(this.settingsReturn);
+      else if (this.screen === 'controls') this.show('settings');
       // หน้าต่างกลางรอบ: Esc ออกจากร้าน / ปฏิเสธพันธสัญญา (หน้าต่างอื่นต้องเลือก)
       else if (MODALS.has(this.screen)) {
         if (k === 'Escape' && performance.now() - this.modalShownAt >= 350) this.screenEl.querySelector<HTMLElement>('[data-esc]')?.click();
@@ -695,7 +737,7 @@ export class UI {
       return;
     }
     // ใช้ตำแหน่งปุ่ม ไม่ใช่ตัวอักษร: แป้นภาษาไทยก็กดได้
-    if (ev.code === 'KeyM' && !ev.repeat && !ev.ctrlKey && !ev.metaKey) {
+    if (this.screen !== 'levelup' && actionOf(keyCode(ev.code)) === 'map' && !ev.repeat && !ev.ctrlKey && !ev.metaKey) {
       if (this.screen === 'map') this.closeMap();
       else this.openMap();
       return;
@@ -786,7 +828,8 @@ export class UI {
     let ox = 0;
     let oy = 0;
     zone.addEventListener('pointerdown', (e) => {
-      if (id !== null || e.button === 2) return; // คลิกขวา = เล็งเอง
+      // เมาส์: ลากเดินแบบจอยได้เฉพาะโหมดแป้นพิมพ์ และเมื่อคลิกซ้ายไม่ได้มีหน้าที่อื่นอยู่
+      if (id !== null || (e.pointerType === 'mouse' && (e.button !== 0 || settings.move !== 'keys' || aimInput.on || actionOf('Mouse0')))) return;
       id = e.pointerId;
       ox = e.clientX;
       oy = e.clientY;
@@ -826,28 +869,54 @@ export class UI {
   /** เล็งเอง (คลิกขวาค้าง) และล็อกเป้า (แตะสั้น ๆ ที่ศัตรู — นิ้วที่สองแตะได้ระหว่างนิ้วแรกลากเดิน) */
   private initAim(): void {
     // ฟัง mousedown ไม่ใช่ pointerdown: กดปุ่มที่สองขณะปุ่มแรกค้างอยู่ pointerdown จะไม่เกิด
+    // แตะจอแล้วเบราว์เซอร์จำลองเหตุการณ์เมาส์ตามมา: จำชนิดตัวชี้ล่าสุดไว้แยกออก
+    let touch = false;
+    window.addEventListener('pointerdown', (e) => (touch = e.pointerType !== 'mouse'), { capture: true });
+    const field = (e: MouseEvent) => !(e.target as HTMLElement).closest?.('button');
     window.addEventListener('mousedown', (e) => {
-      // คลิกซ้ายระหว่างเล็งเอง = ร่ายเอง (ปุ่มที่สองไม่เกิด pointerdown จึงไม่ชนกับการลากเดิน)
-      if (e.button === 0 && aimInput.held && this.screen === 'run') handInput.held = handInput.tap = true;
-      if (e.button !== 2 || this.screen !== 'run') return;
-      [aimInput.held, aimInput.x, aimInput.y] = [true, e.clientX, e.clientY];
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!aimInput.held) return;
-      aimInput.held = (e.buttons & 2) !== 0; // ปล่อยปุ่มนอกหน้าต่าง
+      if (touch) return;
+      if (e.button === 1 || e.button > 2) e.preventDefault(); // เลื่อนหน้าอัตโนมัติ / ย้อนหน้าเว็บ
+      if (this.binding) return;
       [aimInput.x, aimInput.y] = [e.clientX, e.clientY];
+      if (e.button !== 0) {
+        if (e.button !== 2) return void (this.act(`Mouse${e.button}`) || (this.screen === 'map' && actionOf(`Mouse${e.button}`) === 'map' && this.closeMap()));
+        if (this.screen !== 'run') return;
+        if (settings.aim === 'toggle') aimInput.on = !aimInput.on;
+        else aimInput.held = true;
+        return;
+      }
+      if (this.screen !== 'run' || !field(e)) return;
+      // คลิกซ้าย: คำสั่งที่ผู้เล่นผูกไว้ > ร่ายเองระหว่างเล็ง > กดค้างเพื่อเดิน
+      if (this.act('Mouse0')) return;
+      if (aimInput.held || (aimInput.on && settings.move !== 'hold')) this.holdHand('Mouse0');
+      else if (settings.move === 'hold') aimInput.walk = true;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      // ปล่อยปุ่มนอกหน้าต่าง
+      if (!(e.buttons & 2)) aimInput.held = false;
+      if (!(e.buttons & 1)) aimInput.walk = false;
+      [aimInput.x, aimInput.y, aimInput.live] = [e.clientX, e.clientY, true];
     });
     let freed = -1e9;
     window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) handInput.held = false;
-      if (e.button !== 2 || !aimInput.held) return;
+      if (e.button > 2) e.preventDefault();
+      this.freeHand(`Mouse${e.button}`);
+      if (e.button === 0) aimInput.walk = false;
+      if (e.button !== 2) return;
       aimInput.held = false;
       freed = performance.now();
     });
-    window.addEventListener('blur', () => (aimInput.held = handInput.held = false));
+    // ตัวชี้ออกนอกหน้าต่าง: หยุดเดินตาม
+    document.documentElement.addEventListener('pointerleave', () => (aimInput.live = false));
+    window.addEventListener('blur', () => {
+      aimInput.held = aimInput.walk = aimInput.live = false;
+      this.handBy.clear();
+      releaseInput();
+    });
     // Windows เปิดเมนูคลิกขวาตอนปล่อยปุ่ม ซึ่งอาจเป็นตอนที่หน้าต่างเลเวลอัปขึ้นมาแล้ว
     document.addEventListener('contextmenu', (e) => {
-      if (this.screen === 'run' || aimInput.held || performance.now() - freed < 200) e.preventDefault();
+      if (this.screen === 'run' || this.screen === 'controls' || aimInput.held || performance.now() - freed < 200) e.preventDefault();
     });
 
     const zone = document.getElementById('joy-zone')!;
@@ -862,6 +931,113 @@ export class UI {
       bus.emit('act:mark', e.clientX, e.clientY);
     });
     zone.addEventListener('pointercancel', (e) => taps.delete(e.pointerId));
+  }
+
+  // ═══════════════════════════ ปุ่มที่ตั้งเองได้ (core/controls.ts) ═══════════════════════════
+  private holdHand(by: string): void {
+    this.handBy.add(by);
+    handInput.held = handInput.tap = true;
+  }
+
+  private freeHand(by: string): void {
+    if (this.handBy.delete(by) && !this.handBy.size) handInput.held = false;
+  }
+
+  /** กดปุ่มนี้ระหว่างเล่น — คืน false ถ้าไม่มีคำสั่งผูกไว้ */
+  private act(code: string): boolean {
+    const a = this.screen === 'run' ? actionOf(code) : undefined;
+    if (!a) return false;
+    if (a === 'dash') bus.emit('act:dash');
+    else if (a === 'ult') bus.emit('act:ult');
+    else if (a === 'hand') this.holdHand(code);
+    else if (a === 'aim') aimInput.on = !aimInput.on;
+    else this.openMap();
+    return true;
+  }
+
+  private initBinds(): void {
+    // หน้าการควบคุมกำลังรอปุ่ม: รับปุ่มนั้นก่อนทุกอย่าง และไม่ให้ทำหน้าที่เดิม
+    let eat = false;
+    window.addEventListener(
+      'keydown',
+      (ev) => {
+        if (!this.binding) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (!ev.repeat) this.setBind(keyCode(ev.code));
+      },
+      { capture: true },
+    );
+    window.addEventListener(
+      'mousedown',
+      (ev) => {
+        if (!this.binding) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        eat = ev.button === 0;
+        this.setBind(`Mouse${ev.button}`);
+      },
+      { capture: true },
+    );
+    window.addEventListener(
+      'click',
+      (ev) => {
+        if (eat) ev.stopImmediatePropagation(); // คลิกที่เพิ่งใช้เป็นปุ่มใหม่ ต้องไม่กดปุ่มในหน้าด้วย
+      },
+      { capture: true },
+    );
+    window.addEventListener('mouseup', () => window.setTimeout(() => (eat = false)));
+    document.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey && ev.code.startsWith('Key')) return; // ปุ่มลัดของเบราว์เซอร์
+      const code = keyCode(ev.code);
+      // แผนที่เปิดปิดได้จากหลายหน้า: อยู่ใน onKey
+      if (this.screen !== 'run' || actionOf(code) === 'map' || !actionOf(code)) return;
+      ev.preventDefault();
+      if (!ev.repeat) this.act(code);
+    });
+    document.addEventListener('keyup', (ev) => this.freeHand(keyCode(ev.code)));
+  }
+
+  /** รับปุ่มใหม่ของช่องที่เลือกไว้: Esc = ยกเลิก, Delete/Backspace = ปล่อยว่าง */
+  private setBind(code: string): void {
+    const { a, slot } = this.binding!;
+    const clear = code === 'Delete' || code === 'Backspace';
+    if (code !== 'Escape') {
+      if (clear ? !settings.binds[a][slot ? 0 : 1] : !bindable(code)) {
+        this.bindMsg = t(clear ? 'bindLast' : code === 'Mouse0' ? 'bindWalk' : 'bindTaken', { key: this.keyLabel(code) });
+        return this.render();
+      }
+      const only = clear ? undefined : onlyKeyOf(a, slot, code);
+      if (only) {
+        this.bindMsg = t('bindOnly', { key: this.keyLabel(code), name: t(ACT_NAMES[only]) });
+        return this.render();
+      }
+      bind(a, slot, clear ? '' : code);
+      saveSettings();
+      sfx('click');
+    }
+    this.binding = null;
+    this.bindMsg = '';
+    this.render();
+    this.screenEl.querySelector<HTMLElement>(`[data-arg="${a}:${slot}"]`)?.focus();
+  }
+
+  private keyLabel(code: string): string {
+    return keyName(code, (n) => t(n === 0 ? 'mouseL' : n === 1 ? 'mouseM' : n === 2 ? 'mouseR' : 'mouseX', { n: n + 1 }));
+  }
+
+  /** ปุ่มหลักของคำสั่งนี้ (ช่องแรกที่ไม่ว่าง) */
+  private keyOf(a: ActionId): string {
+    const code = settings.binds[a].find(Boolean);
+    return code ? this.keyLabel(code) : t('bindNone');
+  }
+
+  /** ป้ายปุ่มบนปุ่มท่าและเรดาร์ ตามปุ่มที่ตั้งไว้ */
+  private refreshKeys(): void {
+    for (const k of this.root.querySelectorAll<HTMLElement>('kbd[data-key]')) {
+      const s = this.keyOf(k.dataset.key as ActionId);
+      if (k.textContent !== s) k.textContent = s;
+    }
   }
 
   // ═══════════════════════════ toast ═══════════════════════════
@@ -894,7 +1070,11 @@ export class UI {
     this.layoutRadar();
     const zone = document.getElementById('joy-zone')!;
     zone.hidden = !inRun;
-    if (!inRun) touchInput.active = handInput.held = handInput.tap = false;
+    if (!inRun) {
+      this.handBy.clear();
+      releaseInput();
+    } else this.refreshKeys();
+    if (s !== 'controls') this.binding = null;
     document.body.dataset.screen = s;
 
     const html: Record<Screen, () => string> = {
@@ -903,6 +1083,7 @@ export class UI {
       hero: () => this.heroHtml(),
       tier: () => this.tierHtml(),
       loadout: () => this.loadoutHtml(),
+      controls: () => this.controlsHtml(),
       mods: () => this.modsHtml(),
       daily: () => this.dailyHtml(),
       records: () => this.recordsHtml(),
@@ -1116,7 +1297,7 @@ export class UI {
           <button class="pick" data-act="records">${t('records')}</button>
           <button class="pick" data-act="settings">${t('settings')}</button>
         </nav>
-        <p class="hint">${t(TOUCH ? 'howToTouch' : 'howToMove')}</p>
+        <p class="hint">${this.howTo()}</p>
       </div>
     </div>`;
   }
@@ -1154,11 +1335,12 @@ export class UI {
             save.feats.includes(`${h.id}_passive`) ? '' : ` <span class="lockline">${this.icon('lock', 's')} ${esc(t(FEAT_MAP[`${h.id}_passive`].desc))}</span>`
           }</p>
           <h4>${t('ability')}: <span class="acc">${this.icon(`ult_${h.ability.id}`, 's')} ${esc(t(h.ability.name))}</span></h4>
-          <p class="hd-text">${esc(t(h.ability.desc))} (${t('abilityCd', { n: h.ability.cooldown })})</p>
+          <p class="hd-text">${esc(t(h.ability.desc))} (${t('abilityCd', { n: h.ability.cooldown })})<br><small>${esc(t('comboDesc', { d: t(h.ability.combo) }))}</small></p>
           <h4>${t('ability2')}: <span class="acc">${this.icon(`ult_${h.ability2.id}`, 's')} ${esc(t(h.ability2.name))}</span></h4>
           <p class="hd-text">${esc(t(h.ability2.desc))} (${t('abilityCd', { n: h.ability2.cooldown })})${
             masteryLevel(save.mastery[h.id] ?? 0) >= ULT2_UNLOCK ? '' : ` <span class="lockline">${this.icon('lock', 's')} ${t('needMastery', { n: ULT2_UNLOCK })}</span>`
           }</p>
+          <p class="hd-text"><small>${esc(t('comboDesc', { d: t(h.ability2.combo) }))}</small></p>
           <p class="note">${this.icon('dash', 's')} ${t('dashNote', { n: DASH.cooldown, u: DODGE.ult, c: DODGE.crit })}</p>
           ${this.masteryHtml(h)}
           <h4>${t('howAttacks')}</h4>
@@ -1357,12 +1539,17 @@ export class UI {
       </button>`;
     };
     const ults = [h.ability, h.ability2]
-      .map((a, i) => row(`ult:${i}`, lo.ult === i, i ? ULT2_UNLOCK : 1, `ult_${a.id}`, t(a.name), t(a.desc), t('abilityCd', { n: a.cooldown })))
+      .map((a, i) => row(`ult:${i}`, lo.ult === i, i ? ULT2_UNLOCK : 1, `ult_${a.id}`, t(a.name), `${t(a.desc)}\n${t('comboDesc', { d: t(a.combo) })}`, t('abilityCd', { n: a.cooldown })))
       .join('');
     const dashes = DASHES.map((d) =>
       row(`dash:${d.id}`, lo.dash === d.id, d.unlock, `dash_${d.id}`, t(d.name), t(d.desc), `${t('dashCd', { n: +(DASH.cooldown * d.cdMul).toFixed(1) })}${d.charges > 1 ? ` · ${t('dashCharges', { n: d.charges })}` : ''}`),
     ).join('');
     const charms = CHARMS.map((c) => row(`charm:${c.id}`, lo.charm === c.id, c.unlock, `charm_${c.id}`, t(c.name), t(c.desc), '')).join('');
+    const start = SKILL_MAP[h.startSkill];
+    const casts = [
+      row('hand:0', !lo.hand, 1, start.id, t('castAuto'), t('castAutoDesc', { skill: t(start.name) }), ''),
+      row('hand:1', lo.hand, 1, 'stamp_hand', t('castHand'), `${t('castHandDesc', { skill: t(start.name), tap: HAND.tap, gold: HAND.gold })}${ORDERS[start.behaviour] ? ` — ${t(ORDERS[start.behaviour]!.desc)}` : ''}`, ''),
+    ].join('');
     const passives = [{ name: h.passiveName, desc: h.passiveDesc }, h.passive2]
       .map((p, i) => row(`passive:${i}`, lo.passive === i, i ? `${h.id}_passive` : '', i ? 'mutate' : 'evo', t(p.name), t(p.desc), '', lo.passive === i))
       .join('');
@@ -1375,7 +1562,7 @@ export class UI {
     return `<div class="full field col has-scene">
       ${this.sceneHtml('side', [this.hero])}
       <header class="bar"><button class="btn small back" data-act="back-tier">${t('back')}</button><h2>${t('loadout')}</h2><span class="chip win">${this.heroImg(h.id, 'chip-img')} ${esc(t(h.name))} · ${t('masteryLv', { n: lv })}</span></header>
-      <div class="tiers win loadout">${group('passive', t('passive'), passives)}${group('ult', t('loAbility'), ults)}${group('dash', t('loDash'), dashes)}${group('charm', t('loCharm'), charms)}${group('skin', t('loSkin'), skins)}${group('weapon', t('loWeapon'), weapons)}</div>
+      <div class="tiers win loadout">${group('passive', t('passive'), passives)}${group('ult', t('loAbility'), ults)}${group('dash', t('loDash'), dashes)}${group('hand', t('loHand'), casts)}${group('charm', t('loCharm'), charms)}${group('skin', t('loSkin'), skins)}${group('weapon', t('loWeapon'), weapons)}</div>
       <p class="hint">${t('loadoutHint')}</p>
     </div>`;
   }
@@ -1566,8 +1753,46 @@ export class UI {
     return `<h3>${t('reactionsTitle')}</h3><p class="note">${t('reactionsHint')}</p><ul class="quests">${reacts}</ul>
       <h3>${t('pairs')}</h3><p class="note">${t('pairsHint')}</p><ul class="quests">${pairs}</ul>
       <h3>${t('chains')}</h3><p class="note">${t('chainsHint')}</p><ul class="quests">${chains}</ul>
+      <h3>${t('flair')}</h3><p class="note">${t('flairHint', { n: FLAIR.hold })}</p>
       <h3>${t('stamps')}</h3><p class="note">${t('stampsHint', { n: STAMP_SLOTS })}</p>${this.stampListHtml()}
       <h3>${t('itemRecipes')}</h3><p class="note">${t('recipesHint')}</p><ul class="quests">${rows}</ul>`;
+  }
+
+  /** วิธีเล่นบรรทัดเดียว ตามโหมดเดินและปุ่มที่ตั้งไว้ */
+  private howTo(): string {
+    if (TOUCH) return t('howToTouch');
+    return esc(t('howToMove', { move: t(settings.move === 'follow' ? 'moveByFollow' : settings.move === 'hold' ? 'moveByHold' : 'moveByKeys'), dash: this.keyOf('dash'), ult: this.keyOf('ult'), map: this.keyOf('map') }));
+  }
+
+  private handHint(): string {
+    return TOUCH ? t('handTouchHint') : esc(t('handKeyHint', { key: this.keyOf('hand') }));
+  }
+
+  /** การควบคุม: เดินด้วยอะไร เล็งแบบไหน และปุ่มของแต่ละคำสั่ง (ช่องละปุ่ม คำสั่งละ 2 ช่อง) */
+  private controlsHtml(): string {
+    const pick = <T extends string>(act: string, cur: T, list: readonly (readonly [T, StringKey])[]) =>
+      `<span class="opts" role="radiogroup">${list.map(([v, k]) => `<button class="btn small toggle ${cur === v ? 'on' : ''}" data-act="${act}" data-arg="${v}" role="radio" aria-checked="${cur === v}">${t(k)}</button>`).join('')}</span>`;
+    const names = ACT_NAMES;
+    const slot = (a: ActionId, i: 0 | 1) => {
+      const wait = this.binding?.a === a && this.binding.slot === i;
+      const code = settings.binds[a][i];
+      return `<button class="btn small key ${wait ? 'wait' : ''}" data-act="bind" data-arg="${a}:${i}" aria-label="${esc(`${t(names[a])} ${i + 1}: ${code ? this.keyLabel(code) : t('bindNone')}`)}">${wait ? '…' : code ? esc(this.keyLabel(code)) : '—'}</button>`;
+    };
+    const onField = this.settingsReturn !== 'pause';
+    const about = settings.move === 'follow' ? 'moveFollowDesc' : settings.move === 'hold' ? 'moveHoldDesc' : 'moveKeysDesc';
+    return `<div class="full ${onField ? 'field has-scene' : 'dim'} center">
+      ${onField ? this.sceneHtml('side') : ''}
+      <div class="panel win modal pop controls">
+        <h2>${t('controls')}</h2>
+        <div class="row"><span>${t('moveMode')}</span>${pick('move', settings.move, [['keys', 'moveKeys'], ['follow', 'moveFollow'], ['hold', 'moveHold']])}</div>
+        <p class="note">${t(about)}</p>
+        <div class="row"><span>${t('aimMode')}</span>${pick('aim-mode', settings.aim, [['hold', 'aimHold'], ['toggle', 'aimToggle']])}</div>
+        <div class="row"><span>${t('moveArrow')}</span><button class="btn small toggle ${settings.moveArrow ? 'on' : ''}" data-act="toggle" data-arg="moveArrow" aria-pressed="${settings.moveArrow}">${settings.moveArrow ? t('on') : t('off')}</button></div>
+        <p class="note bind-note" role="status">${esc(this.bindMsg || t('bindHint'))}</p>
+        ${ACTION_IDS.map((a) => `<div class="row"><span>${t(names[a])}</span><span class="opts">${slot(a, 0)}${slot(a, 1)}</span></div>`).join('')}
+        <div class="cmd"><button class="pick primary" data-default data-act="back-controls">${t('back')}</button><button class="pick" data-act="bind-reset">${t('bindReset')}</button></div>
+      </div>
+    </div>`;
   }
 
   private settingsHtml(): string {
@@ -1588,6 +1813,7 @@ export class UI {
         <div class="row"><span>${t('radar')}</span><span>
           ${(['off', 'small', 'large'] as const).map((r) => `<button class="btn small toggle ${settings.radar === r ? 'on' : ''}" data-act="radar" data-arg="${r}" aria-pressed="${settings.radar === r}">${t(r === 'off' ? 'off' : r === 'small' ? 'radarSmall' : 'radarLarge')}</button>`).join('\n          ')}
         </span></div>
+        ${TOUCH ? '' : `<div class="row"><span>${t('controls')}</span><button class="btn small" data-act="controls">${t('controlsOpen')}</button></div>`}
         <div class="row"><span>${t('language')}</span><span>
           <button class="btn small toggle ${lang === 'th' ? 'on' : ''}" data-act="lang" data-arg="th" aria-pressed="${lang === 'th'}">ไทย</button>
           <button class="btn small toggle ${lang === 'en' ? 'on' : ''}" data-act="lang" data-arg="en" aria-pressed="${lang === 'en'}">English</button>
@@ -2091,7 +2317,7 @@ export class UI {
       .map((id, i) => {
         const d = STAMP_MAP[id];
         const fits = run?.skills.filter((s) => !run.stampBar(id, s)).map((s) => this.skillName(s)) ?? [];
-        const how = id === 'hand' ? `<li class="elem">${t(TOUCH ? 'handTouchHint' : 'handKeyHint')}</li>` : '';
+        const how = id === 'hand' ? `<li class="elem">${this.handHint()}</li>` : '';
         return `<button class="card offer win pick above pop c-misc" data-act="stamp" data-arg="${id}">
           <span class="key" aria-hidden="true">${i + 1}</span>
           <span class="ico cell">${this.icon(`stamp_${id}`)}</span>
@@ -2136,7 +2362,9 @@ export class UI {
             const { next, out } = run.stampsAfter(sel!.id, s);
             const have = s.stamps.map((x) => this.icon(`stamp_${x.id}`, 's')).join('');
             const why = bar === 'timed' ? 'stampNoTimed' : bar === 'near' ? 'stampNoNear' : bar === 'dash' ? 'stampNoDash' : '';
-            const info = why ? t(why) : bar ? t('stampHere') : out.length ? t('stampSwap', { name: out.map((x) => t(x.name)).join(' · ') }) : '';
+            // ตราลงมือบนสกิลที่ทำงานตลอดเวลา: บอกว่ากดแล้วได้อะไร
+            const order = sel!.id === 'hand' && ORDERS[s.def.behaviour];
+            const info = why ? t(why) : order ? t(order.desc) : bar ? t('stampHere') : out.length ? t('stampSwap', { name: out.map((x) => t(x.name)).join(' · ') }) : '';
             const dps = (o: OwnedSkill) => f(skillDps(run, o));
             const after = bar ? '' : this.ar(esc(`${dps(s)} → ${dps(run.withStamps(s, next))}`));
             return `<button class="shop-row pick" ${s === first ? 'data-default' : ''} data-act="stamp-to" data-arg="${s.def.id}" ${bar ? 'disabled' : ''}>
@@ -2147,7 +2375,7 @@ export class UI {
           })
           .join('') + (sel.from ? `<button class="shop-row pick" data-act="stamp-to" data-arg=""><span class="cell">${this.icon('xmark')}</span><span class="sr-main"><b>${t('stampOff')}</b></span><span></span></button>` : '')
       : '';
-    const hint = sel ? `<p class="note stamp-note">${this.icon(`stamp_${sel.id}`, 's')} ${esc(t(STAMP_MAP[sel.id].desc))}${sel.id === 'hand' ? ` — ${t(TOUCH ? 'handTouchHint' : 'handKeyHint')}` : ''}</p>` : '';
+    const hint = sel ? `<p class="note stamp-note">${this.icon(`stamp_${sel.id}`, 's')} ${esc(t(STAMP_MAP[sel.id].desc))}${sel.id === 'hand' ? ` — ${this.handHint()}` : ''}</p>` : '';
     return `<div class="full dim center">
       <div class="panel win modal wide pop shop">
         <header class="bar"><span></span><h2>${this.icon('stamp')}${t('stamps')}</h2><span></span></header>
@@ -2281,6 +2509,7 @@ export class UI {
       if (id === 'corpse') return ['corpse_fuse', t('srcCorpse')];
       if (id === 'cart') return ['grave_moss', t('srcCart')];
       if (id === 'barrel') return ['corpse_fuse', t('srcBarrel')];
+      if (id === 'clash') return ['skull', t('srcClash')];
       const own = run.getSkill(id);
       return [id, t(own?.evolved ? own.def.evoName : SKILL_MAP[id].name)];
     };
@@ -2354,6 +2583,8 @@ export class UI {
           <dt>${t('kills')}</dt><dd>${r.kills}</dd>
           <dt>${t('level')}</dt><dd>${r.level}</dd>
           <dt>${t('closeCalls')}</dt><dd>${r.run.perfects}</dd>
+          ${r.run.combos ? `<dt>${t('comboUlts')}</dt><dd>${r.run.combos}</dd>` : ''}
+          ${r.run.flair.best ? `<dt>${t('flairBest')}</dt><dd class="gain">${FLAIR.ranks[r.run.flair.best - 1].id}</dd>` : ''}
           ${rw.score !== undefined ? `<dt>${t('score')}</dt><dd class="gain">${rw.score}</dd>` : ''}
           <dt>${t('mastery')}</dt><dd>+${rw.masteryGain}</dd>
         </dl>

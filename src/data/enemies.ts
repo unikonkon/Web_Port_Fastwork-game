@@ -39,6 +39,8 @@ export interface ChargeDef {
   speed: number;
   time: number;
   rest: number;
+  /** พุ่งโดนพวกเดียวกันด้วย (ล่อศัตรูตีกันเอง) */
+  ram?: boolean;
 }
 
 export interface EnemyDef {
@@ -134,9 +136,9 @@ export const ENEMIES: Record<string, EnemyDef> = {
   },
   charger: {
     id: 'charger', name: { th: 'อัศวินคลั่ง', en: 'Mad Knight' }, texture: 'en_charger', kind: 'normal', hp: 40, speed: 50, damage: 15, xp: 4, radius: 12, move: 'chase',
-    ai: 'charger', charge: { range: 230, windup: 0.7, speed: 430, time: 0.55, rest: 1.0 },
+    ai: 'charger', charge: { range: 230, windup: 0.7, speed: 430, time: 0.55, rest: 1.0, ram: true },
     weak: 'shock', resist: 'frost',
-    tip: { th: 'หยุดตั้งท่าแล้วพุ่งชนตามเส้นแดง เดินออกข้างเพื่อหลบ', en: 'Winds up, then charges along the red line — sidestep it' },
+    tip: { th: 'หยุดตั้งท่าแล้วพุ่งชนตามเส้นแดง เดินออกข้างเพื่อหลบ — ล่อให้พุ่งผ่านฝูงได้ มันชนพวกเดียวกันด้วย', en: 'Winds up, then charges along the red line — sidestep it, and bait it through the horde: it hits its own side too' },
   },
   bloater: {
     id: 'bloater', name: { th: 'ซากพองพิษ', en: 'Bloated Corpse' }, texture: 'en_bloater', kind: 'normal', hp: 60, speed: 34, damage: 10, xp: 5, radius: 16, move: 'chase',
@@ -172,7 +174,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     id: 'lobber', name: { th: 'ยักษ์ขว้างกระดูก', en: 'Bone Lobber' }, texture: 'en_lobber', kind: 'normal', hp: 80, speed: 44, damage: 14, xp: 6, radius: 12, move: 'chase',
     ai: 'shooter', range: 400, lob: { every: 3.6, r: 66, delay: 1.05 }, tint: 0xc0cbdc,
     weak: 'poison', resist: 'shock',
-    tip: { th: 'ขว้างข้ามฝูงไปดักหน้าคุณ อย่าเดินทางเดิมเมื่อเห็นวงแดง', en: 'Throws over the horde to where you are going — do not keep walking into the red ring' },
+    tip: { th: 'ขว้างข้ามฝูงไปดักหน้าคุณ อย่าเดินทางเดิมเมื่อเห็นวงแดง — กระดูกโดนพวกเดียวกันด้วย ล่อให้ลงกลางฝูงได้', en: 'Throws over the horde to where you are going — do not keep walking into the red ring. Bones hurt its own side too, so bait them into the crowd' },
   },
   stalker: {
     id: 'stalker', name: { th: 'เงาตามล่า', en: 'Shade Stalker' }, texture: 'en_stalker', kind: 'normal', hp: 55, speed: 62, damage: 14, xp: 6, radius: 12, move: 'chase',

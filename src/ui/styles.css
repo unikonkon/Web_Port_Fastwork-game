@@ -1217,6 +1217,27 @@ h2 .ic {
   padding: 8px 0;
   border-bottom: 2px solid var(--navy);
 }
+/* การควบคุม: ตัวเลือกเรียงชิดกัน และช่องปุ่มกว้างเท่ากันทุกแถว */
+.opts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.btn.key {
+  min-width: 104px;
+}
+.btn.key.wait {
+  background: var(--gold);
+  color: var(--out);
+}
+.panel.controls {
+  gap: 4px;
+  max-width: 620px;
+}
+.panel.controls .row {
+  padding: 5px 0;
+}
 .range {
   display: flex;
   align-items: center;
@@ -2825,6 +2846,12 @@ ul.plain li.sub-li .path {
 
 /* ───────── ตราประทับ และปุ่มร่ายเอง ───────── */
 .act[hidden] {
+  display: none;
+}
+.tier.pick .tier-mult {
+  white-space: pre-line;
+}
+.act.gold .cd {
   display: none;
 }
 .act.gold {

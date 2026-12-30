@@ -12,10 +12,10 @@ import { CHARM_MAP, DASH_MAP, DEFAULT_LOADOUT, type CharmDef, type DashDef, type
 import { applyMutations, mergeFlags, MUT_MAP, MUT_TIERS, mutationReady, mutationsFor, type MutationDef, type MutFlags, type MutTier } from '../data/mutations';
 import { PACT_MAP, PACTS, type PactDef } from '../data/pacts';
 import { PAIRS, type PairDef, type PairId } from '../data/pairs';
-import type { BossReport } from '../data/prowess';
+import { FLAIR, type BossReport, type FlairId } from '../data/prowess';
 import { SKILL_MAP, SKILLS, type SkillDef, type SkillStats } from '../data/skills';
 import { TWISTS, type TwistId } from '../data/stages';
-import { isTimed, STAMP_MAP, STAMP_SLOTS, STAMPS, type StampDef, type StampId } from '../data/stamps';
+import { canHand, isTimed, STAMP_MAP, STAMP_SLOTS, STAMPS, type StampDef, type StampId } from '../data/stamps';
 
 export interface OwnedSkill {
   def: SkillDef;
@@ -170,6 +170,10 @@ export class RunState {
   breaks = 0;
   /** ผลงานของบอสที่ล้มแล้ว ตามลำดับ */
   readonly bossLog: BossReport[] = [];
+  /** ท่าผสมพุ่ง + ท่าไม้ตาย กี่ครั้ง */
+  combos = 0;
+  /** สายฝีมือ: แต้มของสายนี้ เวลาที่เหลือ ท่าล่าสุด ขั้นที่ได้แล้ว (0 = ยังไม่ถึง C) และขั้นสูงสุดของรอบ */
+  readonly flair = { points: 0, t: 0, recent: [] as FlairId[], rank: 0, best: 0 };
   /** ความแค้น (บรัม): ดาเมจที่สะสมไว้ */
   grudge = 0;
   /** กำจัดติดต่อกันโดยไม่โดนตี (ผ้าคลุมทอง) */
@@ -200,7 +204,11 @@ export class RunState {
     this.banishes = Math.max(0, this.banishes + (this.charm.banishes ?? 0));
     this.skillSlots += this.charm.slots?.skill ?? 0;
     if (this.cursed('blind')) this.rerolls = this.banishes = 0;
-    this.addSkill(hero.startSkill);
+    const first = this.addSkill(hero.startSkill);
+    if (this.loadout.hand) {
+      first.stamps.push(STAMP_MAP.hand);
+      this.refresh(first);
+    }
     this.hp = this.stats.maxHp;
   }
 
@@ -264,6 +272,28 @@ export class RunState {
       ups++;
     }
     return ups;
+  }
+
+  /** ทำท่าฝีมือสำเร็จ — คืนขั้นที่เพิ่งขึ้นถึง (0 = ยังไม่ขึ้นขั้น) */
+  addFlair(id: FlairId): number {
+    const f = this.flair;
+    const seen = f.recent.filter((x) => x === id).length;
+    f.points += FLAIR.points[id] * (FLAIR.repeat[seen] ?? 0);
+    f.t = FLAIR.hold;
+    f.recent.push(id);
+    if (f.recent.length > FLAIR.recall) f.recent.shift();
+    const rank = FLAIR.ranks.filter((r) => f.points >= r.at).length;
+    if (rank <= f.rank) return 0;
+    f.rank = rank;
+    f.best = Math.max(f.best, rank);
+    return rank;
+  }
+
+  /** สายขาด (โดนตี หรือปล่อยเวลาหมด) */
+  endFlair(): void {
+    const f = this.flair;
+    f.points = f.t = f.rank = 0;
+    f.recent.length = 0;
   }
 
   /** ให้เลเวลตรง ๆ โดยไม่ต้องเก็บ EXP (โหมดล่าบอส) — การ์ดเลเวลอัปผู้เรียกเปิดเอง */
@@ -553,7 +583,7 @@ export class RunState {
   stampBar(id: string, s: OwnedSkill): StampBar {
     const d = STAMP_MAP[id];
     if (s.stamps.includes(d)) return 'dup';
-    if (d.timed && !isTimed(s.def)) return 'timed';
+    if (d.timed && !(id === 'hand' ? canHand(s.def) : isTimed(s.def))) return 'timed';
     if (id === 'near' && (s.def.behaviour === 'orbit' || s.def.behaviour === 'aura')) return 'near';
     // กิ่งที่เลือกไว้ทำให้พุ่งแล้วร่ายทันทีอยู่แล้ว: ตราพุ่งมีแต่ข้อเสีย, ตราลงมือทำให้กิ่งนั้นหมดความหมาย
     if ((id === 'dash' || id === 'hand') && s.muts.some((m) => m.flags?.dashCast)) return 'dash';

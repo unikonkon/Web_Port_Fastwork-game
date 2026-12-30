@@ -35,6 +35,39 @@ export const KICK = { speed: 620, time: 0.5, fuse: 0.06 };
 /** ถังเถ้าวิญญาณ: ศัตรูธรรมดาหยุดนิ่งกี่วิ / ถังหมักพิษ: ติดพิษกี่ชั้น */
 export const BLAST = { ashStun: 1.2, toxinStacks: 4 };
 
+/**
+ * ล่อศัตรูตีกันเอง: อัศวินคลั่งพุ่งทะลุฝูง และกระดูกของยักษ์ขว้างโดนพวกเดียวกัน
+ * pct = สัดส่วนของ HP สูงสุด (อีลิตโดนน้อยกว่ามาก บอสและของในฉากไม่โดน), every = ตัวเดิมโดนซ้ำได้ห่างกี่วินาที
+ */
+export interface Clash { pct: number; elite: number; knock: number }
+export const CLASH = {
+  lunge: { pct: 0.5, elite: 0.1, knock: 320 } satisfies Clash,
+  bone: { pct: 0.4, elite: 0.08, knock: 260 } satisfies Clash,
+  every: 0.8,
+  /** ศัตรูที่โดนกี่ตัวในครั้งเดียวจึงขึ้นข้อความ */
+  shout: 3,
+};
+
+/**
+ * สายฝีมือ: ทำท่าต่าง ๆ ต่อกันโดยไม่โดนตี ได้แต้มขึ้นขั้น C → S ทุกขั้นได้เหรียญทันที
+ * repeat = ตัวคูณแต้มเมื่อท่านี้อยู่ใน recall ท่าล่าสุดแล้ว 0, 1, 2, … ครั้ง — ทำท่าเดียวซ้ำ ๆ จึงไปไม่ถึงขั้นแรก
+ */
+export type FlairId = 'dodge' | 'interrupt' | 'kick' | 'cart' | 'gold';
+export type FlairRank = 'C' | 'B' | 'A' | 'S';
+export const FLAIR = {
+  points: { dodge: 30, interrupt: 30, kick: 25, cart: 25, gold: 12 } satisfies Record<FlairId, number>,
+  repeat: [1, 0.5, 0.2, 0],
+  recall: 4,
+  /** ไม่มีท่าใหม่ภายในกี่วินาที สายหมดเอง */
+  hold: 10,
+  ranks: [
+    { id: 'C', at: 40, coins: 3 },
+    { id: 'B', at: 80, coins: 5 },
+    { id: 'A', at: 130, coins: 8 },
+    { id: 'S', at: 190, coins: 12 },
+  ] satisfies { id: FlairRank; at: number; coins: number }[],
+};
+
 export type Grade = 'S' | 'A' | 'B' | 'C';
 /** ผลงานของการสู้บอสหนึ่งตัว */
 export interface BossReport {
